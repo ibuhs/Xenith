@@ -14,7 +14,7 @@ Links to such files are removed as well. Screenshots that show a problem are fin
 
 ## Report how a game runs
 
-This is the most useful thing you can do without writing code. Open an issue titled with the game's name and include:
+This is the most useful thing you can do without writing code. Open a [game report](https://github.com/ibuhs/Xenith/issues/new?template=game_report.yml) and include:
 
 - your iPhone model and iOS version
 - Xenith's version or the commit you built
@@ -38,7 +38,8 @@ If the same thing happens in the game's separate app, report it in that port's r
 1. Build Xenith with one port, as described in the [README](README.md#build).
 2. Keep the change to one subject and follow the style of the code around it.
 3. Try it on a phone, upright and on its side, by touch and with a controller if it touches the interface.
-4. Open a pull request that says what changed, why, and what you tested it on. Say what you did not test, too.
+4. Run `python3 tools/check_repo.py`. It finds game files, builds and private details before they are published. GitHub runs it as well.
+5. Open a pull request that says what changed, why, and what you tested it on. Say what you did not test, too.
 
 Where things are:
 

@@ -10,6 +10,7 @@
 ![Graphics](https://img.shields.io/badge/graphics-direct%20Metal-orange)
 ![Status](https://img.shields.io/badge/status-experimental-yellow)
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-8BE836)](CONTRIBUTING.md)
+[![Check](https://github.com/ibuhs/Xenith/actions/workflows/check.yml/badge.svg)](https://github.com/ibuhs/Xenith/actions/workflows/check.yml)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/Y5zKSrMETU)
 
 <img src="docs/library-duo.webp" alt="The Xenith library on an open iPhone Duo, with Grand Theft Auto V selected" width="900">
@@ -223,6 +224,8 @@ Everything generated lands in `local/`, which git ignores. The finished app cont
 | 🎨 **care about design** | Suggest better touch layouts for a game |
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the details, including good first tasks. For questions, or to show what you are working on, come to [Discord](https://discord.gg/Y5zKSrMETU).
+
+Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security problems [privately](SECURITY.md).
 
 If you like the project, a ⭐ helps others find it.
 

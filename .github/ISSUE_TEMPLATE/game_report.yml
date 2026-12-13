@@ -1,0 +1,65 @@
+name: Game report
+description: Tell us how a game runs on your iPhone, good or bad
+title: "[Game] "
+labels: [game report]
+body:
+  - type: input
+    id: game
+    attributes:
+      label: Game
+      placeholder: Grand Theft Auto V
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: How does it run?
+      options:
+        - Well
+        - Playable, with problems
+        - Starts, but is not playable
+        - Does not start
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: iPhone and iOS version
+      placeholder: iPhone 16 Pro, iOS 26.2
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Xenith version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: How far and how long you played, the frame rate and heat from the performance panel, and what went wrong.
+    validations:
+      required: true
+  - type: dropdown
+    id: separate
+    attributes:
+      label: Does it also happen in the game's separate app?
+      options:
+        - I have not tried it
+        - "Yes"
+        - "No"
+        - There is no problem to report
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "Optional. Settings > Share Log. Read it before posting: it contains the names of the files you imported."
+      render: text
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Before you send it
+      options:
+        - label: I have not attached or linked any game files, finished apps or recorded shaders
+          required: true

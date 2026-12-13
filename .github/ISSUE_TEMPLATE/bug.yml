@@ -1,0 +1,47 @@
+name: Bug in Xenith
+description: Something is wrong with the library, importing, saves, settings or streaming
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: iPhone and iOS version
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Xenith version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "Optional. Settings > Share Log. Read it before posting: it contains the names of the files you imported."
+      render: text
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Before you send it
+      options:
+        - label: I have not attached or linked any game files, finished apps or recorded shaders
+          required: true
+        - label: This is not a security problem (those are reported privately)
+          required: true
