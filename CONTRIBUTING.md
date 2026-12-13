@@ -1,0 +1,63 @@
+# Contributing to Xenith
+
+Thank you for helping. Reports, ideas and code are all welcome, and a first contribution can be small. If you are unsure about something, ask on [Discord](https://discord.gg/Y5zKSrMETU) or open an issue before you put much time into it.
+
+## One rule: no game content
+
+Never attach or commit anything that comes from a game:
+
+- disc images, executables, install packages or extracted files
+- generated C++ code and finished apps, which contain the game's code
+- recorded shaders (`.xsh`, `.xpso`), which are the game's own shader code
+
+Links to such files are removed as well. Screenshots that show a problem are fine.
+
+## Report how a game runs
+
+This is the most useful thing you can do without writing code. Open an issue titled with the game's name and include:
+
+- your iPhone model and iOS version
+- Xenith's version or the commit you built
+- how far you played and for how long
+- the frame rate and heat from the performance panel
+- what went wrong, if anything: the steps, and a screenshot or recording
+
+After a crash, Xenith offers **Share Log** the next time it opens. The log is also at `Documents/xenith.log` in the app's folder in Files. Look through it before posting, as it contains the names of the files you imported.
+
+If the same thing happens in the game's separate app, report it in that port's repository. The fix belongs there, and Xenith gets it with the next build.
+
+## Good first tasks
+
+- Play from a USB drive. The Linked Folder page shows how fast the drive reads: report those figures and how the game ran.
+- Tune the touch layout for a game you know well. Most games share one general layout.
+- Find out where the memory goes that is still in use after a game ends.
+- Help diagnose the Battlefield 3 crash listed in the [README](README.md#known-issues).
+
+## Change the code
+
+1. Build Xenith with one port, as described in the [README](README.md#build).
+2. Keep the change to one subject and follow the style of the code around it.
+3. Try it on a phone, upright and on its side, by touch and with a controller if it touches the interface.
+4. Open a pull request that says what changed, why, and what you tested it on. Say what you did not test, too.
+
+Where things are:
+
+| To change | Look in |
+| --- | --- |
+| The library's screen | `ios-app/library.mm` |
+| Recognising and importing discs | `ios-app/importer.cpp` |
+| The linked folder | `ios-app/linked_folder.mm` |
+| Backing up and restoring saves | `ios-app/save_archive.cpp`, with a test in `tools/save_test.mm` |
+| Starting a game and returning from it | `ios-app/host.mm` |
+| Upright play | `game-host/upright_layout.h` |
+| Rendering in all games | `metal-driver` |
+| Xbox Cloud Gaming and Remote Play | `apps` |
+
+`tools/autotest.py` starts games on the Mac, switches to another and back, and records frame rates and pictures. It needs finished Mac builds of the ports in `local/build-mac`, and takes the shared runtime from `nfs-rivals` and `amazing-spider-man`, so those two have to be there as well.
+
+## Add a game
+
+1. Make the port first, as a project of its own. The [existing ports](https://github.com/ibuhs/NativeiOSPorts) show the structure Xenith expects: a `disc-manifest.json`, an `ios-app` folder and a finished build in `local/build-ios`.
+2. Add it to [games.json](games.json). `id` is the name of the port's folder, `program` its executable, and `image` the file name under which the game opens its disc. `artFocus` says which part of the wide artwork an upright screen keeps, from 0 (left) to 1 (right).
+3. Run `tools/prepare.py`. It stops with an explanation when the port's sources are not what it expects.
+4. Build, play it, quit to the library, start another game and come back. That round trip finds most problems.

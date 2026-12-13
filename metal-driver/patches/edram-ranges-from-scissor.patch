@@ -1,0 +1,65 @@
+--- a/src/xenia/gpu/render_target_cache.cc
++++ b/src/xenia/gpu/render_target_cache.cc
+@@ -203,6 +203,16 @@
+     "Setting this to false results in higher accuracy in rare cases, but may "
+     "increase the amount of copying that needs to be done sometimes.",
+     "GPU.Debug");
++DEFINE_bool(
++    edram_ranges_from_scissor, false,
++    "With host render targets, if a draw to multiple render targets has its "
++    "scissor begin below the top, claim the EDRAM of each from the scissor's "
++    "first row rather than from the base, if those ranges don't overlap.\n"
++    "For titles that render the screen in tiles with moved EDRAM bases and a "
++    "scissor rather than a window offset: claimed from the base, the ranges of "
++    "a lower tile are cut before they reach the rows drawn, and what the draw "
++    "writes is then lost.",
++    "GPU");
+ DEFINE_bool(
+     native_stencil_value_output, true,
+     "Use pixel shader stencil reference output where available for purposes "
+@@ -1209,6 +1219,34 @@
+       last_update_depth_clear_retargeted_ = true;
+       depth_clear_retarget_last_ = draw_key;
+       return true;
++    }
++  }
++  // Where the ranges start if they're claimed from the scissor's first row.
++  uint32_t scissor_start_tiles_at_32bpp = 0;
++  if (cvars::edram_ranges_from_scissor && !interlock_barrier_only &&
++      !window_offset_tiles && !strip_merged && edram_bases_sorted_count >= 2) {
++    draw_util::Scissor scissor;
++    draw_util::GetScissor(regs, scissor);
++    const uint32_t start_tiles =
++        (scissor.offset[1]
++         << uint32_t(msaa_samples >= xenos::MsaaSamples::k2X)) /
++        xenos::kEdramTileHeightSamples * pitch_tiles_at_32bpp;
++    if (start_tiles && start_tiles < length_used_tiles_at_32bpp) {
++      const uint32_t used_tiles = length_used_tiles_at_32bpp - start_tiles;
++      // All the ranges start the same number of rows from their bases, so it's
++      // enough for each to end before the next base is reached, wrapping from
++      // the last to the first. 64bpp rows are twice as long, not supported.
++      bool disjoint = !(rts_are_64bpp & depth_and_color_rts_used_bits);
++      for (uint32_t i = 0; disjoint && i < edram_bases_sorted_count; ++i) {
++        const uint32_t next_base =
++            i + 1 < edram_bases_sorted_count
++                ? edram_bases_sorted[i + 1].first
++                : xenos::kEdramTileCount + edram_bases_sorted[0].first;
++        disjoint = next_base - edram_bases_sorted[i].first >= used_tiles;
++      }
++      if (disjoint) {
++        scissor_start_tiles_at_32bpp = start_tiles;
++      }
+     }
+   }
+   for (uint32_t i = 0; i < edram_bases_sorted_count; ++i) {
+@@ -1258,6 +1296,10 @@
+                                          ? range_end_tiles - range_start_tiles
+                                          : uint32_t(0),
+                                      xenos::kEdramTileCount);
++    } else if (scissor_start_tiles_at_32bpp) {
++      rt_starts_tiles[i] = scissor_start_tiles_at_32bpp;
++      rt_lengths_tiles[i] =
++          length_used_tiles_at_32bpp - scissor_start_tiles_at_32bpp;
+     } else {
+       rt_starts_tiles[i] = 0;
+       // The last render target can occupy the EDRAM until the base of the

@@ -1,0 +1,29 @@
+--- a/src/xenia/gpu/metal/metal_render_target_cache.cc
++++ b/src/xenia/gpu/metal/metal_render_target_cache.cc
+@@ -1050,6 +1050,26 @@
+     }
+   } else if (!has_any_color_target) {
+     dummy_color_target_ = nullptr;
++  }
++
++  // Rasterize at the Xenos sample positions like the Vulkan and Direct3D 12 host
++  // render target paths. Unreal Engine 3 titles shift the viewport of
++  // multisampled passes to put Xenos sample 0 at the pixel center, resolve that
++  // sample's depth, and test single-sampled lighting passes against it.
++  if (::cvars::xenos_sample_positions && coverage_samples > 1 &&
++      device_->programmableSamplePositionsSupported()) {
++    int8_t positions[4][2];
++    const uint32_t position_count = draw_util::GetHostSampleXenosPositions(
++        coverage_samples == 2 ? xenos::MsaaSamples::k2X
++                              : xenos::MsaaSamples::k4X,
++        coverage_samples == 2, false, positions);
++    MTL::SamplePosition metal_positions[4];
++    for (uint32_t i = 0; i < position_count; ++i) {
++      metal_positions[i].x = 0.5f + float(positions[i][0]) * (1.0f / 16.0f);
++      metal_positions[i].y = 0.5f + float(positions[i][1]) * (1.0f / 16.0f);
++    }
++    cached_render_pass_descriptor_->setSamplePositions(metal_positions,
++                                                       position_count);
+   }
+ 
+   render_pass_descriptor_dirty_ = false;

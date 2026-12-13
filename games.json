@@ -1,0 +1,710 @@
+[
+  {
+    "id": "all-pro-football-2k8",
+    "program": "apf2k8",
+    "title": "All-Pro Football 2K8",
+    "genre": "Sports",
+    "year": 2007,
+    "artFocus": 0.5,
+    "image": "All-Pro Football 2K8.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "amazing-spider-man",
+    "program": "amazingspiderman",
+    "title": "The Amazing Spider-Man",
+    "genre": "Open world",
+    "year": 2012,
+    "artFocus": 0.3,
+    "image": "The Amazing Spider-Man.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "amazing-spider-man-2",
+    "program": "tasm2",
+    "title": "The Amazing Spider-Man 2",
+    "genre": "Open world",
+    "year": 2014,
+    "artFocus": 0.5,
+    "image": "The Amazing Spider-Man 2.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "assassins-creed-2",
+    "program": "ac2",
+    "title": "Assassin's Creed II",
+    "genre": "Open world",
+    "year": 2009,
+    "artFocus": 0.5,
+    "image": "Assassin's Creed II.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "assassins-creed-brotherhood",
+    "program": "acb",
+    "title": "Assassin's Creed Brotherhood",
+    "genre": "Open world",
+    "year": 2010,
+    "artFocus": 0.5,
+    "image": "Assassin's Creed Brotherhood.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "assassins-creed-revelations",
+    "program": "acr",
+    "title": "Assassin's Creed Revelations",
+    "genre": "Open world",
+    "year": 2011,
+    "artFocus": 0.5,
+    "image": "Assassin's Creed Revelations.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "batman-arkham-city",
+    "program": "batmanac",
+    "title": "Batman: Arkham City",
+    "genre": "Open world",
+    "year": 2011,
+    "artFocus": 0.5,
+    "image": "Batman - Arkham City.iso",
+    "playDisc": 1,
+    "packages": [
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/57520802/00000002/4d1b74d3694b64bd909938f3e5523c1cfe7f25f357",
+        "saveAs": "DLC/4d1b74d3694b64bd909938f3e5523c1cfe7f25f357",
+        "installed": "user/0000000000000000/57520802/00000002/4d1b74d3694b64bd909938f3e5523c1cfe7f25f357",
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/57520802/00000002/61ebcde2016217630c36922b13717a1f7dae8cf457",
+        "saveAs": "DLC/61ebcde2016217630c36922b13717a1f7dae8cf457",
+        "installed": "user/0000000000000000/57520802/00000002/61ebcde2016217630c36922b13717a1f7dae8cf457",
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/57520802/00000002/68c99c03c711dc5dcdaff1ea4e972a3777c56e1f57",
+        "saveAs": "DLC/68c99c03c711dc5dcdaff1ea4e972a3777c56e1f57",
+        "installed": "user/0000000000000000/57520802/00000002/68c99c03c711dc5dcdaff1ea4e972a3777c56e1f57",
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/57520802/00000002/75735adc826b9f914d5f0e9bc56392246e9f43a357",
+        "saveAs": "DLC/75735adc826b9f914d5f0e9bc56392246e9f43a357",
+        "installed": "user/0000000000000000/57520802/00000002/75735adc826b9f914d5f0e9bc56392246e9f43a357",
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/57520802/00000002/8b40f79c7f9bf2bcf145584da1d17ba61988d0d757",
+        "saveAs": "DLC/8b40f79c7f9bf2bcf145584da1d17ba61988d0d757",
+        "installed": "user/0000000000000000/57520802/00000002/8b40f79c7f9bf2bcf145584da1d17ba61988d0d757",
+        "optional": true
+      }
+    ]
+  },
+  {
+    "id": "battlefield-3",
+    "program": "bf3",
+    "title": "Battlefield 3",
+    "genre": "Shooter",
+    "year": 2011,
+    "artFocus": 0.5,
+    "image": "Battlefield 3.iso",
+    "playDisc": 2,
+    "packages": [
+      {
+        "disc": 1,
+        "path": "content/0000000000000000/45410950/00000002/4541095000000000",
+        "saveAs": "4541095000000000",
+        "installed": "user/0000000000000000/45410950/00000002/4541095000000000"
+      }
+    ]
+  },
+  {
+    "id": "battlefield-4",
+    "program": "bf4",
+    "title": "Battlefield 4",
+    "genre": "Shooter",
+    "year": 2013,
+    "artFocus": 0.36,
+    "image": "Battlefield 4.iso",
+    "playDisc": 2,
+    "packages": [
+      {
+        "disc": 1,
+        "path": "Content/0000000000000000/454109BA/00000002/454109BA00000000",
+        "saveAs": "454109BA00000000",
+        "installed": "user/0000000000000000/454109BA/00000002/454109BA00000000"
+      }
+    ]
+  },
+  {
+    "id": "battlefield-bad-company",
+    "program": "bfbc",
+    "title": "Battlefield: Bad Company",
+    "genre": "Shooter",
+    "year": 2008,
+    "artFocus": 0.5,
+    "image": "Battlefield Bad Company.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "battlefield-bad-company-2",
+    "program": "bfbc2",
+    "title": "Battlefield: Bad Company 2",
+    "genre": "Shooter",
+    "year": 2010,
+    "artFocus": 0.5,
+    "image": "Battlefield Bad Company 2.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "battlefield-hardline",
+    "program": "bfh",
+    "title": "Battlefield Hardline",
+    "genre": "Shooter",
+    "year": 2015,
+    "artFocus": 0.5,
+    "image": "Battlefield Hardline.iso",
+    "playDisc": 2,
+    "packages": [
+      {
+        "disc": 1,
+        "path": "Content/0000000000000000/454109E0/00000002/454109E000000001",
+        "saveAs": "454109E000000001",
+        "installed": "user/0000000000000000/454109E0/00000002/454109E000000001"
+      },
+      {
+        "disc": 1,
+        "path": "Content/0000000000000000/454109E0/00000002/454109E000000002",
+        "saveAs": "454109E000000002",
+        "installed": "user/0000000000000000/454109E0/00000002/454109E000000002"
+      }
+    ]
+  },
+  {
+    "id": "call-of-duty-black-ops-2",
+    "program": "codbo2",
+    "title": "Call of Duty: Black Ops II",
+    "genre": "Shooter",
+    "year": 2012,
+    "artFocus": 0.5,
+    "image": "Call of Duty - Black Ops II.iso",
+    "playDisc": 1,
+    "linkModules": true
+  },
+  {
+    "id": "call-of-duty-ghosts",
+    "program": "codghosts",
+    "title": "Call of Duty: Ghosts",
+    "genre": "Shooter",
+    "year": 2013,
+    "artFocus": 0.5,
+    "image": "COD Ghosts.iso",
+    "playDisc": 1,
+    "packages": [
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/415608fc/00000002/8c7cb7bec20f69afb35d9d2461cd7c528bd1714141",
+        "saveAs": "8C7CB7BEC20F69AFB35D9D2461CD7C528BD1714141",
+        "size": 2099101696,
+        "installed": "user/0000000000000000/415608FC/00000002/8C7CB7BEC20F69AFB35D9D2461CD7C528BD1714141"
+      }
+    ],
+    "moreDiscs": {
+      "2": {
+        "media_id": "6E412B07",
+        "version": "0.0.0.1",
+        "executables": {
+          "default.xex": "34650431b17876be90de561aea5d33dcc63ef7c485032eae1dd276f251eff2e8"
+        }
+      }
+    }
+  },
+  {
+    "id": "call-of-duty-modern-warfare-3",
+    "program": "codmw3",
+    "title": "Call of Duty: Modern Warfare 3",
+    "genre": "Shooter",
+    "year": 2011,
+    "artFocus": 0.5,
+    "image": "Call Of Duty Modern Warfare 3.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "crysis-2",
+    "program": "crysis2",
+    "title": "Crysis 2",
+    "genre": "Shooter",
+    "year": 2011,
+    "artFocus": 0.5,
+    "image": "Crysis 2.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "crysis-3",
+    "program": "crysis3",
+    "title": "Crysis 3",
+    "genre": "Shooter",
+    "year": 2013,
+    "artFocus": 0.5,
+    "image": "Crysis 3.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "fallout-3",
+    "program": "fallout3",
+    "title": "Fallout 3",
+    "genre": "Role-playing",
+    "year": 2008,
+    "artFocus": 0.5,
+    "image": "Fallout 3.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "fifa-19",
+    "program": "fifa19",
+    "title": "FIFA 19",
+    "genre": "Sports",
+    "year": 2018,
+    "artFocus": 0.5,
+    "image": "FIFA 19.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "fifa-street",
+    "program": "fifastreet",
+    "title": "FIFA Street",
+    "genre": "Sports",
+    "year": 2012,
+    "artFocus": 0.5,
+    "image": "FIFA Street.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "fifa-street-3",
+    "program": "fstreet3",
+    "title": "FIFA Street 3",
+    "genre": "Sports",
+    "year": 2008,
+    "artFocus": 0.5,
+    "image": "FIFA Street 3.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "fight-night-round-3",
+    "program": "fightnight3",
+    "title": "Fight Night Round 3",
+    "genre": "Sports",
+    "year": 2006,
+    "artFocus": 0.5,
+    "image": "Fight Night Round 3.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "forza-horizon-2",
+    "program": "fh2",
+    "title": "Forza Horizon 2",
+    "genre": "Racing",
+    "year": 2014,
+    "artFocus": 0.5,
+    "image": "Forza Horizon 2.iso",
+    "playDisc": 1,
+    "sharedOverlay": "crysis-2"
+  },
+  {
+    "id": "green-lantern",
+    "program": "greenlantern",
+    "title": "Green Lantern: Rise of the Manhunters",
+    "genre": "Action",
+    "year": 2011,
+    "artFocus": 0.5,
+    "image": "Green Lantern.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "gta-iv",
+    "program": "gtaiv",
+    "title": "Grand Theft Auto IV",
+    "genre": "Open world",
+    "year": 2008,
+    "artFocus": 0.5,
+    "image": "GTAIV.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "gta-v",
+    "program": "gtav",
+    "title": "Grand Theft Auto V",
+    "genre": "Open world",
+    "year": 2013,
+    "artFocus": 0.71,
+    "image": "GTA V.iso",
+    "playDisc": 2,
+    "packages": [
+      {
+        "disc": 1,
+        "path": "content/0000000000000000/545408a7/00000002/545408a700000000",
+        "saveAs": "545408A700000000"
+      },
+      {
+        "disc": 1,
+        "path": "content/0000000000000000/545408a7/00000002/545408a700000001",
+        "saveAs": "545408A700000001"
+      },
+      {
+        "disc": 1,
+        "path": "content/0000000000000000/545408a7/00000002/545408a700000002",
+        "saveAs": "545408A700000002"
+      },
+      {
+        "disc": 1,
+        "path": "content/0000000000000000/545408a7/00000002/545408a700000003",
+        "saveAs": "545408A700000003"
+      }
+    ]
+  },
+  {
+    "id": "harry-potter-half-blood-prince",
+    "program": "hphbp",
+    "title": "Harry Potter and the Half-Blood Prince",
+    "genre": "Adventure",
+    "year": 2009,
+    "artFocus": 0.5,
+    "image": "HP - HBP.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "harry-potter-order-of-the-phoenix",
+    "program": "hpop",
+    "title": "Harry Potter and the Order of the Phoenix",
+    "genre": "Adventure",
+    "year": 2007,
+    "artFocus": 0.5,
+    "image": "Harry Potter and the Order of the Phoenix.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "hp-dh1",
+    "program": "hpdh1",
+    "title": "Harry Potter and the Deathly Hallows: Part 1",
+    "genre": "Action",
+    "year": 2010,
+    "artFocus": 0.5,
+    "image": "HP - DH1.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "hp-dh2",
+    "program": "hpdh2",
+    "title": "Harry Potter and the Deathly Hallows: Part 2",
+    "genre": "Action",
+    "year": 2011,
+    "artFocus": 0.5,
+    "image": "HP - DH2.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "injustice",
+    "program": "injustice",
+    "title": "Injustice: Gods Among Us",
+    "genre": "Fighting",
+    "year": 2013,
+    "artFocus": 0.5,
+    "image": "Injustice.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "iron-man",
+    "program": "ironman",
+    "title": "Iron Man",
+    "genre": "Action",
+    "year": 2008,
+    "artFocus": 0.5,
+    "image": "Iron Man.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "iron-man-2",
+    "program": "ironman2",
+    "title": "Iron Man 2",
+    "genre": "Action",
+    "year": 2010,
+    "artFocus": 0.5,
+    "image": "Iron Man 2.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "king-kong",
+    "program": "kingkong",
+    "title": "Peter Jackson's King Kong",
+    "genre": "Action",
+    "year": 2005,
+    "artFocus": 0.5,
+    "image": "King Kong.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "left-4-dead-2",
+    "program": "l4d2",
+    "title": "Left 4 Dead 2",
+    "genre": "Shooter",
+    "year": 2009,
+    "artFocus": 0.5,
+    "image": "Left 4 Dead 2.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "marvel-ultimate-alliance",
+    "program": "marvelultimate",
+    "title": "Marvel: Ultimate Alliance",
+    "genre": "Role-playing",
+    "year": 2006,
+    "artFocus": 0.5,
+    "image": "Marvel Ultimate Alliance.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "marvel-vs-capcom-3",
+    "program": "mvc3",
+    "title": "Marvel vs. Capcom 3",
+    "genre": "Fighting",
+    "year": 2011,
+    "artFocus": 0.5,
+    "image": "Marvel vs. Capcom 3.iso",
+    "playDisc": 1,
+    "sharedOverlay": "crysis-2"
+  },
+  {
+    "id": "mass-effect-2",
+    "program": "masseffect2",
+    "title": "Mass Effect 2",
+    "genre": "Role-playing",
+    "year": 2010,
+    "artFocus": 0.5,
+    "image": "Mass Effect 2.iso",
+    "playDisc": 1,
+    "packages": [
+      {
+        "disc": 2,
+        "whole": true,
+        "saveAs": "Mass Effect 2 Disc 2.iso",
+        "optional": true
+      }
+    ]
+  },
+  {
+    "id": "mass-effect-3",
+    "program": "masseffect3",
+    "title": "Mass Effect 3",
+    "genre": "Role-playing",
+    "year": 2012,
+    "artFocus": 0.5,
+    "image": "Mass Effect 3.iso",
+    "playDisc": 1,
+    "packages": [
+      {
+        "disc": 2,
+        "whole": true,
+        "saveAs": "Mass Effect 3 Disc 2.iso",
+        "optional": true
+      }
+    ]
+  },
+  {
+    "id": "max-payne-3",
+    "program": "maxpayne3",
+    "title": "Max Payne 3",
+    "genre": "Shooter",
+    "year": 2012,
+    "artFocus": 0.5,
+    "image": "Max Payne 3.iso",
+    "playDisc": 1,
+    "packages": [
+      {
+        "disc": 2,
+        "whole": true,
+        "saveAs": "Max Payne 3 Disc 2.iso",
+        "optional": true
+      }
+    ]
+  },
+  {
+    "id": "mortal-kombat",
+    "program": "mortalkombat",
+    "title": "Mortal Kombat",
+    "genre": "Fighting",
+    "year": 2011,
+    "artFocus": 0.5,
+    "image": "Mortal Kombat.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "ncaa-football-14",
+    "program": "ncaa14",
+    "title": "NCAA Football 14",
+    "genre": "Sports",
+    "year": 2013,
+    "artFocus": 0.5,
+    "image": "NCAA Football 14.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "nfs-most-wanted",
+    "program": "nfsmw",
+    "title": "Need for Speed: Most Wanted",
+    "genre": "Racing",
+    "year": 2005,
+    "artFocus": 0.5,
+    "image": "NFS - Most Wanted.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "nfs-rivals",
+    "program": "nfs_rivals",
+    "title": "Need for Speed Rivals",
+    "genre": "Racing",
+    "year": 2013,
+    "artFocus": 0.5,
+    "image": "NFS Rivals.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "nfs-the-run",
+    "program": "nfsrun",
+    "title": "Need for Speed: The Run",
+    "genre": "Racing",
+    "year": 2011,
+    "artFocus": 0.5,
+    "image": "NFS - The Run.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "prince-of-persia-forgotten-sands",
+    "program": "poptfs",
+    "title": "Prince of Persia: The Forgotten Sands",
+    "genre": "Adventure",
+    "year": 2010,
+    "artFocus": 0.5,
+    "image": "Prince Of Persia - The Forgotten Sands.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "prototype-2",
+    "program": "prototype2",
+    "title": "Prototype 2",
+    "genre": "Open world",
+    "year": 2012,
+    "artFocus": 0.5,
+    "image": "Prototype 2.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "skate-3",
+    "program": "skate3",
+    "title": "Skate 3",
+    "genre": "Sports",
+    "year": 2010,
+    "artFocus": 0.5,
+    "image": "Skate 3.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "sleeping-dogs",
+    "program": "sleepingdogs",
+    "title": "Sleeping Dogs",
+    "genre": "Open world",
+    "year": 2012,
+    "artFocus": 0.5,
+    "image": "Sleeping Dogs.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "spec-ops-the-line",
+    "program": "specops",
+    "title": "Spec Ops: The Line",
+    "genre": "Shooter",
+    "year": 2012,
+    "artFocus": 0.5,
+    "image": "Spec Ops - The Line.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "spider-man-3",
+    "program": "spiderman3",
+    "title": "Spider-Man 3",
+    "genre": "Open world",
+    "year": 2007,
+    "artFocus": 0.5,
+    "image": "Spider-Man 3.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "spider-man-shattered-dimensions",
+    "program": "spidermansd",
+    "title": "Spider-Man: Shattered Dimensions",
+    "genre": "Action",
+    "year": 2010,
+    "artFocus": 0.5,
+    "image": "Spider-Man Shattered Dimensions.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "tekken-6",
+    "program": "tekken6",
+    "title": "Tekken 6",
+    "genre": "Fighting",
+    "year": 2009,
+    "artFocus": 0.5,
+    "image": "Tekken 6.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "wolfenstein",
+    "program": "wolfenstein",
+    "title": "Wolfenstein",
+    "genre": "Shooter",
+    "year": 2009,
+    "artFocus": 0.5,
+    "image": "Wolfenstein.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "wwe-2k17",
+    "program": "wwe2k17",
+    "title": "WWE 2K17",
+    "genre": "Sports",
+    "year": 2016,
+    "artFocus": 0.5,
+    "image": "WWE 2K17.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "x-men-origins-wolverine",
+    "program": "wolverine",
+    "title": "X-Men Origins: Wolverine",
+    "genre": "Action",
+    "year": 2009,
+    "artFocus": 0.5,
+    "image": "X-Men Origins - Wolverine.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "app-xbox",
+    "app": "xbox",
+    "title": "Xbox Game Pass",
+    "genre": "Cloud gaming",
+    "artFocus": 0.68
+  },
+  {
+    "id": "app-playstation",
+    "app": "playstation",
+    "title": "PlayStation Remote Play",
+    "genre": "Play from your own console",
+    "artFocus": 0.68
+  }
+]

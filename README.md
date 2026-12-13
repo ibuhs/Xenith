@@ -1,0 +1,242 @@
+<div align="center">
+
+# Xenith
+
+**One library for 56 Xbox 360 games, recompiled to native ARM64 and rendered with Metal on your iPhone.**
+
+![Platform](https://img.shields.io/badge/platform-iOS%2026-black)
+![Games](https://img.shields.io/badge/games-56-107C10)
+![CPU](https://img.shields.io/badge/CPU-native%20ARM64-blue)
+![Graphics](https://img.shields.io/badge/graphics-direct%20Metal-orange)
+![Status](https://img.shields.io/badge/status-experimental-yellow)
+[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-8BE836)](CONTRIBUTING.md)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/Y5zKSrMETU)
+
+<img src="docs/library-duo.webp" alt="The Xenith library on an open iPhone Duo, with Grand Theft Auto V selected" width="900">
+
+[Features](#features) · [Games](#games) · [Build](#build) · [Contribute](#contribute) · [Discord](https://discord.gg/Y5zKSrMETU)
+
+</div>
+
+Xenith puts all of my [native iOS ports](https://github.com/ibuhs/NativeiOSPorts) in one app. Pick a game, import your own disc image, press Play. When you are done, **Quit to Library** takes you back to choose the next one.
+
+Each game is a static recompilation: its PowerPC code was translated to C++ ahead of time with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and compiled for the phone, so no CPU is emulated. Graphics go straight to Metal through the [XeniOS](https://github.com/xenios-jp/XeniOS) renderer.
+
+> [!IMPORTANT]
+> This repository holds the launcher's source code. It contains no games, no game code and no ready-made app. You build it yourself and bring disc images of games you own.
+
+## Features
+
+<table>
+<tr>
+<td width="300"><img src="docs/library-iphone.webp" alt="The library on an upright iPhone 16 Pro" width="280"></td>
+<td>
+
+**A library that looks like one**<br>
+Full-screen art from the game's own disc, upright or on its side, by touch or with a controller.
+
+**Import your discs**<br>
+Pick an `.iso` and Xenith works out which game it is, checks the revision and puts it in place. It also takes the install files from games that came on two discs.
+
+**One linked folder**<br>
+Keep your images in one folder, also on a USB drive. Xenith finds every game in it and plays from there without copying.
+
+**Find your next game**<br>
+Search, favourites, filters, and sorting by recent, A–Z or most played. Play time counts only while the game is on screen.
+
+**Look after your saves**<br>
+Back up the saves of all games to one `.zip` and restore them from it. The storage page shows what each game takes.
+
+**Move in from the separate apps**<br>
+Already using one of the ports as its own app? Xenith takes over its discs and saves.
+
+</td>
+</tr>
+</table>
+
+### In a game
+
+<div align="center">
+<img src="docs/in-game.webp" alt="The Amazing Spider-Man's title screen with touch controls and the performance panel" width="900">
+</div>
+
+- **Touch controls** you can rearrange for each game. They disappear when a controller connects.
+- **Upright play on iPhone Duo**, with the picture in the upper half and the gamepad in the lower half.
+- **Live figures** for frame rate, CPU, GPU, memory and heat. They can be turned off.
+- **Fit or Fill** for the picture, and **Zoom** when playing upright.
+- **Shaders prepared before you play** in most games, so what has been recorded does not pause the game later.
+- **Settings for every game at once**, or for one game in its own panel.
+- **If a game crashes**, Xenith names it the next time it opens and offers to share the log.
+
+### Streaming
+
+Two more tiles sit next to the games:
+
+- **Xbox Game Pass** opens Xbox Cloud Gaming. A tab on the left edge, or LB + RB + Menu held on a controller, takes you back to the library.
+- **PlayStation Remote Play** streams from your own PS4 or PS5, at home or over the internet, with touch controls or a controller. Pair the console once with the code it shows. The streaming engine is [Pylux](https://github.com/ForWard-Technologies-LLC/Pylux), based on Chiaki. This tile needs iOS 27.
+
+You sign in with your own accounts. Xbox Cloud Gaming needs a subscription that includes it.
+
+## Games
+
+| Genre | Games |
+| --- | --- |
+| **Shooter** | [Battlefield 3](https://github.com/ibuhs/Battle3iOS) · [Battlefield 4](https://github.com/ibuhs/Battle4iOS) · [Battlefield Hardline](https://github.com/ibuhs/BattlefieldHardlineiOS) · [Battlefield: Bad Company](https://github.com/ibuhs/BadCompanyiOS) · [Battlefield: Bad Company 2](https://github.com/ibuhs/BadCompany2iOS) · [Call of Duty: Black Ops II](https://github.com/ibuhs/CODBlackOPSIIiOS) · [Call of Duty: Ghosts](https://github.com/ibuhs/CODGhostsiOS) · [Call of Duty: Modern Warfare 3](https://github.com/ibuhs/CODMW3iOS) · [Crysis 2](https://github.com/ibuhs/cry2iOS) · [Crysis 3](https://github.com/ibuhs/CryiOS) · [Left 4 Dead 2](https://github.com/ibuhs/Left4Dead2iOS) · [Max Payne 3](https://github.com/ibuhs/MPayne3iOS) · [Spec Ops: The Line](https://github.com/ibuhs/SpecOpsiOS) · [Wolfenstein](https://github.com/ibuhs/WolfensteiniOS) |
+| **Open world** | [The Amazing Spider-Man](https://github.com/ibuhs/AmazingSpidermaniOS) · [The Amazing Spider-Man 2](https://github.com/ibuhs/AmazingSpiderman2iOS) · Assassin's Creed Brotherhood · Assassin's Creed II · Assassin's Creed Revelations · [Batman: Arkham City](https://github.com/ibuhs/BatmanACiOS) · [Grand Theft Auto IV](https://github.com/ibuhs/GTAIViOS) · [Grand Theft Auto V](https://github.com/ibuhs/GTAViOS) · [Prototype 2](https://github.com/ibuhs/Prototype2iOS) · [Sleeping Dogs](https://github.com/ibuhs/SleepingDogsiOS) · [Spider-Man 3](https://github.com/ibuhs/Spiderman3iOS) |
+| **Sports** | [All-Pro Football 2K8](https://github.com/ibuhs/APF2K8iOS) · [FIFA 19](https://github.com/ibuhs/Fifa19iOS) · [FIFA Street](https://github.com/ibuhs/FSTREETiOS) · [FIFA Street 3](https://github.com/ibuhs/FStreet3iOS) · [Fight Night Round 3](https://github.com/ibuhs/FightNight3iOS) · [NCAA Football 14](https://github.com/ibuhs/NCA14iOS) · [Skate 3](https://github.com/ibuhs/Skate3iOS) · [WWE 2K17](https://github.com/ibuhs/WWE2K17iOS) |
+| **Action** | [Green Lantern: Rise of the Manhunters](https://github.com/ibuhs/LanterniOS) · [Harry Potter and the Deathly Hallows: Part 1](https://github.com/ibuhs/HPDH1iOS) · [Harry Potter and the Deathly Hallows: Part 2](https://github.com/ibuhs/HPDH2iOS) · [Iron Man](https://github.com/ibuhs/ironManiOS) · Iron Man 2 · [Peter Jackson's King Kong](https://github.com/ibuhs/KongiOS) · [Spider-Man: Shattered Dimensions](https://github.com/ibuhs/SpidermanSDiOS) · [X-Men Origins: Wolverine](https://github.com/ibuhs/WolverineiOS) |
+| **Role-playing** | [Fallout 3](https://github.com/ibuhs/Fallout3iOS) · [Marvel: Ultimate Alliance](https://github.com/ibuhs/MarvelUltimateiOS) · Mass Effect 2 · [Mass Effect 3](https://github.com/ibuhs/MEffect3iOS) |
+| **Racing** | [Forza Horizon 2](https://github.com/ibuhs/Horizon2iOS) · [Need for Speed Rivals](https://github.com/ibuhs/RivalsiOS) · [Need for Speed: Most Wanted](https://github.com/ibuhs/NFSMWiOS) · [Need for Speed: The Run](https://github.com/ibuhs/NFSRuniOS) |
+| **Fighting** | [Injustice: Gods Among Us](https://github.com/ibuhs/InjusticeiOS) · [Marvel vs. Capcom 3](https://github.com/ibuhs/MVC3) · [Mortal Kombat](https://github.com/ibuhs/MKombatiOS) · [Tekken 6](https://github.com/ibuhs/TKNiOS) |
+| **Adventure** | [Harry Potter and the Half-Blood Prince](https://github.com/ibuhs/HPHBPiOS) · [Harry Potter and the Order of the Phoenix](https://github.com/ibuhs/HPOPiOS) · [Prince of Persia: The Forgotten Sands](https://github.com/ibuhs/POPTFSiOS) |
+
+A link leads to the port's own repository, with its measured performance, known issues and the disc revision it needs. Games without a link have no public repository.
+
+## Status
+
+Xenith is experimental. What has been measured so far:
+
+| Area | Result |
+| --- | --- |
+| Importing | 42 games taken over from their separate apps on one iPhone Duo. Nearly all came with their saves |
+| Playing | Grand Theft Auto V on an iPhone Duo, opened, closed and turned upright during a 161-second session on a cool phone: 30.0 FPS in 12 of 14 measurements, 29.8 and 30.2 in the other two, longest frame 129 ms |
+| Switching games | The Amazing Spider-Man, Grand Theft Auto V, Battlefield 4 and Batman: Arkham City each played on the iPhone Duo and returned to the library |
+| Size | The app with all 56 games is 4.4 GB, without discs. A disc image is 7.8 to 8.7 GB |
+
+### Known issues
+
+- Some memory stays in use after a game ends: 479 MB after a 93-second session of Grand Theft Auto V on an iPhone Duo.
+- Battlefield 3 crashed once on macOS while loading its first mission. Three later starts were fine, and the cause is not yet diagnosed.
+- Remote Play has no sound while the app is in the background.
+- Compressed archives (`.7z`, `.zip`, `.rar`) have to be unpacked before importing.
+
+## How it works
+
+```mermaid
+flowchart LR
+    L[Xenith library] -->|Play| G[libgame_gta-v.dylib<br/>one library per game]
+    G -->|Quit to Library| L
+    D[Your disc image] --> G
+    G --> R[ReXGlue runtime<br/>kernel, files, audio, input]
+    G --> M[Shared Metal driver]
+    M --> P[iPhone GPU]
+```
+
+Every game is its own library inside the app, linked from the code its port has already compiled. Pressing Play loads that library and runs the game's entry point. Quitting returns from it.
+
+- **One visible symbol per game.** Translated functions are named after their address, so different games share thousands of names. Each library exports only its entry point, or one game could end up running another's code.
+- **A world of its own for each game.** Settings, saves, caches and shaders are kept apart, so a game behaves as it does in its separate app ([game-host/prefix.h](game-host/prefix.h)).
+- **The ports stay untouched.** [tools/prepare.py](tools/prepare.py) copies their iOS sources and makes Xenith's few changes in the copies.
+
+| Folder | Contents |
+| --- | --- |
+| [ios-app](ios-app) | The library, importer, storage, saves and settings |
+| [game-host](game-host) | What Xenith adds to each game: the way back, upright play, its own settings |
+| [metal-driver](metal-driver) | The Metal driver all games share, with its renderer patches |
+| [mac-app](mac-app) | A macOS host that runs several games in one process, for testing |
+| [apps](apps) | Xbox Cloud Gaming and PlayStation Remote Play |
+| [tools](tools) | Staging, disc artwork and tests |
+| [games.json](games.json) | The list of games |
+
+## Build
+
+You do not need all 56 ports. **Xenith builds with the ones you have**, and one is enough to start.
+
+### What you need
+
+- An Apple Silicon Mac with Xcode, CMake, Ninja and Python 3.9 or later
+- An iPhone with iOS 26 and your own development signing
+- At least one port from the list above, with a disc image of that game
+
+### 1. Build a port
+
+Clone Xenith and the port next to each other. The port's folder has to be named after the game's `id` in [games.json](games.json), for example `gta-v`:
+
+```sh
+mkdir recompilations && cd recompilations
+git clone https://github.com/ibuhs/Xenith.git xenith
+git clone https://github.com/ibuhs/GTAViOS.git gta-v
+```
+
+Then follow the port's README up to and including its iOS app, built in `local/build-ios`. This also gives you the ReXGlue SDK and the patched iOS runtime, which Xenith uses as well.
+
+### 2. Build the Metal driver
+
+Xenith's driver is the ports' driver with a few additions. It needs the same XeniOS build you made for the port.
+
+```sh
+cd xenith
+export REXGLUE_SDK='/path/to/extracted/rexglue-sdk'
+export REXGLUE_SOURCE="$PWD/../gta-v/local/rexglue-source"
+XENIOS_SOURCE='/path/to/XeniOS' \
+XENIOS_BUILD='/path/to/XeniOS/ios-release-build' \
+  metal-driver/build-ios.sh
+```
+
+### 3. Build the streaming apps
+
+This step is optional. Without it the library has no streaming tiles.
+
+```sh
+bash apps/playstation/Vendor/Chiaki/rebuild.sh
+bash tools/build-apps.sh iphoneos local/build-apps/ios
+```
+
+The first line downloads and builds the Remote Play engine. It needs `protoc` and Python's `protobuf` module. Leave it out to build Xbox Cloud Gaming alone.
+
+### 4. Build Xenith
+
+```sh
+python3 tools/prepare.py
+cmake -S ios-app -B local/build-ios -G Ninja \
+  -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
+  -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=18.0 \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DREXGLUE_SDK="$REXGLUE_SDK" -DREXGLUE_IOS_SOURCE="$REXGLUE_SOURCE" \
+  -DXENITH_METAL_DRIVER="$PWD/local/xenios-gpu/ios/librexgpu-xenos-metal.dylib"
+cmake --build local/build-ios --parallel 8
+```
+
+`prepare.py` lists the games it found and the ones it left out. Run it again after adding or rebuilding a port.
+
+For an app icon, put an asset catalog with an `AppIcon.appiconset` at `local/AppIcon.xcassets`. The library also shows it in its top corner. The streaming tiles take theirs from `local/app-icons/xbox.png` and `playstation.png`, or get a plain symbol.
+
+### 5. Install and play
+
+1. Sign `local/build-ios/xenith.app`, including the libraries in `Frameworks`, with your development identity and install it. The bundle ID is `org.xenith.ios`.
+2. Open Xenith, tap **+** and pick your disc image.
+3. Press **Play**. The gear button in a game opens its settings, with **Quit to Library** at the end.
+
+Everything generated lands in `local/`, which git ignores. The finished app contains compiled game code, so keep it to yourself.
+
+## Contribute
+
+**Xenith is a big library and a small project, and help is very welcome.** You do not have to write code.
+
+| If you… | You can… |
+| --- | --- |
+| 🎮 **play games** | Report how a game runs on your iPhone, and how far you got |
+| 🐛 **find a bug** | Open an issue with the steps and the log |
+| 💻 **write Objective-C++ or C++** | Improve the library, the importer or the upright layout |
+| 🔺 **know Metal or the Xbox 360** | Fix rendering faults and speed up the driver |
+| 🕹️ **want another game in here** | Port it and add it to the list |
+| 🎨 **care about design** | Suggest better touch layouts for a game |
+
+[CONTRIBUTING.md](CONTRIBUTING.md) has the details, including good first tasks. For questions, or to show what you are working on, come to [Discord](https://discord.gg/Y5zKSrMETU).
+
+If you like the project, a ⭐ helps others find it.
+
+## Credits
+
+- [ReXGlue](https://github.com/rexglue/rexglue-sdk), the recompiler and runtime every port is built on
+- [XeniOS](https://github.com/xenios-jp/XeniOS) and [Xenia](https://xenia.jp), whose renderer draws the games
+- [Pylux](https://github.com/ForWard-Technologies-LLC/Pylux) and Chiaki, the engine behind Remote Play
+- [SDL](https://www.libsdl.org), for windows and input
+
+## License
+
+The Metal driver is built from XeniOS and Xenia sources, and its stand-in headers mirror theirs; their [license notice](third-party/XeniOS-LICENSE) is included, as is [ReXGlue's](third-party/ReXGlue-LICENSE).
+
+PlayStation Remote Play in [apps/playstation](apps/playstation) is built on Pylux and Chiaki and is licensed under the [AGPL-3.0 with an OpenSSL exception](apps/playstation/Vendor/Chiaki/AGPL-3.0-only-OpenSSL.txt). Anyone who passes on an app that contains it has to follow that license. The engine's own dependencies have their licenses in [Vendor/Chiaki/Licenses](apps/playstation/Vendor/Chiaki/Licenses).
+
+All games, names, logos and artwork, including those in the screenshots, are the property of their respective owners. This project is not affiliated with or endorsed by them or by Microsoft or Sony. It ships none of the games' code and requires discs you own.

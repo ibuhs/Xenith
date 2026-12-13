@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""Collects what Xenith needs from the ports into local/stage. Run it before configuring ios-app.
+
+The ports are sibling folders, each with its own finished iOS build (local/build-ios). Nothing in
+them is changed. A port whose folder is not there is left out of the app, and so is a
+streaming app that tools/build-apps.sh has not built. For every other game in games.json this writes:
+
+  local/stage/games/<id>/src/       copies of the port's own iOS sources, with the few files Xenith
+                                    replaces (game-host/) and the Quit to Library row added
+  local/stage/bundle/games.json     the catalog: games.json plus the disc details of each port
+  local/stage/bundle/covers/        cover art, from the port's app icon
+  local/stage/bundle/backdrops/     wide art, from the dashboard artwork on the disc
+  local/stage/bundle/games/<id>/    the port's recorded shaders
+  local/stage/games.cmake           the lists ios-app/CMakeLists.txt builds from
+"""
+
+import json
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import zlib
+from pathlib import Path
+
+import disc_art
+
+ROOT = Path(__file__).resolve().parents[1]
+PORTS = ROOT.parent
+STAGE = ROOT / "local" / "stage"
+
+
+def write(path: Path, text: str) -> None:
+    """Writes only on a change, so unchanged sources are not compiled again."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists() or path.read_text(encoding="utf-8") != text:
+        path.write_text(text, encoding="utf-8")
+
+
+def copy(source: Path, target: Path) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists() or target.read_bytes() != source.read_bytes():
+        shutil.copyfile(source, target)
+
+
+def replace_once(text: str, old: str, new: str, where: str) -> str:
+    if text.count(old) != 1:
+        raise SystemExit(f"{where}: expected exactly one {old!r}")
+    return text.replace(old, new)
+
+
+def add_upright(text: str, file: Path) -> str:
+    """Lets a game be played on an upright iPhone Duo (game-host/upright_layout.h)."""
+    if file.name in ("main.mm", "launch.mm"):
+        return replace_once(text, '"LandscapeLeft LandscapeRight"',
+                            '[XenithApp() uprightGames] ? "Portrait LandscapeLeft LandscapeRight"\n'
+                            '                                         : "LandscapeLeft LandscapeRight"', str(file))
+    # What the upright layout needs besides the port's own controls. Games without recorded shaders
+    # have no screen for building them, and NFS Rivals has one steering control instead of sticks.
+    fields = "  UIView* _xenithPad;\n  CGRect _xenithPicture;\n"
+    if "_prebuildScreen;" not in text:
+        fields += ("  UIView* _prebuildScreen;\n  UILabel* _prebuildTitle;\n  UILabel* _prebuildDetail;\n"
+                   "  UIProgressView* _prebuildBar;\n")
+    layout = re.search(r'NSString\* const kTouchLayoutPreference = @"(\w+)";\n', text)
+    racing = "RivalsSteeringControl* _steering;\n" in text
+    last = re.search(r"  RivalsSteeringControl\* _steering;\n" if racing else r"  \w+Stick\* _aim;\n", text)
+    if not layout or not last:
+        raise SystemExit(f"{file}: its controls are not the ones Xenith knows")
+    for old, new in (
+            (layout[0], 'bool xenith_upright = false;\n'
+             f'#define kTouchLayoutPreference (xenith_upright ? @"{layout[1]}Upright" : @"{layout[1]}")\n'),
+            (last[0], last[0] + fields),
+            ("- (instancetype)initWithGraphics:",
+             ("#define XENITH_RACING 1\n" if racing else "")
+             + '#include "upright_layout.h"\n\n- (instancetype)initWithGraphics:'),
+            ("  _controls.frame = self.bounds;\n",
+             "  if ([self xenithLayoutUpright]) {\n    return;\n  }\n  _controls.frame = self.bounds;\n"),
+            ("- (CGRect)controlLayoutArea {\n",
+             "- (CGRect)controlLayoutArea {\n  if (xenith_upright) {\n    return [self xenithControlArea];\n  }\n"),
+            ("- (void)refresh {\n", "- (void)refresh {\n  [self xenithPlacePicture];\n"),
+            ("  _lastSample = now;\n", "  [self xenithShowStats];\n  _lastSample = now;\n")):
+        text = replace_once(text, old, new, str(file))
+    return text
+
+
+def use_shared_overlay(text: str, file: Path) -> str:
+    """Forza Horizon 2 drew its own touch controls, which have no settings and no upright form, and
+    Marvel vs. Capcom 3 has an early version that only knows the Vulkan renderer. In Xenith both have
+    the overlay and the Metal renderer the other ports share."""
+    if '"--gpu.driver=vulkan",\n        //' in text:
+        return re.sub(r'"--gpu\.driver=vulkan",\n.*?(?=\n        "--gpu\.anisotropic)', '"--gpu.driver=metal",',
+                      text, count=1, flags=re.S)
+    for old, new in (
+            ('#include "fh2_touch_bridge.h"\n', '#include "game_overlay.h"\n#include <rex/ui/ui_system.h>\n'),
+            ("      fh2_touch_install();\n",
+             "      GameOverlay* overlay = nil;\n"
+             "      if (const auto window = game.GetUI().GetNativeWindow();\n"
+             "          window && window->type == rex::NativeWindow::Type::kUIKit) {\n"
+             "        UIWindow* uiWindow = (__bridge UIWindow*)window->window;\n"
+             "        overlay = [[GameOverlay alloc] initWithGraphics:game.GetGraphics()];\n"
+             "        overlay.frame = uiWindow.bounds;\n"
+             "        [uiWindow addSubview:overlay];\n"
+             "      }\n"),
+            ("          rex_fps_guest.store(float(game.GetGraphics().GetFrameStats().fps), "
+             "std::memory_order_relaxed);\n",
+             "          @autoreleasepool {\n            [overlay refresh];\n          }\n"),
+            ("        }\n      }\n    }\n    return game.Shutdown();",
+             "        }\n      }\n      [overlay disconnect];\n    }\n    return game.Shutdown();")):
+        text = replace_once(text, old, new, str(file))
+    return text
+
+
+def stage_sources(game: dict, port: Path) -> list[Path]:
+    """The port's iOS sources in their own layout (ios-app/ below the shared headers)."""
+    source_root = STAGE / "games" / game["id"] / "src"
+    app = port / "ios-app"
+    entry, cmake_file = app / "main.mm", app / "CMakeLists.txt"
+    if not app.is_dir():  # NFS Rivals, the first port
+        app, entry, cmake_file = port / "ios", port / "launch.mm", port / "CMakeLists.txt"
+    files = {file: file.relative_to(port) for file in
+             [*port.glob("*.h"), *port.glob("*.cpp"), *app.glob("*.h"), *app.glob("*.mm"), entry]}
+    if game.get("sharedOverlay"):
+        files = {file: relative for file, relative in files.items() if "touch_" not in file.name}
+        for name in ("game_overlay.h", "game_overlay.mm"):
+            files[PORTS / game["sharedOverlay"] / "ios-app" / name] = app.relative_to(port) / name
+    wanted = set()
+    for file, relative in files.items():
+        if relative.name == "remoteio.mm":
+            continue  # one sound module serves all games
+        target = source_root / relative
+        # How the app tells the renderer to stop in the background has another name in NFS Rivals.
+        override = ROOT / "game-host" / ("guest_hooks.mm" if file.name == "host_state.mm" else file.name)
+        if override.exists():
+            copy(override, target)
+        elif file.name == "game_settings.mm":
+            text = file.read_text(encoding="utf-8")
+            rows = "content" if "  [scroll addSubview:content];\n" in text else "rows"
+            write(target, replace_once(text, f"  [scroll addSubview:{rows}];\n",
+                                       f"  [scroll addSubview:{rows}];\n"
+                                       f"  [{rows} addArrangedSubview:XenithQuitRow()];\n"
+                                       f"  [{rows} addArrangedSubview:XenithPictureRow()];\n", str(file)))
+        elif file.name == "game_overlay.mm" or file == entry:
+            text = file.read_text(encoding="utf-8")
+            if game.get("sharedOverlay") and file == entry:
+                text = use_shared_overlay(text, file)
+            elif game.get("sharedOverlay"):
+                text = re.sub(r'description\.name = "[^"]*"', f'description.name = "{game["title"]} Touch Gamepad"', text)
+            write(target, add_upright(text, file))
+        else:
+            copy(file, target)
+        wanted.add(target)
+    staged_app = source_root / app.relative_to(port)
+    for name in ("game_support.mm", "upright_layout.h"):
+        copy(ROOT / "game-host" / name, staged_app / name)
+        wanted.add(staged_app / name)
+    for old in source_root.rglob("*"):
+        if old.is_file() and old not in wanted:
+            old.unlink()
+    # The port's CMake file says which of its sources belong to the iOS app.
+    listed = re.search(rf"add_executable\({game['program']} MACOSX_BUNDLE ([^)]*)\)",
+                       cmake_file.read_text(encoding="utf-8"))
+    if not listed:
+        raise SystemExit(f"{port.name}: its source list was not found")
+    names = [name for name in listed[1].split() if not (game.get("sharedOverlay") and "touch_" in name)]
+    if game.get("sharedOverlay") and "game_overlay.mm" not in names:
+        names.append("game_overlay.mm")
+    base = source_root / cmake_file.parent.relative_to(port)
+    return [staged_app / "game_support.mm", *((base / name).resolve() for name in names)]
+
+
+def translated(port: Path) -> tuple[Path, list[Path]]:
+    """The port's build folder and the translated game's object files in it."""
+    for build, objects in ((port / "local/build-ios", "ios-cpu"), (port / "local/ios-app", "ios-cpu"),
+                           (port / "local/build-ios", "CMakeFiles/nfs_rivals.dir")):
+        found = sorted((build / objects).rglob("*.cpp.o")) + sorted((build / objects).rglob("*.cc.o"))
+        if found:
+            return build, found
+    raise SystemExit(f"{port.name}: build its iOS app first (local/build-ios)")
+
+
+def catalog_entry(game: dict, port: Path) -> dict:
+    manifest = json.loads((port / "disc-manifest.json").read_text(encoding="utf-8"))
+    entry = dict(game, titleId=manifest["title_id"], version=manifest["version"], discs=[])
+    packages = {(p["disc"], p.get("path")): p for p in game.get("packages", [])}
+    for number, disc in sorted([*manifest["discs"].items(), *game.get("moreDiscs", {}).items()]):
+        hashes = {name.lower(): value for name, value in disc["executables"].items()}
+        entry["discs"].append({"number": int(number), "mediaId": disc["media_id"],
+                               "sha256": hashes["default.xex"]})
+        if "version" in disc:
+            entry["discs"][-1]["version"] = disc["version"]
+        for path, size in disc.get("required_files", {}).items():
+            if (int(number), path) in packages:
+                packages[int(number), path]["size"] = size
+    missing = [p["saveAs"] for p in packages.values() if "size" not in p and not p.get("whole")]
+    if missing:
+        raise SystemExit(f"{port.name}: no size known for {missing}")
+    return entry
+
+
+def cut_out(icon: Path, target: Path, side: int = 256) -> None:
+    """The icon's glowing mark without its black ground: how bright a point is becomes how solid it is."""
+    with tempfile.TemporaryDirectory() as folder:
+        bitmap = Path(folder) / "icon.bmp"
+        subprocess.run(["sips", "-s", "format", "bmp", "-Z", str(side), str(icon), "--out", str(bitmap)],
+                       check=True, capture_output=True)
+        data = bitmap.read_bytes()
+    start, width, height, bits = *struct.unpack("<I", data[10:14]), *struct.unpack("<ii", data[18:26]), \
+        struct.unpack("<H", data[28:30])[0]
+    size, stride = bits // 8, (width * bits // 8 + 3) & ~3
+    rows = []
+    for y in range(abs(height)):
+        line = start + stride * (abs(height) - 1 - y if height > 0 else y)
+        row = bytearray(b"\0")
+        for x in range(width):
+            blue, green, red = data[line + x * size:line + x * size + 3]
+            solid = max(red, green, blue)
+            row += bytes([min(255, c * 255 // solid) if solid else 0 for c in (red, green, blue)] + [solid])
+        rows.append(bytes(row))
+
+    def chunk(name: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + name + body + struct.pack(">I", zlib.crc32(name + body))
+
+    target.write_bytes(b"\x89PNG\r\n\x1a\n"
+                       + chunk(b"IHDR", struct.pack(">IIBBBBB", width, abs(height), 8, 6, 0, 0, 0))
+                       + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b""))
+
+
+def app_art(game: dict, bundle: Path) -> None:
+    """Cover and backdrop of a streaming app, from local/app-icons/<app>.png or else from a symbol."""
+    icon = ROOT / f"local/app-icons/{game['app']}.png"
+    if not icon.exists():
+        icon = {"xbox": "cloud.fill:107C10", "playstation": "gamecontroller.fill:0070D1"}[game["app"]]
+    cover, wide = bundle / "covers" / f"{game['id']}.jpg", bundle / "backdrops" / f"{game['id']}.jpg"
+    if cover.exists() and wide.exists():
+        return
+    subprocess.run(["swift", str(ROOT / "tools/app_art.swift"), str(icon), str(cover), str(wide),
+                    str(game["artFocus"])], check=True)
+
+
+def main() -> int:
+    games = json.loads((ROOT / "games.json").read_text(encoding="utf-8"))
+    bundle = STAGE / "bundle"
+    catalog, cmake = [], ["set(XENITH_GAMES)"]
+    for game in games:
+        if "app" in game:
+            if not (ROOT / f"local/build-apps/ios/libapp_{game['app']}.dylib").exists():
+                print(f"{game['id']}: left out, it is not built")
+                continue
+            app_art(game, bundle)
+            catalog.append(game)
+            continue
+        port = PORTS / game.get("port", game["id"])
+        if not port.is_dir():
+            print(f"{game['id']}: left out, there is no folder {port.name} next to this one")
+            continue
+        build, objects = translated(port)
+        sources = stage_sources(game, port)
+        catalog.append(catalog_entry(game, port))
+
+        icon = next((port / "local/AppIcon.xcassets/AppIcon.appiconset").glob("*.png"), None)
+        cover = bundle / "covers" / f"{game['id']}.jpg"
+        if icon and (not cover.exists() or cover.stat().st_mtime < icon.stat().st_mtime):
+            cover.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "85", "-Z", "800",
+                            str(icon), "--out", str(cover)], check=True, capture_output=True)
+        # The dashboard art on the disc fills the screen behind the selected game. Kept from an earlier
+        # run when the disc image has since been removed.
+        backdrop = bundle / "backdrops" / f"{game['id']}.jpg"
+        disc = port / "local" / "disc" / game["image"]
+        if not backdrop.exists() and disc.exists():
+            picture = disc_art.artwork(disc).get("nxebg.jpg")
+            if picture:
+                backdrop.parent.mkdir(parents=True, exist_ok=True)
+                backdrop.write_bytes(picture)
+        for store in (port / "local" / "shader-store").glob("*.x*"):
+            folder = "ShaderStore" if game["id"] == "tekken-6" else "shader-store"
+            copy(store, bundle / "games" / game["id"] / folder / store.name)
+
+        # A response file: a game can have hundreds of compiled files.
+        listing = STAGE / "games" / game["id"] / "objects.txt"
+        write(listing, "\n".join(map(str, objects)) + "\n")
+        classes = sorted({name for source in (STAGE / "games" / game["id"] / "src").rglob("*.mm")
+                          for name in re.findall(r"^@implementation (\w+)\s*(?!\()[{\n]",
+                                                 source.read_text(encoding="utf-8"), re.M)})
+        modules = [str(m) for m in sorted([*build.glob("lib*.dylib"), *(build / "modules").glob("lib*.dylib")]) if not m.name.startswith("librex")]
+        key = game["id"]
+        cmake += [f'list(APPEND XENITH_GAMES "{key}")',
+                  f'set(XENITH_{key}_PROGRAM "{game["program"]}")',
+                  f'set(XENITH_{key}_SOURCES "{";".join(map(str, sources))}")',
+                  f'set(XENITH_{key}_ROOT "{STAGE / "games" / key / "src"}")',
+                  f'set(XENITH_{key}_GENERATED "{port / "local" / "generated" / "default"}")',
+                  f'set(XENITH_{key}_OBJECTS "{listing}")',
+                  f'set(XENITH_{key}_CLASSES "{";".join(classes)}")',
+                  f'set(XENITH_{key}_MODULES "{";".join(modules)}")',
+                  # Black Ops II's second program is linked, the other games' modules are loaded by name.
+                  f'set(XENITH_{key}_LINKED "{";".join(modules) if game.get("linkModules") else ""}")']
+        print(f"{key}: {len(sources)} sources, {len(objects)} translated files, {len(modules)} modules")
+    if not any("app" not in game for game in catalog):
+        raise SystemExit("None of the ports was found next to this folder")
+    icon = next((ROOT / "local/AppIcon.xcassets/AppIcon.appiconset").glob("*.png"), None)
+    if icon:
+        cut_out(icon, bundle / "mark.png")
+    copy(ROOT / "ios-app" / "discord.png", bundle / "discord.png")
+    write(bundle / "games.json", json.dumps(catalog, indent=1))
+    write(STAGE / "games.cmake", "\n".join(cmake) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
