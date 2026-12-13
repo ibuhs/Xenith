@@ -1,16 +1,17 @@
 #!/bin/bash
 # Builds the macOS test host from the ports' finished Mac builds: each game's objects are linked
-# again as a library instead of a program. Result in local/mac.
+# again as a library instead of a program. Result in local/mac, or in $OUT.
 #
 # Only the entry point is exported. Games share thousands of symbol names (sub_82123456), and the
 # system merges weak ones of the same name across libraries: one game would call another's code.
 #   usage: build.sh <port folder>:<program>:<id> ...
 set -e
-X=$(cd "$(dirname "$0")/.." && pwd); R=$(dirname "$X"); OUT=$X/local/mac; mkdir -p "$OUT"
+X=$(cd "$(dirname "$0")/.." && pwd); R=$(dirname "$X"); OUT=${OUT:-$X/local/mac}; mkdir -p "$OUT"
 SDK=$R/nfs-rivals/local/rexglue-sdk
 for game in "$@"; do
   IFS=: read -r port program id <<< "$game"
-  build=$R/$port/local/build-mac
+  build=$X/local/ports/$port/local/build-mac  # made with a newer ReXGlue (tools/convert_port.py)
+  [ -d "$build" ] || build=$R/$port/local/build-mac
   link=$(cd "$build" && ninja -t commands "$program" | tail -1)
   link=${link%%" && cd "*}
   link=${link#": && "}

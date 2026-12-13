@@ -58,7 +58,8 @@ Where things are:
 
 ## Add a game
 
-1. Make the port first, as a project of its own. The [existing ports](https://github.com/ibuhs/NativeiOSPorts) show the structure Xenith expects: a `disc-manifest.json`, an `ios-app` folder and a finished build in `local/build-ios`.
+1. Make the port first, as a project of its own. The [existing ports](https://github.com/ibuhs/NativeiOSPorts) show the structure Xenith expects: a `disc-manifest.json`, an `ios-app` folder and a finished build in `local/build-ios`. Xenith runs on ReXGlue 0.13.1. For a port made with a newer version, run `python3 tools/convert_port.py <folder>`: it builds the game again for 0.13.1 in a copy under `local/ports`, and the port stays as it is.
 2. Add it to [games.json](games.json). `id` is the name of the port's folder, `program` its executable, and `image` the file name under which the game opens its disc. `artFocus` says which part of the wide artwork an upright screen keeps, from 0 (left) to 1 (right).
 3. Run `tools/prepare.py`. It stops with an explanation when the port's sources are not what it expects.
 4. Build, play it, quit to the library, start another game and come back. That round trip finds most problems.
+5. Add the game to the README's table and raise the number of games there. `python3 tools/check_repo.py` says what is missing.

@@ -3,7 +3,8 @@
 
 The ports are sibling folders, each with its own finished iOS build (local/build-ios). Nothing in
 them is changed. A port whose folder is not there is left out of the app, and so is a
-streaming app that tools/build-apps.sh has not built. For every other game in games.json this writes:
+streaming app that tools/build-apps.sh has not built. A port made with a newer ReXGlue is taken from
+the copy tools/convert_port.py makes. For every other game in games.json this writes:
 
   local/stage/games/<id>/src/       copies of the port's own iOS sources, with the few files Xenith
                                     replaces (game-host/) and the Quit to Library row added
@@ -24,6 +25,7 @@ import tempfile
 import zlib
 from pathlib import Path
 
+import convert_port
 import disc_art
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -111,6 +113,14 @@ def use_shared_overlay(text: str, file: Path) -> str:
     return text
 
 
+def with_game_hooks(hooks: str, file: Path) -> str:
+    """Xenith's version of guest_hooks.mm (the pause in the background), after the game's own hooks."""
+    own, _, rest = file.read_text(encoding="utf-8").partition("#import <UIKit/UIKit.h>\n")
+    if "REX_FUNC(" in rest or "REX_HOOK" in rest:
+        raise SystemExit(f"{file}: put the game's own hooks above '#import <UIKit/UIKit.h>' or in game_fixes.cpp")
+    return own + "\n" + hooks if "REX_FUNC(" in own or "REX_HOOK" in own else hooks
+
+
 def stage_sources(game: dict, port: Path) -> list[Path]:
     """The port's iOS sources in their own layout (ios-app/ below the shared headers)."""
     source_root = STAGE / "games" / game["id"] / "src"
@@ -131,7 +141,9 @@ def stage_sources(game: dict, port: Path) -> list[Path]:
         target = source_root / relative
         # How the app tells the renderer to stop in the background has another name in NFS Rivals.
         override = ROOT / "game-host" / ("guest_hooks.mm" if file.name == "host_state.mm" else file.name)
-        if override.exists():
+        if override.name == "guest_hooks.mm":
+            write(target, with_game_hooks(override.read_text(encoding="utf-8"), file))
+        elif override.exists():
             copy(override, target)
         elif file.name == "game_settings.mm":
             text = file.read_text(encoding="utf-8")
@@ -254,6 +266,7 @@ def main() -> int:
         if not port.is_dir():
             print(f"{game['id']}: left out, there is no folder {port.name} next to this one")
             continue
+        port = convert_port.usable(port)
         build, objects = translated(port)
         sources = stage_sources(game, port)
         catalog.append(catalog_entry(game, port))

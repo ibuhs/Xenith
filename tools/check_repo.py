@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Checks the files git knows for things that must not be published: game files, builds, signing details
-and personal paths. Also checks games.json and the Python scripts. Run it before every push.
+and personal paths. Also checks games.json, the README's list of games and the Python scripts. Run it before every push.
 
 With names after it, it looks at those files instead.
 """
@@ -75,12 +75,31 @@ def catalog() -> list[str]:
     return found
 
 
+def listed_in_readme() -> list[str]:
+    """The README names every game and says how many there are."""
+    titles = [game["title"] for game in json.loads((ROOT / "games.json").read_text(encoding="utf-8")) if "app" not in game]
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    table = text.partition("\n## Games\n")[2].partition("\n## ")[0]
+    names = {re.sub(r"\[([^]]*)\]\([^)]*\)", r"\1", cell).strip()
+             for row in re.findall(r"^\| \*\*.*\*\* \| (.*) \|$", table, re.M) for cell in row.split(" · ")}
+    found = [f"does not list {title} under Games" for title in titles if title not in names]
+    found += [f"lists {name}, which is not in games.json" for name in sorted(names - set(titles))]
+    for before, after in (("library for ", " Xbox 360 games"), ("badge/games-", "-"), ("app with all ", " games"),
+                          ("need all ", " ports")):
+        if f"{before}{len(titles)}{after}" not in text:
+            found.append(f"should say '{before}{len(titles)}{after}'")
+    return found
+
+
 def main() -> int:
     names = sys.argv[1:] or subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True,
                                            text=True).stdout.split("\0")[:-1]
     found = [(name, problem) for name in names if (ROOT / name).exists() or (ROOT / name).is_symlink()
              for problem in problems(ROOT / name, name)]
-    found += [("games.json", problem) for problem in catalog()]
+    broken = catalog()
+    found += [("games.json", problem) for problem in broken]
+    if not broken:
+        found += [("README.md", problem) for problem in listed_in_readme()]
     for name, problem in found:
         print(f"{name}: {problem}")
     print(f"{len(names)} files checked, {len(found)} problems")
