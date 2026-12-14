@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Xenith <xenith@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 22:25:38 -0500
+Subject: [PATCH 6/8] Shining Pearl: check the game data by a file that version
+ 1.0.0 also has
+
+---
+ dm/games/010018E011D92000/game.tsv | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/dm/games/010018E011D92000/game.tsv b/dm/games/010018E011D92000/game.tsv
+index 8bcef3c..d878b24 100644
+--- a/dm/games/010018E011D92000/game.tsv
++++ b/dm/games/010018E011D92000/game.tsv
+@@ -17,7 +17,7 @@ shader_versions	v393216
+ 
+ # ---- Files ----
+ modules	main subsdk0 sdk
+-romfs_marker	Data/StreamingAssets/Movie/pea/Ending/movie_pea_ed_male_01.webm
++romfs_marker	Data/resources.assets
+ zip_store	.bin:.dat:.en:.fr:.ge:.h:.it:.jp:.ko:.ress:.si:.sp:.tr:.webm:.metallib
+ 
+ # ---- Memory ----

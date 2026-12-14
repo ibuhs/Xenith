@@ -38,6 +38,8 @@
     case PadMenu: return pad.buttonMenu.sfSymbolsName;
     case PadNext: return pad.rightShoulder.sfSymbolsName;
     case PadPrevious: return pad.leftShoulder.sfSymbolsName;
+    case PadTabNext: return pad.rightTrigger.sfSymbolsName;
+    case PadTabPrevious: return pad.leftTrigger.sfSymbolsName;
     default: return nil;
   }
 }
@@ -86,7 +88,7 @@
       pad.dpad.up.pressed || (!sideways && y > 0.5f),   pad.dpad.down.pressed || (!sideways && y < -0.5f),
       pad.buttonA.pressed, pad.buttonB.pressed, pad.buttonX.pressed, pad.buttonY.pressed,
       pad.buttonMenu.pressed, pad.leftShoulder.pressed, pad.rightShoulder.pressed,
-      leave && time - _leaveSince >= 1.5};
+      pad.leftTrigger.pressed, pad.rightTrigger.pressed, leave && time - _leaveSince >= 1.5};
   for (NSInteger button = 0; button < PadButtonCount; ++button) {
     const size_t i = size_t(button);
     const BOOL first = now[i] && !_held[i];

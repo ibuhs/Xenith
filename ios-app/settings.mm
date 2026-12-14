@@ -10,6 +10,7 @@
 #import "save_backup.h"
 #import "storage.h"
 #import "style.h"
+#import "switch_games.h"
 
 using xenith::Game;
 
@@ -123,7 +124,7 @@ void OpenDiscord() {
       action:^{ [weakSelf open:[LinkedFolderPage new]]; }];
   [self item:@"Storage" line:@"What each game takes, and what can be removed." value:nil image:nil
       action:^{ [weakSelf open:[[StoragePage alloc] initWithOpenGame:self->_openGame]]; }];
-  [self text:@"A backup is one file with the saves and settings of all games. Keep it in Files, iCloud Drive or on a drive."];
+  [self text:@"A backup is one file with the saves and settings of all Xbox 360 games. Keep it in Files, iCloud Drive or on a drive."];
   [self buttons:@[
     style::Button(@"Back Up Saves", @"arrow.up.doc", false, ^{
       std::vector<const Game*> all;
@@ -135,8 +136,15 @@ void OpenDiscord() {
     style::Button(@"Restore Saves", @"arrow.down.doc", false, ^{ xenith::RestoreSaves(weakSelf, ^{ [weakSelf changed]; }); }),
   ]];
 
-  [self section:@"All Games"
-           note:@"A change here is made in every game. Each game's own settings can still differ; then nothing is marked."];
+  if (xenith::HasSwitchPart()) {
+    [self section:@"Nintendo Switch" note:nil];
+    [self item:@"Settings for Switch Games" line:@"Graphics, controllers, players, cloud saves and the activity log." value:nil image:nil
+        action:^{ xenith::OpenSwitchMenu(weakSelf, nullptr, XenithSwitchMenuApp, ^{ [weakSelf changed]; }); }];
+    [self text:@"Cheats, saves and touch controls are in each game's own settings."];
+  }
+
+  [self section:@"All Xbox 360 Games"
+           note:@"A change here is made in every Xbox 360 game. Each game's own settings can still differ; then nothing is marked."];
   if (xenith::IsDuo()) {
     [self row:@"Upright Play" help:@"Held upright, the game is in the upper half and the gamepad in the lower half."
         choices:@[ @"Off", @"On" ] chosen:xenith::UprightPlay() action:^(NSInteger index) {

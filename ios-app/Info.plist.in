@@ -18,7 +18,7 @@ ${xenith_icon_info}
     <key>CFBundleShortVersionString</key>
     <string>0.1.0</string>
     <key>CFBundleVersion</key>
-    <string>10</string>
+    <string>12</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>MinimumOSVersion</key>
@@ -33,7 +33,24 @@ ${xenith_icon_info}
     <key>LSSupportsOpeningDocumentsInPlace</key>
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Remote Play uses your local network to find, pair with and stream from your PlayStation.</string>
+    <string>Remote Play uses your local network to reach your PlayStation, and Switch games use it to find other players for local play.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_http._tcp</string>
+    </array>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>Plays Nintendo Switch 2 controllers over Bluetooth while you hold Sync on one.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Saves screenshots from Switch games to Photos.</string>
+    <key>GCSupportsControllerUserInteraction</key>
+    <true/>
+    <key>GCSupportedGameControllers</key>
+    <array>
+        <dict>
+            <key>ProfileName</key>
+            <string>ExtendedGamepad</string>
+        </dict>
+    </array>
     <key>NSMotionUsageDescription</key>
     <string>Remote Play can send the phone's motion to your PlayStation while you play.</string>
     <key>LSSupportsGameMode</key>

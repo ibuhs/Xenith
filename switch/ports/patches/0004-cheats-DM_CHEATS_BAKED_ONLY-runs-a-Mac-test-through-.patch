@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Xenith <xenith@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 21:26:33 -0500
+Subject: [PATCH 4/8] cheats: DM_CHEATS_BAKED_ONLY runs a Mac test through the
+ iPhone's cheat path
+
+On the Mac a code cheat is written through the writable alias of main, which refuses the words a baked trampoline replaced, so a build with
+baked cheats could not be tested there. With the switch no alias is mapped and the trampolines are used, as on the iPhone.
+---
+ dm/host/hle_cheats.c  | 8 ++++++--
+ docs/env_switches.tsv | 1 +
+ 2 files changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
+index ea1d345..76e6b3e 100644
+--- a/dm/host/hle_cheats.c
++++ b/dm/host/hle_cheats.c
+@@ -51,6 +51,7 @@
+ //   DM_CHEATS=<folder>      cheats folder (default <DM_ROOT>/cheats; the flat layout with the Atmosphère tree under it)
+ //   DM_CHEATS_ANY_BUILD=1   with no file of this build, load the folder's single .txt of another build, with a warning
+ //   DM_CHEATS_ON=<n>,…      cheats turned on by name at launch (the menu's own toggle states stay what they were)
++//   DM_CHEATS_BAKED_ONLY=1  Mac: use the baked trampolines as the iPhone does, to test them
+ //   DM_CHEATS_DEBUG=1       log every applied write (cheat name, where, value)
+ #include "dm.h"
+ #include "code_write.h"
+@@ -2389,8 +2390,11 @@ static void load_all(void) {
+     // set: a run without cheats would otherwise always map a second image of main and log a line for it. At init the
+     // pick happens before the guest starts; a later "Reload cheats" retries only when no alias mapped the first time
+     if (g_main_mod && !g_alias) {
+-        alias_setup();
+-        if (g_alias) LOG("cheats: writable alias of main mapped");
++        const char *as_phone = getenv("DM_CHEATS_BAKED_ONLY");   // a Mac run through the iPhone's path: the trampolines baked into main, no code writes
++        int baked_only = as_phone && !strcmp(as_phone, "1");
++        if (!baked_only) alias_setup();
++        if (baked_only) LOG("cheats: DM_CHEATS_BAKED_ONLY: code cheats run from the baked trampolines, as on the iPhone");
++        else if (g_alias) LOG("cheats: writable alias of main mapped");
+         else if (TARGET_OS_IPHONE) LOG("cheats: the iPhone's code pages are signed: cheats write data only");
+         else LOG("[RED] cheats: no writable alias of main (mach_vm_remap failed): cheats write data only");
+     }
+diff --git a/docs/env_switches.tsv b/docs/env_switches.tsv
+index d56910e..3713b7d 100644
+--- a/docs/env_switches.tsv
++++ b/docs/env_switches.tsv
+@@ -30,6 +30,7 @@ DM_BUNDLE_ID	switch	Overrides the iOS app's bundle ID in `build_ipa.sh` (default
+ DM_CHAIN_INDEX	switch	`=<index>` appends `_<index>` to the default shell framework name (`DmGame<title ID>_<index>`) and its Objective-C/Swift namespace tag in `build_ipa.sh` when building chained NRO sub-frameworks for the shared shell
+ DM_CHEATS	path	Folder of Atmosphère cheat files: `<folder>/<build ID>.txt` or an SD-card layout (`atmosphere/contents/<title ID>/cheats/`) under it (default `<DM_ROOT>/cheats`); the Mac menu lists and toggles them
+ DM_CHEATS_ANY_BUILD	switch	`1` loads a cheat file written for another build of the game when it is the only one (its addresses may not fit: for `cheat_anchor.py` checks)
++DM_CHEATS_BAKED_ONLY	diagnostic	`1` on the Mac runs code cheats from the trampolines baked into main, as the iPhone does, instead of writing the code through the writable alias
+ DM_CHEATS_DEBUG	diagnostic	Logs every memory write a cheat makes and the cheat file context the menu's "another version" rows come from
+ DM_CHEATS_MENU_TEXT	switch	JSON object of localized strings passed by the shared iOS shell to `GameMenuCheats.swift` for the in-game Cheats submenu and Memory Scanner overlay; missing keys fall back to English
+ DM_CHEATS_ON	switch	Comma-separated cheat names turned on at launch, besides the saved per-build enabled states

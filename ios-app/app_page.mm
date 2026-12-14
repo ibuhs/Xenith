@@ -67,10 +67,10 @@ LibraryTab* g_tab = nil;
 
 bool g_open = false;
 void (^g_close)(void) = nil;
-unsigned long (*g_orientations)() = nullptr;  // what the open app allows, when it has a say
+unsigned long (*g_orientations)() = nullptr;  // what the open app or Switch game allows, when it has a say
 
 UIInterfaceOrientationMask Orientations(id, SEL, UIApplication*, UIWindow*) {
-  return g_open && g_orientations ? g_orientations() : UIInterfaceOrientationMaskAllButUpsideDown;
+  return g_orientations ? g_orientations() : UIInterfaceOrientationMaskAllButUpsideDown;
 }
 
 // iOS asks the app delegate, whose class is SDL's and has no answer of its own. iOS notes what a delegate
@@ -90,6 +90,8 @@ __attribute__((constructor)) void AnswerForOrientations() {
 }  // namespace
 
 bool AppIsOpen() { return g_open; }
+
+void SetAppOrientations(unsigned long (*orientations)()) { g_orientations = orientations; }
 
 void CloseApp() {
   void (^close)(void) = g_close;

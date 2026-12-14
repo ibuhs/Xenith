@@ -24,7 +24,7 @@ Xenith puts all of my [native iOS ports](https://github.com/ibuhs/NativeiOSPorts
 Each game is a static recompilation: its PowerPC code was translated to C++ ahead of time with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and compiled for the phone, so no CPU is emulated. Graphics go straight to Metal through the [XeniOS](https://github.com/xenios-jp/XeniOS) renderer.
 
 > [!IMPORTANT]
-> This repository holds the launcher's source code. It contains no games, no game code and no ready-made app. You build it yourself and bring disc images of games you own.
+> This repository holds the launcher's source code. It contains no games, no game code, no console keys and no ready-made app. You build it yourself and bring games you own.
 
 ## Features
 
@@ -78,6 +78,16 @@ Two more tiles sit next to the games:
 
 You sign in with your own accounts. Xbox Cloud Gaming needs a subscription that includes it.
 
+### Nintendo Switch
+
+<div align="center">
+<img src="docs/library-switch.webp" alt="The Switch tab of the Xenith library on an open iPhone Duo, with Super Mario Bros. Wonder selected" width="900">
+</div>
+
+Xenith also runs Nintendo Switch games that you build yourself from your own files. They sit in the same library, with a tab for each console, and have their own settings, saves, touch controls and cheats.
+
+A Switch game already is ARM64 code, so it runs directly on the phone. The engine is [nxnative](https://github.com/seedds/nxnative) with the changes of [NX2Apple](https://github.com/LNPANDY/NX2Apple) and a few of our own. [switch/ports](switch/ports/README.md) explains how to build a game.
+
 ## Games
 
 | Genre | Games |
@@ -102,6 +112,7 @@ Xenith is experimental. What has been measured so far:
 | Importing | 42 games taken over from their separate apps on one iPhone Duo. Nearly all came with their saves |
 | Playing | Grand Theft Auto V on an iPhone Duo, opened, closed and turned upright during a 161-second session on a cool phone: 30.0 FPS in 12 of 14 measurements, 29.8 and 30.2 in the other two, longest frame 129 ms |
 | Switching games | The Amazing Spider-Man, Grand Theft Auto V, Battlefield 4 and Batman: Arkham City each played on the iPhone Duo and returned to the library |
+| Nintendo Switch | Ori and the Blind Forest on an iPhone Duo, 5.3 minutes on a slightly warm phone: 60.0 FPS in 58 of 62 measurements, none below 59.0. Cuphead, 2.8 minutes: 60.0 FPS in 24 of 30, with one pause of 2.7 seconds. Both returned to the library |
 | Size | The app with all 56 games is 4.4 GB, without discs. A disc image is 7.8 to 8.7 GB |
 
 ### Known issues
@@ -109,6 +120,7 @@ Xenith is experimental. What has been measured so far:
 - Some memory stays in use after a game ends: 479 MB after a 93-second session of Grand Theft Auto V on an iPhone Duo.
 - Battlefield 3 crashed once on macOS while loading its first mission. Three later starts were fine, and the cause is not yet diagnosed.
 - Remote Play has no sound while the app is in the background.
+- Upright play, the linked folder and the save backup do not cover Nintendo Switch games.
 - Compressed archives (`.7z`, `.zip`, `.rar`) have to be unpacked before importing.
 
 ## How it works
@@ -136,6 +148,7 @@ Every game is its own library inside the app, linked from the code its port has 
 | [metal-driver](metal-driver) | The Metal driver all games share, with its renderer patches |
 | [mac-app](mac-app) | A macOS host that runs several games in one process, for testing |
 | [apps](apps) | Xbox Cloud Gaming and PlayStation Remote Play |
+| [switch](switch) | Nintendo Switch: the part Xenith loads, and the tools that build games for it |
 | [tools](tools) | Staging, disc artwork and tests |
 | [games.json](games.json) | The list of games |
 
@@ -185,7 +198,17 @@ bash tools/build-apps.sh iphoneos local/build-apps/ios
 
 The first line downloads and builds the Remote Play engine. It needs `protoc` and Python's `protobuf` module. Leave it out to build Xbox Cloud Gaming alone.
 
-### 4. Build Xenith
+### 4. Add Nintendo Switch
+
+This step is optional too. Without it the library has no Switch games. It needs [XcodeGen](https://github.com/yonaskolb/XcodeGen) and Python's `fonttools` module.
+
+```sh
+bash switch/build.sh iphoneos local/switch/ios
+```
+
+It downloads NX2Apple at a fixed version, makes Xenith's changes in a copy and builds the part that runs the games. If `fonttools` is in another Python, name it with `FONT_PY=/path/to/python3`. The games come [from your own files](switch/ports/README.md).
+
+### 5. Build Xenith
 
 ```sh
 python3 tools/prepare.py
@@ -202,9 +225,9 @@ cmake --build local/build-ios --parallel 8
 
 For an app icon, put an asset catalog with an `AppIcon.appiconset` at `local/AppIcon.xcassets`. The library also shows it in its top corner. The streaming tiles take theirs from `local/app-icons/xbox.png` and `playstation.png`, or get a plain symbol.
 
-### 5. Install and play
+### 6. Install and play
 
-1. Sign `local/build-ios/xenith.app`, including the libraries in `Frameworks`, with your development identity and install it. The bundle ID is `org.xenith.ios`.
+1. Sign `local/build-ios/xenith.app`, including the libraries and frameworks in `Frameworks`, with your development identity and install it. The bundle ID is `org.xenith.ios`.
 2. Open Xenith, tap **+** and pick your disc image.
 3. Press **Play**. The gear button in a game opens its settings, with **Quit to Library** at the end.
 
@@ -231,6 +254,7 @@ If you like the project, a ⭐ helps others find it.
 
 ## Credits
 
+- [nxnative](https://github.com/seedds/nxnative), [NX2Apple](https://github.com/LNPANDY/NX2Apple) and [d2r-mobile](https://github.com/jhaizhou-ops/d2r-mobile), which run the Nintendo Switch games
 - [ReXGlue](https://github.com/rexglue/rexglue-sdk), the recompiler and runtime every port is built on
 - [XeniOS](https://github.com/xenios-jp/XeniOS) and [Xenia](https://xenia.jp), whose renderer draws the games
 - [Pylux](https://github.com/ForWard-Technologies-LLC/Pylux) and Chiaki, the engine behind Remote Play
@@ -240,6 +264,8 @@ If you like the project, a ⭐ helps others find it.
 
 The Metal driver is built from XeniOS and Xenia sources, and its stand-in headers mirror theirs; their [license notice](third-party/XeniOS-LICENSE) is included, as is [ReXGlue's](third-party/ReXGlue-LICENSE).
 
+The Nintendo Switch part is built from NX2Apple and nxnative, which are under the [MIT License](third-party/NX2Apple-LICENSE).
+
 PlayStation Remote Play in [apps/playstation](apps/playstation) is built on Pylux and Chiaki and is licensed under the [AGPL-3.0 with an OpenSSL exception](apps/playstation/Vendor/Chiaki/AGPL-3.0-only-OpenSSL.txt). Anyone who passes on an app that contains it has to follow that license. The engine's own dependencies have their licenses in [Vendor/Chiaki/Licenses](apps/playstation/Vendor/Chiaki/Licenses).
 
-All games, names, logos and artwork, including those in the screenshots, are the property of their respective owners. This project is not affiliated with or endorsed by them or by Microsoft or Sony. It ships none of the games' code and requires discs you own.
+All games, names, logos and artwork, including those in the screenshots, are the property of their respective owners. This project is not affiliated with or endorsed by them or by Microsoft, Sony or Nintendo. It ships none of the games' code and requires games you own.

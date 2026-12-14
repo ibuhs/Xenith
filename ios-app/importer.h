@@ -33,6 +33,7 @@ struct Package {
 struct Game {
   std::string id;
   std::string app;  // not a game: the page libapp_<app>.dylib opens
+  std::string console;  // "xbox360", "switch" or "switch2"; empty for an app
   std::string title;
   std::string genre;
   int year = 0;

@@ -41,6 +41,10 @@ void Log(const std::string& line);
 // other game. Returns an empty text, or why the game could not run.
 std::string PlayGame(const Game& game);
 
+// Around a game: its play time, the log, and the note that finds a crash at the next start.
+void BeginSession(const Game& game);
+void EndSession(const std::string& result);
+
 void NotePlayed(const Game& game);
 NSDate* LastPlayed(const Game& game);
 

@@ -2,6 +2,7 @@
 /build/
 /out/
 /generated/
+/switch/ports/local
 
 .DS_Store
 __pycache__/
@@ -13,6 +14,15 @@ __pycache__/
 *.xex
 *.xexp
 *.pak
+*.nsp
+*.nsz
+*.xci
+*.xcz
+*.nup
+*.nca
+*.nso
+prod.keys
+title.keys
 *.o
 *.a
 *.dylib

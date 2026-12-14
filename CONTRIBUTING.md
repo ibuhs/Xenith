@@ -9,6 +9,7 @@ Never attach or commit anything that comes from a game:
 - disc images, executables, install packages or extracted files
 - generated C++ code and finished apps, which contain the game's code
 - recorded shaders (`.xsh`, `.xpso`), which are the game's own shader code
+- Nintendo Switch games (`.nsp`, `.xci` and the like) and console keys
 
 Links to such files are removed as well. Screenshots that show a problem are fine.
 
@@ -51,7 +52,9 @@ Where things are:
 | Backing up and restoring saves | `ios-app/save_archive.cpp`, with a test in `tools/save_test.mm` |
 | Starting a game and returning from it | `ios-app/host.mm` |
 | Upright play | `game-host/upright_layout.h` |
-| Rendering in all games | `metal-driver` |
+| Rendering in all Xbox 360 games | `metal-driver` |
+| Nintendo Switch games in the library | `ios-app/switch_games.mm`, and `switch` for the part it loads |
+| Building and fixing a Switch game | `switch/ports` |
 | Xbox Cloud Gaming and Remote Play | `apps` |
 
 `tools/autotest.py` starts games on the Mac, switches to another and back, and records frame rates and pictures. It needs finished Mac builds of the ports in `local/build-mac`, and takes the shared runtime from `nfs-rivals` and `amazing-spider-man`, so those two have to be there as well.
@@ -63,3 +66,5 @@ Where things are:
 3. Run `tools/prepare.py`. It stops with an explanation when the port's sources are not what it expects.
 4. Build, play it, quit to the library, start another game and come back. That round trip finds most problems.
 5. Add the game to the README's table and raise the number of games there. `python3 tools/check_repo.py` says what is missing.
+
+Nintendo Switch games are not in `games.json`: Xenith finds them by itself. [switch/ports](switch/ports/README.md) describes how to build one and how to send in a fix to the engine.

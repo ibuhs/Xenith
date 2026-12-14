@@ -1,0 +1,119 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Xenith <xenith@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 21:50:45 -0500
+Subject: [PATCH 5/8] cheats: build in cheats that keep code in the empty rest
+ of the last text page
+
+Their branch targets lie between the end of .text and the page end (Red Dead Redemption 1.0.4 'Infinite Health',
+Pokemon Scarlet 1.1.0 battle and item cheats): the baker refused them as out of range. The rest of the page is zero
+and mapped executable with the text, so it is planned as a code cave like any other. Test in test_cheat_bake.py.
+---
+ dm/tools/cheat_bake.py            | 12 ++++++++++++
+ dm/tools/patch_nso.py             | 16 +++++++++-------
+ dm/tools/tests/test_cheat_bake.py | 17 +++++++++++++++++
+ 3 files changed, 38 insertions(+), 7 deletions(-)
+
+diff --git a/dm/tools/cheat_bake.py b/dm/tools/cheat_bake.py
+index d79affd..0bf16a5 100644
+--- a/dm/tools/cheat_bake.py
++++ b/dm/tools/cheat_bake.py
+@@ -566,6 +566,18 @@ def analyze_entries(entries: list[CheatEntry], rx_end: int) -> None:
+                 master_wrap_dirty |= ent_wrap_dirty
+ 
+ 
++def cave_text(image: bytes | bytearray, text_end: int, next_off: int) -> bytes:
++    """The text a cheat may write: .text and the empty rest of its last 4 KB page.
++
++    Cheats often keep their own code and switches in that rest (page padding, zero on a Switch and mapped executable
++    with the text). Returns only .text when the rest is not empty padding up to the page end.
++    """
++    page_end = min((text_end + 0xFFF) & ~0xFFF, next_off)
++    if page_end > text_end and len(image) >= page_end and not any(image[text_end:page_end]):
++        return bytes(image[:page_end])
++    return bytes(image[:text_end])
++
++
+ def _expand_word_writes(w: StaticWrite, orig_text: bytes) -> list[tuple[int, int]] | None:
+     """Expand a 1/2/4/8-byte StaticWrite into aligned (off, u32) pairs, or None if invalid."""
+     if w.offset < 0 or w.offset + w.width > len(orig_text):
+diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
+index 5d7e1d3..671a2eb 100644
+--- a/dm/tools/patch_nso.py
++++ b/dm/tools/patch_nso.py
+@@ -75,8 +75,10 @@ bss = MOD.bss
+ DATA_END = len(MOD.image) + bss
+ CHEAT_PATH = cheat_bake.resolve_cheat_file(MOD.build_id[:0x10].hex(), CHEAT_FILE_ARG, CHEAT_DIR_ARG) if NAME == 'main' and (CHEAT_FILE_ARG or CHEAT_DIR_ARG) else None
+ CHEAT_PRE_PLAN = None
++CHEAT_TEXT = b''   # the text and the empty rest of its last page, where cheats keep code of their own
+ if CHEAT_PATH is not None:
+-    CHEAT_PRE_PLAN = cheat_bake.build_plan(cheat_bake.parse_cheat_file(CHEAT_PATH), bytes(MOD.image[:MOD.text_end]), MOD.build_id[:0x10].hex(), MOD.text_end)
++    CHEAT_TEXT = cheat_bake.cave_text(MOD.image, MOD.text_end, MOD.segments[1][0])
++    CHEAT_PRE_PLAN = cheat_bake.build_plan(cheat_bake.parse_cheat_file(CHEAT_PATH), CHEAT_TEXT, MOD.build_id[:0x10].hex(), len(CHEAT_TEXT))
+ HAS_CHEAT_BAKE = bool(CHEAT_PRE_PLAN and CHEAT_PRE_PLAN.needs_state_page)
+ # Every jump between the patch area and the code is a B (±128 MB). A patch area appended after the image (with bss) cannot reach the code when it would start beyond 112 MB (leaving 16 MB for the patch area): Metroid Dread's main has about 1.8 GB of bss (the engine's static heap); Engage's main starts its patch area at about 103 MB and keeps it after the image.
+ # The patch area then sits FRONT bytes before the module base (PATCH_OFF is negative), and the output file holds only text + ro + data (FILE_IMAGE_LEN) followed by the patch area; the loader supplies zero pages for bss and the key page (IMAGE_SIZE is the whole image).
+@@ -286,7 +288,7 @@ if HAS_CHEAT_BAKE and NAME == 'main':
+ CHEAT_CAVE_ADDRS = set()
+ if CHEAT_PRE_PLAN and CHEAT_PRE_PLAN.cave_code:
+     for _coff, _cword in sorted(CHEAT_PRE_PLAN.cave_code.items()):
+-        if _coff + 4 <= TEXT_END and cheat_bake._is_cave_padding_word(struct.unpack_from('<I', IMG, _coff)[0]):
++        if _coff + 4 <= len(CHEAT_TEXT) and cheat_bake._is_cave_padding_word(struct.unpack_from('<I', IMG, _coff)[0]):
+             struct.pack_into('<I', IMG, _coff, _cword)
+             CHEAT_CAVE_ADDRS.add(_coff)
+ 
+@@ -2163,14 +2165,14 @@ if CHEAT_PATH is not None and NAME == 'main':
+             _protected.update(a + 4 * (i - pre_) for i in range(len(n_['ins'])))
+     for _hs in _hops.values():
+         _protected.update(_hs)
+-    for _o in range(0, TEXT_END, 4):
++    for _o in range(0, len(CHEAT_TEXT), 4):
+         if _o in CHEAT_CAVE_ADDRS:
+             continue
+-        if IMG[_o:_o + 4] != ORIG_TEXT[_o:_o + 4]:
+-            if not (_o in ORDERED and struct.unpack_from('<I', IMG, _o)[0] == struct.unpack_from('<I', ORIG_TEXT, _o)[0] | 0x8000):
++        if IMG[_o:_o + 4] != CHEAT_TEXT[_o:_o + 4]:
++            if not (_o in ORDERED and struct.unpack_from('<I', IMG, _o)[0] == struct.unpack_from('<I', CHEAT_TEXT, _o)[0] | 0x8000):
+                 _protected.add(_o)
+     _cheat_entries = cheat_bake.parse_cheat_file(CHEAT_PATH)
+-    CHEAT_PLAN = cheat_bake.build_plan(_cheat_entries, ORIG_TEXT, BUILD_ID, TEXT_END, protected_offsets=_protected)
++    CHEAT_PLAN = cheat_bake.build_plan(_cheat_entries, CHEAT_TEXT, BUILD_ID, len(CHEAT_TEXT), protected_offsets=_protected)
+     if CHEAT_PLAN.needs_state_page:
+         assert CHEAT_STATE_OFF != 0 and (FAR or CHEAT_STATE_OFF + cheat_bake.CHEAT_STATE_PAGE_SIZE <= PATCH_OFF), 'cheat state page not reserved'
+         assert not TWO or CHEAT_STATE_OFF + cheat_bake.CHEAT_STATE_PAGE_SIZE <= BACK_OFF, 'cheat state page overlaps back patch area'
+@@ -2183,7 +2185,7 @@ if CHEAT_PATH is not None and NAME == 'main':
+                 if _coff in CHEAT_CAVE_ADDRS and _coff not in kinds and _coff not in done:
+                     struct.pack_into('<I', IMG, _coff, _cword)
+         cheat_bake.emit_trampolines(
+-            CHEAT_PLAN, IMG, ORIG_TEXT, CHEAT_STATE_OFF,
++            CHEAT_PLAN, IMG, CHEAT_TEXT, CHEAT_STATE_OFF,
+             use_area, here, emit, BX, put_branch, lambda: (patch, PATCH_BASE),
+         )
+         stat('cheat_trampolines')
+diff --git a/dm/tools/tests/test_cheat_bake.py b/dm/tools/tests/test_cheat_bake.py
+index 878fb1d..a9f8864 100644
+--- a/dm/tools/tests/test_cheat_bake.py
++++ b/dm/tools/tests/test_cheat_bake.py
+@@ -349,6 +349,23 @@ class CheatBakeTests(unittest.TestCase):
+         self.assertEqual(s2[0].operands[1].imm + s2[1].operands[1].mem.disp, mirror_va + 12)
+         self.assertEqual(s2[2].operands[0].imm, 0x3018)
+ 
++    def test_cheat_code_in_the_empty_rest_of_the_last_text_page(self):
++        text_end, ro = 0x3C10, 0x4000
++        img = bytearray(struct.pack('<I', 0x91000400) * (text_end // 4) + bytes(ro - text_end) + b'\x11' * 0x1000)
++        cheat = ('[Own Code]\n'
++                 '04000000 00003C10 52800020\n'                       # mov w0, #1
++                 '04000000 00003C14 D65F03C0\n'                       # ret
++                 f'04000000 00000100 {BL(0x100, text_end):08X}\n')
++        text = cb.cave_text(img, text_end, ro)
++        self.assertEqual(len(text), ro)
++        plan = cb.build_plan(cb.parse_cheat_text(cheat), text, '11' * 16, len(text))
++        self.assertEqual(plan.entries[0].kind, 'baked_static')
++        self.assertEqual(plan.cave_code, {text_end: 0x52800020, text_end + 4: 0xD65F03C0})
++        self.assertEqual(sorted(plan.patch_sites), [0x100])
++        # Anything else in the page: not padding, so nothing beyond the text may be written.
++        img[ro - 8] = 1
++        self.assertEqual(len(cb.cave_text(img, text_end, ro)), text_end)
++
+     def test_resolve_cheat_file_atmosphere_tree_and_flat(self):
+         with tempfile.TemporaryDirectory() as d:
+             root = Path(d)

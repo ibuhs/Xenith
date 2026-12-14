@@ -1,0 +1,156 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Xenith <xenith@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 20:26:34 -0500
+Subject: [PATCH 3/8] host: free a big stack only when its thread is gone
+
+A game thread that leaves from inside its big stack (pthread_exit at the teardown) stays on it while its remaining thread-specific
+destructors run. bs_drain_retired only looked at the calling thread's own sp, so another thread's exit or the teardown could unmap it:
+Ori and the Blind Forest crashed on an iPhone on quitting to the library (SIGSEGV, sp in unmapped memory, malloc under CoreFoundation).
+Each retired stack now holds its thread's port and is unmapped once the kernel has ended the thread; the teardown waits for them, 2 s at most.
+t_bigstack reproduces the crash without the change.
+---
+ dm/host/hle_bigstack.c     | 29 ++++++++++++++++++++++++-----
+ dm/host/tests/t_bigstack.c | 31 +++++++++++++++++++++++++++++++
+ 2 files changed, 55 insertions(+), 5 deletions(-)
+
+diff --git a/dm/host/hle_bigstack.c b/dm/host/hle_bigstack.c
+index 22e4e4a..ee4abdc 100644
+--- a/dm/host/hle_bigstack.c
++++ b/dm/host/hle_bigstack.c
+@@ -11,10 +11,12 @@
+ // iOS does not allow generating executable code at run time, so the stubs are generated at compile time by the macro, not written at run time as DM_HLECOUNT does
+ // Log lines take the same entry (dm_log below, dm.h LOG): any take-over may log, and formatting one line takes about 2.7 KB of stack, so a line logged on a guest stack is
+ // written on the host stack wherever it is called from: a HLE_FORCE_DIRECT take-over, or host code called on a guest stack (the controller applet's stand-in from a game thread of Drag x Drive, PR #1943)
++#include <mach/mach.h>
+ #include <pthread.h>
+ #include <stdarg.h>
+ #include <stdint.h>
+ #include <sys/mman.h>
++#include <unistd.h>
+ #define DM_LOG_IMPL   // dm_log is defined here, not by dm.h's weak definition
+ #include "dm.h"
+ 
+@@ -24,20 +26,26 @@ int dm_guest_as_contains(uintptr_t a);   // hle_svc.c
+ #define BS_GUARD 16384u
+ static pthread_key_t g_bs_key __attribute__((section("__DATA,__dm_keep")));
+ static pthread_once_t g_bs_once __attribute__((section("__DATA,__dm_keep"))) = PTHREAD_ONCE_INIT;
+-typedef struct bs_retired { void *base; struct bs_retired *next; } bs_retired_t;
++typedef struct bs_retired { void *base; mach_port_t th; struct bs_retired *next; } bs_retired_t;   // th: the thread that left from inside it, with a reference of its own
+ static pthread_mutex_t g_bs_mu __attribute__((section("__DATA,__dm_keep"))) = PTHREAD_MUTEX_INITIALIZER;
+ static bs_retired_t *g_bs_retired __attribute__((section("__DATA,__dm_keep")));
+ 
+-// Drain deferred bigstacks once we are no longer executing inside them.
+-static void bs_drain_retired(void) {
++// Unmaps the retired big stacks whose threads are gone. A thread that called pthread_exit inside its big stack stays on it until the kernel ends it: the destructors of its other
++// thread-specific values (autorelease pools, Core Foundation's) run after bs_free. Unmapping it from another thread before that crashed the leaving thread (Ori and the Blind Forest
++// on an iPhone, quitting to the library: SIGSEGV in malloc under CoreFoundation with sp in unmapped memory). Returns how many other threads are still leaving.
++static int bs_drain_retired(void) {
+     uintptr_t sp = (uintptr_t)__builtin_frame_address(0);
+     bs_retired_t *ready = NULL;
++    int leaving = 0;
+     pthread_mutex_lock(&g_bs_mu);
+     bs_retired_t **pp = &g_bs_retired;
+     while (*pp) {
+         bs_retired_t *n = *pp;
+         uintptr_t base = (uintptr_t)n->base;
+-        if (sp >= base && sp < base + BS_SIZE + BS_GUARD) {
++        thread_basic_info_data_t bi; mach_msg_type_number_t c = THREAD_BASIC_INFO_COUNT;
++        int own = sp >= base && sp < base + BS_SIZE + BS_GUARD;
++        if (own || thread_info(n->th, THREAD_BASIC_INFO, (thread_info_t)&bi, &c) == KERN_SUCCESS) {
++            leaving += !own;
+             pp = &n->next;
+             continue;
+         }
+@@ -49,9 +57,11 @@ static void bs_drain_retired(void) {
+     while (ready) {
+         bs_retired_t *next = ready->next;
+         munmap(ready->base, BS_SIZE + BS_GUARD);
++        mach_port_deallocate(mach_task_self(), ready->th);
+         free(ready);
+         ready = next;
+     }
++    return leaving;
+ }
+ 
+ static void bs_free(void *top) {
+@@ -63,6 +73,7 @@ static void bs_free(void *top) {
+         bs_retired_t *n = malloc(sizeof(*n));
+         if (n) {
+             n->base = base;
++            n->th = mach_thread_self();   // adds a reference, so the name is not given to another thread
+             pthread_mutex_lock(&g_bs_mu);
+             n->next = g_bs_retired;
+             g_bs_retired = n;
+@@ -74,7 +85,15 @@ static void bs_free(void *top) {
+     bs_drain_retired();
+ }
+ 
+-void dm_bigstack_teardown(void) { bs_drain_retired(); }
++// The parked game threads are still leaving when the teardown comes here; what they release may belong to what is torn down next. A thread that takes over 2 s keeps its stack (the next drain gets it)
++void dm_bigstack_teardown(void) {
++    for (int ms = 0; ms < 2000; ms++) {
++        int leaving = bs_drain_retired();
++        if (!leaving) return;
++        if (ms == 1999) LOG("[RED] teardown: %d game thread(s) still leaving after 2 s, their stacks stay mapped", leaving);
++        usleep(1000);
++    }
++}
+ static void bs_init(void) { if (pthread_key_create(&g_bs_key, bs_free)) die("big stack pthread_key_create"); }
+ 
+ // sp inside the guest address block -> the top of this thread's host stack (16-byte aligned); otherwise 0 (no switch)
+diff --git a/dm/host/tests/t_bigstack.c b/dm/host/tests/t_bigstack.c
+index b06c734..090affa 100644
+--- a/dm/host/tests/t_bigstack.c
++++ b/dm/host/tests/t_bigstack.c
+@@ -2,6 +2,7 @@
+ // gives back the game's call site both after a switch and straight through off the guest block (the audio Start / Stop / Close log it, PR #721)
+ #include "../hle.h"
+ #include <pthread.h>
++#include <stdatomic.h>
+ #include <stdio.h>
+ #include <string.h>
+ #include <sys/mman.h>
+@@ -74,6 +75,25 @@ static void *plain_worker(void *p) {
+     return (void *)(uintptr_t)77;
+ }
+ 
++// A thread that left from inside its big stack still has work to do there: the destructors of its other thread-specific values (an autorelease pool, Core Foundation's) run after the big stack's.
++static pthread_key_t g_late_key;
++static atomic_int g_late_in, g_late_go, g_late_out;
++static void late_destructor(void *p) {
++    (void)p;
++    volatile char here[4096];
++    here[0] = 1;
++    atomic_store(&g_late_in, 1);
++    while (!atomic_load(&g_late_go)) usleep(1000);
++    for (size_t i = 0; i < sizeof here; i++) here[i] = (char)i;   // faults when another thread unmapped this stack
++    atomic_store(&g_late_out, 1);
++}
++static void *slow_exit_worker(void *p) {
++    pthread_setspecific(g_late_key, p);
++    call_on(0, 0, 0.0, g_hi, exit_on_bs_bs);
++    return NULL;
++}
++static void *late_release(void *p) { usleep(50000); atomic_store(&g_late_go, 1); return p; }
++
+ static int checks, fails;
+ #define CHECK(c, msg) do { checks++; if (!(c)) { fails++; fprintf(stderr, "FAIL: %s\n", msg); } } while (0)
+ 
+@@ -125,6 +145,17 @@ int main(void) {
+     CHECK(pthread_join(th2, &ret2) == 0 && (uintptr_t)ret2 == 77, "normal thread after bigstack exit succeeded");
+     dm_bigstack_teardown();
+ 
++    // Another thread's exit must not unmap the stack of a thread that is still leaving, and the teardown waits for that thread.
++    pthread_t th3, th4, th5;
++    CHECK(pthread_key_create(&g_late_key, late_destructor) == 0, "key created after the big stack's, so its destructor runs after it");
++    CHECK(pthread_create(&th3, NULL, slow_exit_worker, &g_late_key) == 0, "spawn a thread that leaves slowly");
++    while (!atomic_load(&g_late_in)) usleep(1000);
++    CHECK(pthread_create(&th4, NULL, plain_worker, NULL) == 0 && pthread_join(th4, NULL) == 0, "another thread with a big stack comes and goes meanwhile");
++    CHECK(pthread_create(&th5, NULL, late_release, NULL) == 0, "spawn the thread that lets it go on");
++    dm_bigstack_teardown();
++    CHECK(atomic_load(&g_late_out) == 1, "the teardown waited for the leaving thread");
++    pthread_join(th3, NULL); pthread_join(th5, NULL);
++
+     printf("big-stack entry: %d/%d checks %s\n", checks - fails, checks, fails ? "✗" : "✓");
+     return fails != 0;
+ }

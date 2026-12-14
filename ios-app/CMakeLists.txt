@@ -74,7 +74,7 @@ endif ()
 # The runtime has its own operator new and delete. The system's C++ library only uses them too when
 # the main program defines them; a port gets that from the game's code in it, this app has none.
 add_executable(xenith MACOSX_BUNDLE main.mm host.mm library.mm app_page.mm play_time.mm page.mm settings.mm storage.mm dialogs.mm
-  linked_folder.mm save_backup.mm controller_input.mm catalog.mm importer.cpp game_files.cpp save_archive.cpp
+  linked_folder.mm save_backup.mm controller_input.mm catalog.mm switch_games.mm importer.cpp game_files.cpp save_archive.cpp
   "${REXGLUE_SDK}/lib/cmake/rexglue/rexglue_host_alloc_stub.cpp")
 set_target_properties(xenith PROPERTIES
   MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
@@ -122,10 +122,20 @@ endforeach ()
 file(GLOB apps "${CMAKE_CURRENT_SOURCE_DIR}/../local/build-apps/ios/libapp_*.dylib")
 list(APPEND bundled ${apps})
 
+# Nintendo Switch: the part built by switch/build.sh and the games NX2Apple built, each a framework of its own.
+set(XENITH_SWITCH "${CMAKE_CURRENT_SOURCE_DIR}/../local/switch/ios" CACHE PATH "Folder with the Switch part's frameworks")
+file(GLOB switch_frameworks "${XENITH_SWITCH}/*.framework")
+set(copy_switch)
+foreach (framework IN LISTS switch_frameworks)
+  get_filename_component(name "${framework}" NAME)
+  list(APPEND copy_switch COMMAND ${CMAKE_COMMAND} -E copy_directory "${framework}" "$<TARGET_BUNDLE_DIR:xenith>/Frameworks/${name}")
+endforeach ()
+
 add_custom_target(xenith_bundle ALL
   COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_DIR:xenith>/Frameworks"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different ${bundled} "$<TARGET_BUNDLE_DIR:xenith>/Frameworks"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${XENITH_STAGE}/bundle" "$<TARGET_BUNDLE_DIR:xenith>"
+  ${copy_switch}
   VERBATIM)
 add_dependencies(xenith_bundle xenith)
 if (xenith_icon_info)

@@ -16,6 +16,7 @@
 #import "catalog.h"
 #import "dialogs.h"
 #import "play_time.h"
+#import "switch_games.h"
 
 #if !XENITH_PREVIEW
 #include <SDL3/SDL_system.h>
@@ -50,7 +51,6 @@ void KeepWindowModule() {
 // there at the next start when the app ended with the game running.
 std::filesystem::path RunningNote() { return xenith::DocumentsFolder() / "running.txt"; }
 
-#if !XENITH_PREVIEW
 void NoteRunning(const char* state) {
   if (!g_game) {
     return;
@@ -71,7 +71,8 @@ void FollowAppState() {
                     usingBlock:^(NSNotification*) { NoteRunning("playing"); }];
   });
 }
-#endif
+
+std::chrono::steady_clock::time_point g_started;
 
 }  // namespace
 
@@ -103,6 +104,11 @@ void FollowAppState() {
   xenith::SetUprightPicture(shape);
 }
 + (void)quitGame {
+  if (g_game && xenith::IsSwitch(*g_game)) {
+    xenith::Log("quit to library");
+    xenith::QuitSwitchGame();
+    return;
+  }
 #if !XENITH_PREVIEW
   xenith::Log("quit to library");
   rex::app::RequestShutdown(0);
@@ -154,12 +160,18 @@ const Game* TakeCrashedGame() {
   }
   std::error_code ec;
   std::filesystem::remove(RunningNote(), ec);
-  const auto game = std::ranges::find(Games(), std::string(id), &Game::id);
-  if (game == Games().end()) {
+  const Game* game = nullptr;
+  for (const Game& known : Games()) {
+    game = known.id == id ? &known : game;
+  }
+  for (const Game* known : SwitchGames()) {
+    game = known->id == id ? known : game;
+  }
+  if (!game) {
     return nullptr;
   }
   Log(std::format("{} was still running when the app ended ({})", id, state));
-  return std::string(state) == "playing" ? &*game : nullptr;
+  return std::string(state) == "playing" ? game : nullptr;
 }
 
 NSArray<NSURL*>* LogsOf(const Game& game) {
@@ -171,6 +183,9 @@ NSArray<NSURL*>* LogsOf(const Game& game) {
     if (file.is_regular_file(ec) && (newest.empty() || file.last_write_time(ec) > fs::last_write_time(newest, ec))) {
       newest = file.path();
     }
+  }
+  if (IsSwitch(game)) {
+    newest = SwitchLog().fileSystemRepresentation;
   }
   for (const fs::path& log : {newest, DocumentsFolder() / "xenith.log"}) {
     if (fs::is_regular_file(log, ec)) {
@@ -237,9 +252,32 @@ void NotePlayed(const Game& game) {
          forKey:[NSString stringWithFormat:@"LastPlayed.%s", game.id.c_str()]];
 }
 
-std::string PlayGame(const Game& game) {
+void BeginSession(const Game& game) {
   NotePlayed(game);
+  g_game = &game;
+  Log("start " + game.id);
+  FollowAppState();
+  NoteRunning("playing");
+  StartPlayClock(game);
+  g_started = std::chrono::steady_clock::now();
+}
+
+void EndSession(const std::string& result) {
+  if (!g_game) {
+    return;
+  }
+  StopPlayClock();
+  const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - g_started).count();
+  UIApplication.sharedApplication.idleTimerDisabled = NO;
+  Log(std::format("end {} after {} s{}", g_game->id, seconds, result));
+  g_game = nullptr;
+  std::error_code ec;
+  std::filesystem::remove(RunningNote(), ec);
+}
+
+std::string PlayGame(const Game& game) {
 #if XENITH_PREVIEW
+  NotePlayed(game);
   return "Games run only on a device.";
 #else
   KeepWindowModule();
@@ -272,23 +310,12 @@ std::string PlayGame(const Game& game) {
   }
   pointers.push_back(nullptr);
 
-  Log("start " + game.id);
-  FollowAppState();
-  NoteRunning("playing");
-  StartPlayClock(game);
-  const auto start = std::chrono::steady_clock::now();
+  BeginSession(game);
   SDL_SetiOSEventPump(true);
   const int code_returned = entry(int(arguments.size()), pointers.data());
   SDL_SetiOSEventPump(false);
-  StopPlayClock();
-  const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(
-                           std::chrono::steady_clock::now() - start).count();
-  UIApplication.sharedApplication.idleTimerDisabled = NO;
-  Log(std::format("end {} after {} s, code {}", game.id, seconds, code_returned));
-  g_game = nullptr;
+  EndSession(std::format(", code {}", code_returned));
   g_defaults = nil;
-  std::error_code ec;
-  std::filesystem::remove(RunningNote(), ec);
   return code_returned == 0 ? "" : "The game ended with an error. Details are in its logs folder.";
 #endif
 }

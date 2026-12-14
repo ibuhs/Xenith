@@ -14,18 +14,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 KINDS = {
-    "a game file": {".iso", ".xiso", ".xex", ".xexp", ".pak", ".xsh", ".xpso", ".7z", ".rar", ".zip"},
+    "a game file": {".iso", ".xiso", ".xex", ".xexp", ".pak", ".xsh", ".xpso", ".7z", ".rar", ".zip",
+                    ".nsp", ".nsz", ".xci", ".xcz", ".nup", ".nca", ".nso"},
     "a build": {".ipa", ".dylib", ".a", ".o", ".pyc"},
     "a signing file": {".mobileprovision", ".p12", ".pfx", ".key", ".pem", ".cer"},
+    "a console's key file": {".keys"},
 }
 STARTS = {
     b"XEX2": "an Xbox 360 program", b"CON ": "an Xbox 360 package", b"LIVE": "an Xbox 360 package",
-    b"PIRS": "an Xbox 360 package", b"\xcf\xfa\xed\xfe": "a compiled program",
+    b"PIRS": "an Xbox 360 package", b"NSO0": "a Switch program", b"PFS0": "a Switch package", b"\xcf\xfa\xed\xfe": "a compiled program",
     b"\xca\xfe\xba\xbe": "a compiled program", b"!<arch>\n": "a compiled library",
     b"PK\x03\x04": "an archive", b"7z\xbc\xaf": "an archive",
 }
 TEXTS = {
     "a personal path": rb"/(?:Users|home)/(?!\.\.\.)[A-Za-z0-9._-]+/",
+    "a console's keys": rb"(?m)^(?:header_key|(?:master_key|titlekek|key_area_key_\w+)_[0-9a-f]{2})\s*=\s*[0-9a-fA-F]{32}",
     "a private key": rb"-----BEGIN [A-Z ]*PRIVATE KEY-----",
     "a GitHub token": rb"\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50,})",
     "a device identifier": rb"\b[0-9A-F]{8}-[0-9A-F]{16}\b",
@@ -36,7 +39,7 @@ LARGEST = 2 << 20
 
 def problems(path: Path, name: str) -> list[str]:
     found = [f"is {what}" for what, endings in KINDS.items() if path.suffix.lower() in endings]
-    if name.startswith("local/"):
+    if name.startswith(("local/", "switch/ports/local")):
         found.append("is in local/, which stays private")
     if path.is_symlink():
         return found + ["is a link"]

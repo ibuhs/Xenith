@@ -2,7 +2,7 @@
 
 #import <UIKit/UIKit.h>
 
-typedef NS_ENUM(NSInteger, PadButton) { PadLeft, PadRight, PadUp, PadDown, PadA, PadB, PadX, PadY, PadMenu, PadPrevious, PadNext,
+typedef NS_ENUM(NSInteger, PadButton) { PadLeft, PadRight, PadUp, PadDown, PadA, PadB, PadX, PadY, PadMenu, PadPrevious, PadNext, PadTabPrevious, PadTabNext,
   PadLeave,  // both shoulder buttons and Menu, held: the way out of a streaming app
   PadButtonCount };
 

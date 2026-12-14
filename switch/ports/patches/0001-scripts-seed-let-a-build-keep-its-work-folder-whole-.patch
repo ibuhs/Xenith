@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Xenith <xenith@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 20:03:19 -0500
+Subject: [PATCH 1/8] scripts/seed: let a build keep its work folder whole
+ (NX_BUILD_SEED=0)
+
+Saving a build seed moves the derived profile out of the work folder, so the command a --platform mac build prints stops at once:
+"FATAL cannot read the shader map". Found with Ori and the Blind Forest, whose profile is derived. With NX_BUILD_SEED=0 no seed is
+written and the printed command runs.
+---
+ dm/tools/build_seed_hooks.py | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/dm/tools/build_seed_hooks.py b/dm/tools/build_seed_hooks.py
+index 74405e1..0005462 100644
+--- a/dm/tools/build_seed_hooks.py
++++ b/dm/tools/build_seed_hooks.py
+@@ -246,6 +246,7 @@ def _persist_build_seed(seed_root, app, g, provisional, derived, pkg_ver, app_na
+                         have_langs, gfx, repo, work, game, sh, aoc, jit, programs, control, icon,
+                         fallback_romfs_id=None, gl_fixed=False, romfs=None, from_seed=False):
+     """Best-effort update of the Schema v1 persistent build seed after a successful build."""
++    if os.environ.get('NX_BUILD_SEED') == '0': return   # the work folder stays whole: saving a seed moves the derived profile out of it, and the Mac run command needs that profile
+     try:
+         tid_hex = f'{app:016X}'
+         rom_src = Path(str(romfs if romfs is not None else _nsp.rfs.source(game)))

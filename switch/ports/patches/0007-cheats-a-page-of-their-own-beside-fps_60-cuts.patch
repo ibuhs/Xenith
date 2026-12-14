@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Xenith <xenith@localhost>
+Date: Sun, 13 Dec 2026 23:00:05 -0500
+Subject: [PATCH 7/8] cheats: a page of their own beside fps_60 cuts
+
+A build with both a runtime 60 fps cut (FPS_CUT_MODE) and built-in cheats put the cheat state page on the
+timing page, and the loader stopped at start: 'cheat state page 0x2804000 out of range' (Pokemon Sword on
+the iPhone, 2026-12-13). Count the cuts as a user of the timing page, and stop the rewrite if the two ever
+meet again.
+---
+ dm/tools/patch_nso.py            |  3 ++-
+ dm/tools/tests/test_nso_match.py | 12 ++++++++++++
+ 2 files changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
+index 671a2eb..fea2570 100644
+--- a/dm/tools/patch_nso.py
++++ b/dm/tools/patch_nso.py
+@@ -279,7 +279,7 @@ KEYS = {'K18': 508, 'KTLS': 509, 'KTLR': 510, 'KGATE': 511}
+ KEY_INDEX = {k: i for i, k in enumerate(('K18', 'KTLS', 'KTLR', 'KGATE'))}
+ CHEAT_STATE_OFF = 0
+ if HAS_CHEAT_BAKE and NAME == 'main':
+-    _has_timing = HAS_FRAME_STEP or bool(LIQUID_SITES) or bool(LEVEL5_STARTUP)
++    _has_timing = HAS_FRAME_STEP or bool(LIQUID_SITES) or bool(LEVEL5_STARTUP) or bool(FPS_CUTS)   # the timing page's users; a page they shared would stop the loader
+     CHEAT_STATE_OFF = KEY_PAGE_OFF + (0x8000 if _has_timing else 0x4000)
+     if not FAR and PATCH_OFF < CHEAT_STATE_OFF + cheat_bake.CHEAT_STATE_PAGE_SIZE:
+         PATCH_OFF = (CHEAT_STATE_OFF + cheat_bake.CHEAT_STATE_PAGE_SIZE + 0xFFFF) & ~0xFFFF
+@@ -2258,6 +2258,7 @@ with open(P('fixups.tsv'), 'w') as f:
+     if TWO: f.write(f'# BACK_OFF\t{BACK_OFF:#x}\n# BACK_LEN\t{BACK_LEN:#x}\n')   # the back patch area (TWO): its offset in the image, and its length, the last bytes of the file
+     for k in KEY_INDEX: f.write(f'# KEY_{k}_IDX\t{KEY_INDEX[k]}\n')
+     if FS_STATE_OFF: f.write(f'# FPS_STATE_OFF\t{FS_STATE_OFF:#x}\n')   # frame step state page (FRAME_STEP): the loader writes the target fps there
++    assert not CHEAT_STATE_OFF or CHEAT_STATE_OFF != TIMING_PAGE or not (FS_STATE_OFF or LEVEL5_STARTUP or FPS_CUTS or LIQUID_SITES), 'cheat state page shares the timing page'   # loader.c refuses it at start
+     if FS_STATE_OFF and NO_STEP: f.write('# NO_FRAME_STEP\t1\n')   # its stubs only read the settings (ctx.no_step): no frame step, the host paces as without the page
+     if CHEAT_STATE_OFF: f.write(f'# CHEAT_STATE_OFF\t{CHEAT_STATE_OFF:#x}\n')   # 16 KB writable cheat state page (4 KB slot bytes + 12 KB Code Cave mirror)
+     if UE_CALLS: f.write(f'# UE_MALLOC_VT\t{UE_VT:#x}\n# UE_MALLOC_SLOT\t{UE_SLOT:#x}\n')   # Unreal's FMallocBinned3 (ue_malloc.py): its vtable and the slot of its name getter, which names the slot layout
+diff --git a/dm/tools/tests/test_nso_match.py b/dm/tools/tests/test_nso_match.py
+index 15af5a2..6861221 100644
+--- a/dm/tools/tests/test_nso_match.py
++++ b/dm/tools/tests/test_nso_match.py
+@@ -1038,6 +1038,18 @@ class Patches(unittest.TestCase):
+             self.assertIn('0x104\t0x8\n', changed_txt)
+             self.assertIn('0x200\t0x4\n', changed_txt)
+ 
++            # A cheat built in beside the cuts gets a state page of its own: the loader stops when it is the timing page (Pokémon Sword).
++            cheats = root / 'cheats'; cheats.mkdir()
++            (cheats / ('CC' * 8 + '.txt')).write_text('[Test]\n04000000 00000100 D503201F\n04000000 0000010C D65F03C0\n[Sel]\n04000000 00000204 D503201F\n')
++            out2 = root / 'out2'; out2.mkdir()
++            r = subprocess.run([sys.executable, str(TOOLS / 'patch_nso.py'), str(nso_path), str(out2), 'main', '--cheat-dir', str(cheats)],
++                               env=env, capture_output=True, text=True)
++            self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
++            hdr = dict(line[2:].split('\t', 1) for line in (out2 / 'main.fixups.tsv').read_text().splitlines() if line.startswith('# '))
++            timing, state, po = int(hdr['FPS_CUT_MODE'], 16), int(hdr['CHEAT_STATE_OFF'], 16), int(hdr['PATCH_OFF'], 16)
++            self.assertGreaterEqual(state, timing + 0x4000)
++            self.assertLessEqual(state + 0x4000, po)
++
+     def test_multi_import_calls_anchor(self):
+         # A tuple of imported symbols intersects their callers and passes the first symbol's call offsets to find().
+         def build(funcs):
