@@ -108,7 +108,7 @@ def listed_in_readme() -> list[str]:
              for row in re.findall(r"^\| \*\*.*\*\* \| (.*) \|$", table, re.M) for cell in row.split(" · ")}
     found = [f"does not list {title} under Games" for title in titles if title not in names]
     found += [f"lists {name}, which is not in games.json" for name in sorted(names - set(titles))]
-    for before, after in (("library for ", " Xbox 360 games"), ("badge/games-", "-"), ("app with all ", " games"),
+    for before, after in (("The ", " games of my [native iOS ports]"), ("badge/native%20Xbox%20360%20ports-", "-"), ("app with all ", " ports"),
                           ("need all ", " ports")):
         if f"{before}{len(titles)}{after}" not in text:
             found.append(f"should say '{before}{len(titles)}{after}'")

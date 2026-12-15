@@ -4,8 +4,8 @@
 // window of its own over Xenith's.
 //
 // JIT is Xenith's: before a game starts, the part asks Xenith to attach a debugger (emulatorNeedsJIT:), and Dolphin's
-// core then has it prepare its code region, which it keeps below 8 GB, and lets it go (stage.py). The region stays for
-// the rest of the session, so later games need no debugger.
+// core then has it prepare its code region in its share of Xenith's room below 8 GB, and lets it go (stage.py). The
+// region stays for the session, so later games need no debugger.
 //
 // Built with automatic reference counting.
 
@@ -38,7 +38,7 @@
 
 // Dolphin's core (stage.py): whether its code region is there.
 extern "C" bool XenithWiiJITRegionReady(void);
-extern "C" size_t XenithWiiJITRoom(void);  // MB below 8 GB for the code region; looks again when there was none
+extern "C" size_t XenithWiiJITRoom(void);  // MB of Xenith's room for the code region, borrowed if it was not
 
 @interface XenithWii : NSObject <XenithEmulatorPart>
 @end

@@ -36,7 +36,10 @@ const std::vector<const Game*>& EmulatedGames();
 const Game* EmulatedVersion(const Game& native);
 // Its box art, or with `wide` the art behind it; nil until it is here (EmulatorGamesChanged follows).
 UIImage* EmulatedPicture(const Game& game, bool wide);
-NSString* EmulatorName(const Game& game);
+NSString* EmulatorName(const Game& game);  // the one that plays it, as chosen
+
+bool HasEmulator(const std::string& console);
+std::string PlayingEmulator(const Game& game);  // the console of the part that plays it
 
 struct EmulatorEvents {
   std::function<void(const Game&)> starts;

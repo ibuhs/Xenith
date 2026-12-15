@@ -3,6 +3,7 @@
 #if XENITH_PREVIEW
 #import <GameController/GameController.h>
 #endif
+#import <PhotosUI/PhotosUI.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include <algorithm>
@@ -40,16 +41,75 @@ NSCache<NSString*, UIImage*>* Covers() {
   return cache;
 }
 
+NSNotificationName const kCoverChanged = @"XenithCoverChanged";
+
+// A cover the player chose from Photos, which takes the place of the game's own: Library/Covers/<game id>.jpg.
+NSString* CustomCoverFile(const std::string& id) {
+  static NSString* const folder = [NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES).firstObject
+      stringByAppendingPathComponent:@"Covers"];
+  return [folder stringByAppendingPathComponent:[Str(id) stringByAppendingString:@".jpg"]];
+}
+
+// The game's cover: the player's, or its own; nil when it has none.
+UIImage* OwnCover(const Game& game) {
+  if (UIImage* custom = [UIImage imageWithContentsOfFile:CustomCoverFile(game.id)]) {
+    return custom;
+  }
+  return xenith::IsSwitch(game)     ? xenith::SwitchPicture(game, false)
+         : xenith::IsEmulated(game) ? xenith::EmulatedPicture(game, false)
+                                    : [UIImage imageWithContentsOfFile:[NSBundle.mainBundle.resourcePath
+                                                                       stringByAppendingFormat:@"/covers/%@.jpg", Str(game.id)]];
+}
+
+// In place of a cover the game does not have: its title on a dark card, with its console below.
+UIImage* TitleCard(const Game& game) {
+  const CGSize size = CGSizeMake(300, 400);
+  UIGraphicsImageRenderer* renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size];
+  return [renderer imageWithActions:^(UIGraphicsImageRendererContext* context) {
+    CGContextRef cg = context.CGContext;
+    NSArray* colors = @[ (id)[UIColor colorWithWhite:0.2 alpha:1].CGColor, (id)[UIColor colorWithWhite:0.07 alpha:1].CGColor ];
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGGradientRef gradient = CGGradientCreateWithColors(space, (CFArrayRef)colors, nullptr);
+    CGContextDrawLinearGradient(cg, gradient, CGPointZero, CGPointMake(0, size.height), 0);
+    CGGradientRelease(gradient);
+    CGColorSpaceRelease(space);
+    NSMutableParagraphStyle* centred = [NSMutableParagraphStyle new];
+    centred.alignment = NSTextAlignmentCenter;
+    centred.lineBreakMode = NSLineBreakByWordWrapping;
+    NSDictionary* title = @{
+      NSFontAttributeName : style::Display(34),
+      NSForegroundColorAttributeName : UIColor.whiteColor,
+      NSParagraphStyleAttributeName : centred,
+    };
+    const CGRect box = CGRectMake(24, 0, size.width - 48, size.height - 80);
+    const CGRect fits = [Str(game.title) boundingRectWithSize:box.size
+                                                      options:NSStringDrawingUsesLineFragmentOrigin
+                                                   attributes:title
+                                                      context:nil];
+    const CGFloat height = std::min(fits.size.height, box.size.height);
+    [Str(game.title) drawWithRect:CGRectMake(box.origin.x, (size.height - 40 - height) / 2, box.size.width, height)
+                          options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingTruncatesLastVisibleLine
+                       attributes:title
+                          context:nil];
+    NSString* console = Str(game.console_name);
+    if (console.length) {
+      [console drawInRect:CGRectMake(16, size.height - 52, size.width - 32, 26)
+           withAttributes:@{
+             NSFontAttributeName : style::Text(17, UIFontWeightSemibold),
+             NSForegroundColorAttributeName : [UIColor colorWithWhite:1 alpha:0.55],
+             NSParagraphStyleAttributeName : centred,
+           }];
+    }
+  }];
+}
+
 }  // namespace
 
 UIImage* Cover(const Game& game) {
   NSString* name = Str(game.id);
   UIImage* image = [Covers() objectForKey:name];
   if (!image) {
-    image = xenith::IsSwitch(game)     ? xenith::SwitchPicture(game, false)
-            : xenith::IsEmulated(game) ? xenith::EmulatedPicture(game, false)
-                                       : [UIImage imageWithContentsOfFile:[NSBundle.mainBundle.resourcePath
-                                                                          stringByAppendingFormat:@"/covers/%@.jpg", name]];
+    image = OwnCover(game) ?: TitleCard(game);
     image = [image imageByPreparingForDisplay] ?: image;
     if (image) {
       [Covers() setObject:image forKey:name];
@@ -166,10 +226,26 @@ std::vector<Console> Consoles() {
                                   Console{"gamecube", @"GameCube"}, Console{"wii", @"Wii"},
                                   Console{"switch", @"Switch"},
                                   Console{"switch2", @"Switch 2"}}) {
+#if XENITH_PREVIEW
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"--all-tabs"]) {  // every tab, for a test of them
+      found.push_back(console);
+      continue;
+    }
+#endif
     if (std::ranges::any_of(Entries(), [&](const Game* game) { return game->console == console.id; })) {
       found.push_back(console);
     }
   }
+  // Then the consoles of an emulator's that Xenith has no name of its own for, by name.
+  std::vector<Console> more;
+  for (const Game* game : Entries()) {
+    if (!game->console_name.empty() && !std::ranges::any_of(found, [&](const Console& c) { return c.id == game->console; }) &&
+        !std::ranges::any_of(more, [&](const Console& c) { return c.id == game->console; })) {
+      more.push_back({game->console, Str(game->console_name)});
+    }
+  }
+  std::ranges::sort(more, [](const Console& a, const Console& b) { return [a.name localizedStandardCompare:b.name] < 0; });
+  found.insert(found.end(), more.begin(), more.end());
   return found;
 }
 
@@ -306,8 +382,17 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
       : xenith::IsEmulated(*game) ? xenith::EmulatedPicture(*game, true)
                                   : [UIImage imageWithContentsOfFile:[NSBundle.mainBundle.resourcePath
                                                                        stringByAppendingFormat:@"/backdrops/%@.jpg", name]];
-  UIImage* image = wide ?: (game ? Cover(*game) : nil);
+  // The player's own cover stands in for art the game has only as its cover.
+  UIImage* custom = game ? [UIImage imageWithContentsOfFile:CustomCoverFile(game->id)] : nil;
+  if (custom && (xenith::IsEmulated(*game) || !wide)) {
+    wide = nil;
+  }
+  UIImage* image = wide ?: custom ?: (game ? OwnCover(*game) : nil);
   const CGFloat focus = game && wide ? game->art_focus : 0.5;
+  if (!image) {  // nothing to show: dark, not the art of the game before
+    [self fadeTo:nil focus:focus];
+    return;
+  }
   // A disc without dashboard art: its cover fills the screen in the art's place.
   // Full HD pictures are unpacked off the main thread, so the covers keep scrolling smoothly.
   [image prepareForDisplayWithCompletionHandler:^(UIImage* ready) {
@@ -320,7 +405,8 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
 }
 
 - (void)fadeTo:(UIImage*)image focus:(CGFloat)focus {
-  UIView* picture = [[ArtView alloc] initWithImage:image focus:focus frame:_art.bounds];
+  UIView* picture = image ? [[ArtView alloc] initWithImage:image focus:focus frame:_art.bounds]
+                          : [[UIView alloc] initWithFrame:_art.bounds];
   picture.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
   UIView* before = _current;
   _current = picture;
@@ -550,6 +636,7 @@ static const CGFloat kRibbonNotch = 5;
   UIStackView* _row;
   UIButton* _selected;     // brought into view after the next layout
   bool _reveal;
+  bool _shown;             // the tabs have been on screen: later moves are animated
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -580,8 +667,23 @@ static const CGFloat kRibbonNotch = 5;
   [super layoutSubviews];
   if (_reveal && _selected && self.bounds.size.width > 0) {
     _reveal = false;
-    // The chosen tab with a little of its neighbours, so that a controller's switching stays in view.
-    [self scrollRectToVisible:CGRectInset([_selected convertRect:_selected.bounds toView:self], -40, 0) animated:NO];
+    // The tabs were just made again: placed first, or the chosen one would be looked for where nothing is yet.
+    [_row layoutIfNeeded];
+    // The chosen tab with a little of its neighbours, so that a controller's switching stays in view; the first
+    // and last tabs with the controller hints beside them.
+    CGRect tab = CGRectInset([_selected convertRect:_selected.bounds toView:_row], -40, 0);
+    const CGFloat most = MAX(0, _row.frame.size.width - self.bounds.size.width);
+    CGFloat x = self.contentOffset.x;
+    if (CGRectGetMinX(tab) < x) {
+      x = CGRectGetMinX(tab);
+    } else if (CGRectGetMaxX(tab) > x + self.bounds.size.width) {
+      x = CGRectGetMaxX(tab) - self.bounds.size.width;
+    }
+    x = MIN(MAX(0, x), most);
+    if (x != self.contentOffset.x) {
+      [self setContentOffset:CGPointMake(x, 0) animated:_shown];
+    }
+    _shown = self.window != nil;
   }
 }
 
@@ -651,7 +753,7 @@ static const CGFloat kRibbonNotch = 5;
 
 #pragma mark - Details
 
-@interface DetailController : UIViewController <ControllerPage>
+@interface DetailController : UIViewController <ControllerPage, PHPickerViewControllerDelegate>
 - (instancetype)initWithGame:(const Game&)game library:(LibraryController*)library;
 @end
 
@@ -818,7 +920,9 @@ static const CGFloat kRibbonNotch = 5;
     [library refresh];
   });
   star.accessibilityLabel = favourite ? @"Remove from favourites" : @"Add to favourites";
-  [self addButtons:@[ main, star ]];
+  UIButton* cover = style::Button(nil, @"photo", false, ^{ [weakSelf changeCover]; });
+  cover.accessibilityLabel = @"Change cover";
+  [self addButtons:game.app.empty() ? @[ main, star, cover ] : @[ main, star ]];
   [_rows setCustomSpacing:20 afterView:_rows.arrangedSubviews.lastObject];
 
   if (ofSwitch || emulated) {
@@ -962,7 +1066,7 @@ static const CGFloat kRibbonNotch = 5;
   const Game& game = *_game;
   const Game* played = _game;
   __weak LibraryController* library = _library;
-  const std::string console = game.emulator;
+  const std::string console = xenith::PlayingEmulator(game);
   [_rows addArrangedSubview:[self rowWithSymbol:@"cpu" color:[UIColor colorWithRed:0.47 green:0.36 blue:0.98 alpha:1]
                                           title:[NSString stringWithFormat:@"Emulated by %@", xenith::EmulatorName(game)]
                                            line:Str(fs::path(game.file).filename().string())]];
@@ -973,10 +1077,77 @@ static const CGFloat kRibbonNotch = 5;
     style::Button(@"Emulator Settings", @"gearshape", false,
                   ^{ xenith::OpenEmulatorSettings(console, ^{ [library refresh]; }); }),
   ]];
-  UILabel* note = style::Label(style::Text(13), style::Quiet(), 0);
-  note.text = @"Patches, downloadable content, touch controls, compatibility and conversion to ZAR are in the game's "
-              @"settings. A disc that a native game in Xenith plays from is never converted or deleted there.";
-  [_rows addArrangedSubview:note];
+  if (console == "xbox360") {
+    UILabel* note = style::Label(style::Text(13), style::Quiet(), 0);
+    note.text = @"Patches, downloadable content, touch controls, compatibility and conversion to ZAR are in the game's "
+                @"settings. A disc that a native game in Xenith plays from is never converted or deleted there.";
+    [_rows addArrangedSubview:note];
+  }
+}
+
+// Which emulator plays this GameCube or Wii game: its own choice, or the one set for all of them in Settings.
+// The cover from Photos, or back to the game's own.
+- (void)changeCover {
+  NSString* file = CustomCoverFile(_game->id);
+  if (![NSFileManager.defaultManager fileExistsAtPath:file]) {
+    [self pickCover];
+    return;
+  }
+  UIAlertController* sheet = [UIAlertController alertControllerWithTitle:@"Cover"
+                                                                 message:nil
+                                                          preferredStyle:UIAlertControllerStyleActionSheet];
+  __weak DetailController* page = self;
+  const std::string game_id = _game->id;
+  [sheet addAction:[UIAlertAction actionWithTitle:@"Choose from Photos" style:UIAlertActionStyleDefault
+                                          handler:^(UIAlertAction*) { [page pickCover]; }]];
+  [sheet addAction:[UIAlertAction actionWithTitle:@"Use Original Cover" style:UIAlertActionStyleDestructive
+                                          handler:^(UIAlertAction*) {
+                                            [NSFileManager.defaultManager removeItemAtPath:CustomCoverFile(game_id) error:nil];
+                                            [NSNotificationCenter.defaultCenter postNotificationName:kCoverChanged object:Str(game_id)];
+                                          }]];
+  [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+  sheet.popoverPresentationController.sourceView = self.view;
+  sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
+  [self presentViewController:sheet animated:YES completion:nil];
+}
+
+- (void)pickCover {
+  PHPickerConfiguration* configuration = [PHPickerConfiguration new];
+  configuration.filter = PHPickerFilter.imagesFilter;
+  configuration.selectionLimit = 1;
+  PHPickerViewController* picker = [[PHPickerViewController alloc] initWithConfiguration:configuration];
+  picker.delegate = self;
+  [self presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)picker:(PHPickerViewController*)picker didFinishPicking:(NSArray<PHPickerResult*>*)results {
+  [picker dismissViewControllerAnimated:YES completion:nil];
+  NSItemProvider* item = results.firstObject.itemProvider;
+  if (![item canLoadObjectOfClass:UIImage.class]) {
+    return;
+  }
+  const std::string game_id = _game->id;
+  [item loadObjectOfClass:UIImage.class completionHandler:^(id<NSItemProviderReading> object, NSError*) {
+    UIImage* picked = [(NSObject*)object isKindOfClass:UIImage.class] ? (UIImage*)object : nil;
+    if (!picked) {
+      return;
+    }
+    // At most 1600 points on its longer side: enough for the full screen behind the library.
+    const CGFloat longer = std::max(picked.size.width, picked.size.height);
+    const CGFloat scale = longer > 1600 ? 1600 / longer : 1;
+    const CGSize size = CGSizeMake(std::round(picked.size.width * scale), std::round(picked.size.height * scale));
+    UIGraphicsImageRendererFormat* format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 1;
+    UIImage* fitted = [[[UIGraphicsImageRenderer alloc] initWithSize:size format:format]
+        imageWithActions:^(UIGraphicsImageRendererContext*) { [picked drawInRect:CGRectMake(0, 0, size.width, size.height)]; }];
+    NSString* file = CustomCoverFile(game_id);
+    [NSFileManager.defaultManager createDirectoryAtPath:file.stringByDeletingLastPathComponent
+                            withIntermediateDirectories:YES attributes:nil error:nil];
+    [UIImageJPEGRepresentation(fitted, 0.9) writeToFile:file atomically:YES];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [NSNotificationCenter.defaultCenter postNotificationName:kCoverChanged object:Str(game_id)];
+    });
+  }];
 }
 
 - (void)gap {
@@ -1170,6 +1341,11 @@ static const CGFloat kGap = 12, kFade = 14;
   _info.alignment = UIStackViewAlignmentLeading;
   _info.spacing = 5;
   [_info setCustomSpacing:16 afterView:_line];
+  // Where a two-line title leaves too little height (an upright screen with a short top), the title's font shrinks;
+  // the line under it and the buttons keep theirs.
+  [_title setContentCompressionResistancePriority:UILayoutPriorityDefaultHigh - 10 forAxis:UILayoutConstraintAxisVertical];
+  [_line setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
+  [_buttons setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
 
   _shelfLayout = [UICollectionViewFlowLayout new];
   _shelfLayout.scrollDirection = UICollectionViewScrollDirectionHorizontal;
@@ -1281,6 +1457,14 @@ static const CGFloat kGap = 12, kFade = 14;
       for (const Game* game : xenith::SwitchGames()) {
         [Covers() removeObjectForKey:Str(game->id)];  // it may have been given another picture
       }
+      [library refresh];
+    }
+  }];
+  [center addObserverForName:kCoverChanged object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification* note) {
+    LibraryController* library = weakSelf;
+    if (library) {
+      [Covers() removeObjectForKey:note.object];
+      [library->_backdrop forget];
       [library refresh];
     }
   }];
@@ -2086,9 +2270,13 @@ static const CGFloat kGap = 12, kFade = 14;
           if (const xenith::Emulator* emulator = xenith::EmulatorFor(ready.fileSystemRepresentation)) {
             NSString* name = ready.lastPathComponent;
             NSString* title = [NSString stringWithFormat:@"%@ for %@", name, emulator->maker];
-            const std::string error = xenith::AddToEmulator(*emulator, ready.fileSystemRepresentation, [&](double share) {
+            // The update is queued: it keeps its own copies, as a block made in a C++ lambda reaches the lambda's
+            // references through the lambda, which is gone when the update runs (a crash when an emulator's last
+            // progress came as its import ended).
+            LibraryController* library = self;
+            const std::string error = xenith::AddToEmulator(*emulator, ready.fileSystemRepresentation, [library, title](double share) {
               dispatch_async(dispatch_get_main_queue(), ^{
-                [self->_card showTitle:title done:uint64_t(share * 1000) total:1000];
+                [library->_card showTitle:title done:uint64_t(share * 1000) total:1000];
               });
             });
             [emulated addObject:error.empty()
@@ -2105,11 +2293,13 @@ static const CGFloat kGap = 12, kFade = 14;
         for (const xenith::Step& step : plan.steps) {
           NSString* title = [NSString stringWithFormat:@"%@: %@", Str(step.game->title), Str(step.label).lowercaseString];
           CFTimeInterval shown = 0;
-          const std::string error = xenith::RunStep(step, [&](uint64_t done) {
+          LibraryController* library = self;
+          const std::string error = xenith::RunStep(step, [&, library, title](uint64_t done) {
             if (const CFTimeInterval now = CACurrentMediaTime(); now - shown > 0.1) {
               shown = now;
-              const uint64_t sum = before + done;
-              dispatch_async(dispatch_get_main_queue(), ^{ [self->_card showTitle:title done:sum total:total]; });
+              const uint64_t sum = before + done, all = total;
+              NSString* shownTitle = title;
+              dispatch_async(dispatch_get_main_queue(), ^{ [library->_card showTitle:shownTitle done:sum total:all]; });
             }
             return !stop->load();
           });

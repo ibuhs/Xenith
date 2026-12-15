@@ -34,6 +34,7 @@ struct Game {
   std::string id;
   std::string app;  // not a game: the page libapp_<app>.dylib opens
   std::string console;  // "xbox360", "switch" or "switch2"; empty for an app
+  std::string console_name;  // the name on the console's tab, for one of an emulator's that Xenith has no name for
   std::string emulator;  // the console of the emulator that plays it; empty for a native game
   std::string file;      // what that emulator plays
   std::string title;

@@ -83,7 +83,7 @@ set_target_properties(xenith PROPERTIES
 target_include_directories(xenith PRIVATE "${REXGLUE_IOS_SOURCE}/include" "${REXGLUE_SDK}/include"
   "${REXGLUE_IOS_SOURCE}/thirdparty/sdl3/include")
 target_link_libraries(xenith PRIVATE ${linked} "-framework Foundation" "-framework UIKit"
-  "-framework CoreGraphics" "-framework QuartzCore" "-framework GameController" "-framework UniformTypeIdentifiers" z)
+  "-framework CoreGraphics" "-framework QuartzCore" "-framework GameController" "-framework UniformTypeIdentifiers" "-framework PhotosUI" z)
 
 add_library(xenith_remoteio SHARED remoteio.mm)
 set_target_properties(xenith_remoteio PROPERTIES OUTPUT_NAME rexapu-remoteio INSTALL_RPATH "@loader_path")

@@ -1,13 +1,16 @@
 #import "emulators.h"
 
 #include <dlfcn.h>
+#include <mach/mach.h>
 #include <signal.h>
+#include <sys/mman.h>
 
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <format>
 #include <map>
+#include <mutex>
 
 #import "../emulators/XenithEmulatorPart.h"
 #import "app_page.h"
@@ -33,6 +36,120 @@ const Known kKnown[] = {
     {{"wiiu", @"Wii U", @"EspressU"}, @"XenithWiiU"},
     {{"wii", @"GameCube and Wii", @"DolphiniOS"}, @"XenithWii"},
 };
+
+// One room below 8 GB for the JIT of whichever emulator's game runs (the debugger reaches no higher on iOS 27): lent
+// to the emulator while its game runs and given back when it ends, so that each has all of it. Taken once, after the
+// parts have loaded; the PlayStation 2 part keeps a room of its own, which ARMSX2 maps for the whole session.
+// Below 8 GB for the emulators' JIT (StikDebug drops the high bits of an address on iOS 27). Code the debugger has
+// prepared stays for the life of the process: it can be neither unmapped nor mapped over (Permission denied). So the
+// room is not lent in turn but shared out: each emulator that asks gets a part of its own for the session, and its
+// later games use the same code region without the debugger. A part keeps back what the others not yet served need.
+struct JITShare {
+  const char* who;
+  size_t least;      // below this the emulator cannot run with JIT
+  size_t unit;       // what it can use comes in steps of this (EspressU's arena: 128, 256, 384 or 512 MB)
+  uintptr_t start = 0;
+  size_t size = 0;
+};
+struct JITRoom {
+  std::mutex lock;
+  uintptr_t start = 0;
+  size_t size = 0;
+  size_t used = 0;
+  std::array<JITShare, 2> shares{{{"GameCube and Wii", size_t(96) << 20, size_t(16) << 20}, {"Wii U", size_t(128) << 20, size_t(128) << 20}}};
+};
+JITRoom g_jit_room;
+
+void TakeJITRoom() {
+  constexpr uintptr_t kLow = uintptr_t(1) << 32, kHigh = uintptr_t(1) << 33;
+  constexpr size_t kMost = size_t(512) << 20, kLeast = size_t(96) << 20, kStep = size_t(16) << 20;
+  uintptr_t best_start = 0;
+  size_t best = 0;
+  for (uintptr_t cursor = kLow; cursor < kHigh;) {
+    vm_address_t address = cursor;
+    vm_size_t size = 0;
+    vm_region_basic_info_data_64_t info;
+    mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
+    mach_port_t object = MACH_PORT_NULL;
+    const kern_return_t found = vm_region_64(mach_task_self(), &address, &size, VM_REGION_BASIC_INFO_64,
+                                             reinterpret_cast<vm_region_info_t>(&info), &count, &object);
+    const uintptr_t next = found == KERN_SUCCESS ? std::min<uintptr_t>(address, kHigh) : kHigh;
+    if (next > cursor && next - cursor > best) {
+      best = next - cursor;
+      best_start = cursor;
+    }
+    if (found != KERN_SUCCESS) {
+      break;
+    }
+    cursor = address + size;
+  }
+  const size_t size = std::min(best, kMost) & ~(kStep - 1);
+  void* room = size >= kLeast ? mmap(reinterpret_cast<void*>(best_start), size, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0)
+                              : MAP_FAILED;
+  if (room != MAP_FAILED && room != reinterpret_cast<void*>(best_start)) {
+    munmap(room, size);
+    room = MAP_FAILED;
+  }
+  if (room == MAP_FAILED) {
+    xenith::Log(std::format("JIT room: none below 8 GB (largest gap {} MB)", best >> 20));
+    return;
+  }
+  g_jit_room.start = best_start;
+  g_jit_room.size = size;
+  xenith::Log(std::format("JIT room: {} MB at {:#x}", size >> 20, best_start));
+}
+
+}  // namespace
+
+// For the emulators' cores, found with dlsym(RTLD_DEFAULT): the emulator's share of the room, or null. *size is the
+// most it wants (0: no limit) and becomes what it got. The same share comes back to an emulator that asks again. The
+// borrower maps over it (MAP_FIXED) and has the debugger prepare it.
+extern "C" __attribute__((visibility("default"), used)) void* XenithJITRoomBorrow(size_t* size, const char* who) {
+  std::lock_guard guard(g_jit_room.lock);
+  constexpr size_t kStep = size_t(16) << 20;
+  const std::string name = who ? who : "?";
+  JITShare* share = nullptr;
+  size_t kept_back = 0;  // for the others that have no share yet
+  for (JITShare& each : g_jit_room.shares) {
+    if (name == each.who) {
+      share = &each;
+    } else if (!each.start) {
+      kept_back += each.least;
+    }
+  }
+  if (share && share->start) {
+    *size = share->size;
+    return reinterpret_cast<void*>(share->start);
+  }
+  const size_t left = g_jit_room.size - g_jit_room.used;
+  size_t grant = left > kept_back ? left - kept_back : 0;
+  if (*size) {
+    grant = std::min(grant, *size);
+  }
+  const size_t unit = share ? share->unit : kStep;
+  grant -= grant % unit;
+  const size_t least = share ? share->least : kStep;
+  if (!g_jit_room.start || grant < least) {
+    xenith::Log(std::format("JIT room: {} asked, {} MB left of {} ({} MB kept for the others)", name, left >> 20,
+                            g_jit_room.size >> 20, kept_back >> 20));
+    return nullptr;
+  }
+  const uintptr_t start = g_jit_room.start + g_jit_room.used;
+  g_jit_room.used += grant;
+  if (share) {
+    share->start = start;
+    share->size = grant;
+  }
+  *size = grant;
+  xenith::Log(std::format("JIT room: {} MB at {:#x} for {}, {} MB left", grant >> 20, start, name,
+                          (g_jit_room.size - g_jit_room.used) >> 20));
+  return reinterpret_cast<void*>(start);
+}
+
+// No longer used: a share is the emulator's for the session (kept for parts built before the room was shared out).
+extern "C" __attribute__((visibility("default"), used)) void XenithJITRoomReturn(void*) {}
+
+namespace {
 
 // Signals an emulator or a native game may answer in its own way.
 constexpr std::array kSignals{SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGFPE, SIGABRT, SIGALRM,
@@ -117,6 +234,15 @@ Part* PartOf(const Game& game) {
   return nullptr;
 }
 
+Part* PartNamed(const std::string& console) {
+  for (Part& part : g_parts) {
+    if (part.emulator.console == console) {
+      return &part;
+    }
+  }
+  return nullptr;
+}
+
 const Game* GameAt(Part& part, NSString* path) {
   const auto found = part.games.find(Text(path));
   return found == part.games.end() ? nullptr : &found->second;
@@ -160,13 +286,17 @@ void ReadGames() {
       if (NSString* console = entry[XenithEmulatorGameConsole]; [console isKindOfClass:NSString.class] && console.length) {
         game.console = Text(console);  // a part that plays more than one console (GameCube and Wii)
       }
+      if (NSString* name = entry[XenithEmulatorGameConsoleName]; [name isKindOfClass:NSString.class]) {
+        game.console_name = Text(name);
+      }
       game.file = path;
       game.title = Text(entry[XenithEmulatorGameTitle]);
       game.title_id = Upper(Text(entry[XenithEmulatorGameID]));
       game.id = std::format("emu-{}-{}", part.emulator.console,
                             game.title_id.empty() ? Short(path) : game.title_id + "-" + Short(path));
       std::ranges::transform(game.id, game.id.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-      game.genre = [NSString stringWithFormat:@"%@ emulator", part.emulator.maker].UTF8String;
+      game.genre = [NSString stringWithFormat:@"%@ emulator", PartOf(game) ? PartOf(game)->emulator.maker
+                                                                              : part.emulator.maker].UTF8String;
       if (NSData* icon = entry[XenithEmulatorGameIcon]; [icon isKindOfClass:NSData.class]) {
         part.icons[path] = [UIImage imageWithData:icon];
       }
@@ -377,6 +507,10 @@ void Cover(const Game* game, NSString* path, NSString* status) {
 }
 
 // A disc of a native game, in its folder or the linked folder, or a folder that holds one.
+- (void)emulatorGamesChanged {
+  Changed();
+}
+
 - (BOOL)emulatorFileIsNative:(NSString*)path {
   if (!NSThread.isMainThread) {  // the linked folder is read on the main thread only
     __block BOOL native = NO;
@@ -472,26 +606,52 @@ void GiveBackStrayGames() {
 
 }  // namespace
 
+// An Objective-C exception nobody caught: its reason (the object and the message it did not know, for one) goes to
+// Xenith's log before the app ends, as the crash report has only the stack. Set after the parts open, which may set
+// their own; theirs is called after.
+NSUncaughtExceptionHandler* g_uncaught_before = nullptr;
+void LogUncaught(NSException* exception) {
+  Log(std::format("uncaught exception {}: {}\n{}", exception.name.UTF8String ?: "",
+                  exception.reason.UTF8String ?: "",
+                  [exception.callStackSymbols componentsJoinedByString:@"\n"].UTF8String ?: ""));
+  if (g_uncaught_before) {
+    g_uncaught_before(exception);
+  }
+}
+
 void OpenEmulators() {
   if (@available(iOS 26.0, *)) {
   } else {
     return;  // the emulators are built for iOS 26
   }
   static EmulatorHost* const host = [EmulatorHost new];
-  for (const Known& known : kKnown) {
+  // Manic EMU, a part of builds of 2026-12-15 that was taken out again, left its games and data in folders of this
+  // name; no part uses them now.
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    const Emulator retired{"manic", @"Classic Consoles", @"Manic EMU"};
+    for (const fs::path& folder : {Root(retired), Library(retired)}) {
+      std::error_code ec;
+      if (fs::exists(folder, ec)) {
+        const auto removed = fs::remove_all(folder, ec);
+        Log(std::format("removed Manic EMU's {} ({} files){}", folder.parent_path().parent_path().filename().string(),
+                        removed == static_cast<std::uintmax_t>(-1) ? 0 : removed, ec ? ": " + ec.message() : ""));
+      }
+    }
+  });
+  const auto load = [](const Known& known) -> bool {
     NSString* path = [NSBundle.mainBundle.privateFrameworksPath
         stringByAppendingFormat:@"/%@.framework/%@", known.framework, known.framework];
     if (![NSFileManager.defaultManager fileExistsAtPath:path]) {
-      continue;
+      return false;
     }
     const CFTimeInterval start = CACurrentMediaTime();
     if (!dlopen(path.fileSystemRepresentation, RTLD_NOW | RTLD_LOCAL)) {
       Log(std::format("the {} part did not load: {}", known.emulator.console, dlerror() ?: ""));
-      continue;
+      return false;
     }
     Class<XenithEmulatorPart> part = NSClassFromString(known.framework);
     if (![part conformsToProtocol:@protocol(XenithEmulatorPart)]) {
-      continue;
+      return false;
     }
     std::error_code ec;
     const fs::path documents = Root(known.emulator), library = Library(known.emulator);
@@ -503,7 +663,14 @@ void OpenEmulators() {
     g_emulators.push_back(known.emulator);
     g_parts.push_back({.emulator = known.emulator, .part = part});
     Log(std::format("{} part loaded in {:.0f} ms", known.emulator.console, (CACurrentMediaTime() - start) * 1000));
+    return true;
+  };
+  for (const Known& known : kKnown) {
+    load(known);
   }
+  TakeJITRoom();  // once the parts' libraries have their places
+  g_uncaught_before = NSGetUncaughtExceptionHandler();
+  NSSetUncaughtExceptionHandler(&LogUncaught);
   ReadGames();
   // Then what is on disk now, which may have changed while Xenith was closed (a new install also moves the app's
   // folders, so the paths the parts kept are old until then).
@@ -590,6 +757,13 @@ UIImage* EmulatedPicture(const Game& game, bool wide) {
 NSString* EmulatorName(const Game& game) {
   Part* part = PartOf(game);
   return part ? part->emulator.maker : @"";
+}
+
+bool HasEmulator(const std::string& console) { return PartNamed(console) != nullptr; }
+
+std::string PlayingEmulator(const Game& game) {
+  Part* part = PartOf(game);
+  return part ? part->emulator.console : game.emulator;
 }
 
 void SetEmulatorEvents(EmulatorEvents events) { g_events = std::move(events); }

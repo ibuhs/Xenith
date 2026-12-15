@@ -2,12 +2,12 @@
 
 # Xenith
 
-**One library for 56 Xbox 360 games, recompiled to native ARM64 and rendered with Metal on your iPhone.**
+**One iPhone library for your own games: native Xbox 360 ports, Nintendo Switch games, built-in emulators and console streaming.**
 
 ![Platform](https://img.shields.io/badge/platform-iOS%2026-black)
-![Games](https://img.shields.io/badge/games-56-107C10)
-![CPU](https://img.shields.io/badge/CPU-native%20ARM64-blue)
-![Graphics](https://img.shields.io/badge/graphics-direct%20Metal-orange)
+![Native ports](https://img.shields.io/badge/native%20Xbox%20360%20ports-56-107C10)
+![Consoles](https://img.shields.io/badge/consoles-Xbox%20360%20%C2%B7%20Switch%20%C2%B7%20PS2%20%C2%B7%20GameCube%20%C2%B7%20Wii%20%C2%B7%20Wii%20U-blue)
+![Graphics](https://img.shields.io/badge/graphics-Metal-orange)
 ![Status](https://img.shields.io/badge/status-experimental-yellow)
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-8BE836)](CONTRIBUTING.md)
 [![Check](https://github.com/ibuhs/Xenith/actions/workflows/check.yml/badge.svg)](https://github.com/ibuhs/Xenith/actions/workflows/check.yml)
@@ -15,15 +15,16 @@
 
 <img src="docs/library-duo.webp" alt="The All tab of the Xenith library on an open iPhone Duo, with Grand Theft Auto V selected, next to the Remote Play and Xbox tiles and native and emulated games" width="900">
 
-[Features](#features) · [Games](#games) · [Build](#build) · [Contribute](#contribute) · [Discord](https://discord.gg/Y5zKSrMETU)
+[Features](#features) · [Switch](#nintendo-switch) · [Emulators](#emulated-games) · [Games](#games) · [Build](#build) · [Contribute](#contribute) · [Discord](https://discord.gg/Y5zKSrMETU)
 
 </div>
 
-Xenith puts all of my [native iOS ports](https://github.com/ibuhs/NativeiOSPorts) in one app. Pick a game, import your own disc image, press Play. When you are done, **Quit to Library** takes you back to choose the next one.
+Xenith is one app for playing the games you own on an iPhone, whichever console they came from. Pick a game, import your own disc image, press Play. When you are done, **Quit to Library** takes you back to choose the next one. Every game sits in the same library, with a tab for each console.
 
-Each game is a static recompilation: its PowerPC code was translated to C++ ahead of time with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and compiled for the phone, so no CPU is emulated. Graphics go straight to Metal through the [XeniOS](https://github.com/xenios-jp/XeniOS) renderer.
-
-Games without a port can be played too: the [XeniOS](https://github.com/xenios-jp/XeniOS) Xbox 360 emulator, the [ARMSX2](https://github.com/ARMSX2/ARMSX2) PlayStation 2 emulator, the [EspressU](https://espressu.dev) Wii U emulator and the [DolphiniOS](https://github.com/bward-dev1/dolphin-ios-revamped) GameCube and Wii emulator are built in, and their games sit in the same library. A ribbon on each cover says **Native** or **Emulated**. All four emulators' source is in this repository.
+- **Native Xbox 360 ports.** The 56 games of my [native iOS ports](https://github.com/ibuhs/NativeiOSPorts), each a static recompilation: its PowerPC code was translated to C++ ahead of time with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and compiled for the phone, so no CPU is emulated. Graphics go straight to Metal through the [XeniOS](https://github.com/xenios-jp/XeniOS) renderer.
+- **Nintendo Switch games**, built by you from your own files. Switch code already is ARM64, so it runs directly on the phone.
+- **Emulators** for games without a port: [XeniOS](https://github.com/xenios-jp/XeniOS) for Xbox 360, [ARMSX2](https://github.com/ARMSX2/ARMSX2) for PlayStation 2, [EspressU](https://espressu.dev) for Wii U and [DolphiniOS](https://github.com/bward-dev1/dolphin-ios-revamped) for GameCube and Wii. They share one JIT setup on the phone, and a ribbon on each cover says **Native** or **Emulated**. All four emulators' source is in this repository.
+- **Streaming**: Xbox Cloud Gaming, and PlayStation Remote Play from your own PS4 or PS5.
 
 This product includes work by EspressU (https://espressu.dev). This product includes Crema by EspressU (https://espressu.dev).
 
@@ -47,7 +48,7 @@ Pick an `.iso` and Xenith works out which game it is, checks the revision and pu
 Keep your images in one folder, also on a USB drive. Xenith finds every game in it and plays from there without copying.
 
 **Find your next game**<br>
-Search, favourites, filters, and sorting by recent, A–Z or most played. Play time counts only while the game is on screen.
+Search, favourites, filters, and sorting by recent, A–Z or most played. Any game's cover can be replaced with a picture from Photos (the photo button on its page); a game without a cover shows its title. Play time counts only while the game is on screen.
 
 **Look after your saves**<br>
 Back up the saves of all games to one `.zip` and restore them from it. The storage page shows what each game takes.
@@ -144,7 +145,7 @@ Xenith is experimental. What has been measured so far:
 | PlayStation 2 | Five discs imported on an iPhone Duo, each with its cover. Starting a game turned JIT on through the Xbox 360 emulator's pairing in about 2 seconds |
 | Wii U | New Super Mario Bros. U on an iPhone Duo with EspressU, JIT turned on through the Xbox 360 emulator's pairing. An 8.5-minute session on a cool phone, with an 8BitDo controller: 59.9 FPS on average, 100 of 103 measurements at 59.5 or more, lowest 48.3. The touch controls were also used. Ending a game by installing a new build counts for EspressU as a failed run, and after two it keeps a game on one CPU core: in a 2-minute session after that, 51.1 FPS on average, lowest 24.5 |
 | GameCube and Wii | New Super Mario Bros. Wii (Wii) and Super Smash Bros. Melee (GameCube) on an iPhone Duo with DolphiniOS, in sessions of 14 seconds to 1.5 minutes, each returning to the library. Title and menu screens at 59.3 to 60.0 FPS on Dolphin's own counter. JIT turned on through the Xbox 360 emulator's pairing; the debugger prepared the code region below 8 GB, 96 to 256 MB depending on the launch, in 66 to 144 ms per 64 MB piece |
-| Size | The app with all 56 games is 4.4 GB, without discs. A disc image is 7.8 to 8.7 GB |
+| Size | The app with all 56 ports, 21 Switch games and the four emulators is 8.0 GB, without discs: the ports take 3.2 GB, the Switch games 3.3 GB, the emulators 256 MB. A disc image is 7.8 to 8.7 GB |
 
 ### Known issues
 
@@ -154,7 +155,7 @@ Xenith is experimental. What has been measured so far:
 - Upright play, the linked folder and the save backup do not cover Nintendo Switch games, or games played with an emulator.
 - On a two-screen iPhone, EspressU's own external-display mode (the Wii U TV picture on the second screen) is off in Xenith, as its touch controls and Menu stayed on the other screen. It can be turned on again in EspressU's settings.
 - On an iPhone Duo held sideways, the screen's safe area is 84 points wider on one side, and DolphiniOS's touch controls on that side stood that far in from the edge.
-- Once, the GameCube and Wii emulator found no room below 8 GB for the JIT's code and the app ended. Xenith now looks again when a game is started, needs only 96 MB, and without room asks to restart it instead of starting the game.
+- Once, the GameCube and Wii emulator found no room below 8 GB for the JIT's code and the app ended. Xenith now takes one room there when it starts and shares it between the GameCube and Wii and Wii U emulators; without room it asks to restart it instead of starting the game.
 - Compressed archives (`.7z`, `.zip`, `.rar`) have to be unpacked before importing.
 
 ## How it works

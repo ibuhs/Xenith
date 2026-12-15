@@ -107,10 +107,10 @@ def change_all(source: Path, name: str, before: str, after: str, times: int) -> 
 # (StikDebug on iOS 27 loses the high bits of a larger address), prepared by the debugger Xenith attaches with StikJIT's
 # universal script (brk #0xf00d, x16 = 1) in 64 MB pieces, after which the part lets the debugger go. DolphiniOS's own
 # request (brk #0x69) is StikDebug's script for DolphiniOS, which Xenith's helper does not run.
-LUCK_TXM_REGION = """// Xenith: the room below 8 GB, reserved once, as early as possible (a static initializer and the first use).
+LUCK_TXM_REGION = """// Xenith: the room below 8 GB for the code region is Xenith's, lent while a game runs and given back when it ends
+// (XenithJITRoomBorrow, in Xenith's program), which shares it out among the emulators that need one.
 namespace
 {
-constexpr uintptr_t kXenithLowLimit = uintptr_t(1) << 33;
 constexpr size_t kXenithPiece = size_t(64) << 20;
 
 struct XenithRoom
@@ -119,54 +119,32 @@ struct XenithRoom
   size_t size = 0;
 };
 
-// The largest free gap between 4 GB (the end of the zero page) and 8 GB, from the process's own map: the app's code,
-// the system's libraries and the other emulators' rooms leave gaps of different sizes from launch to launch.
-XenithRoom XenithFindRoom()
+// Dolphin's share of Xenith's room: up to what its four code spaces of 64 MB and the rest need. It is Dolphin's for
+// the session (code the debugger prepared can be neither freed nor mapped over), so later games use it as it is.
+XenithRoom XenithBorrowRoom()
 {
-  constexpr size_t kMost = size_t(384) << 20, kLeast = size_t(96) << 20, kStep = size_t(16) << 20;
-  uintptr_t best_start = 0;
-  size_t best = 0;
-  for (uintptr_t cursor = uintptr_t(1) << 32; cursor < kXenithLowLimit;)
-  {
-    vm_address_t address = cursor;
-    vm_size_t size = 0;
-    vm_region_basic_info_data_64_t info;
-    mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
-    mach_port_t object = MACH_PORT_NULL;
-    const kern_return_t found = vm_region_64(mach_task_self(), &address, &size, VM_REGION_BASIC_INFO_64,
-                                             reinterpret_cast<vm_region_info_t>(&info), &count, &object);
-    const uintptr_t next = found == KERN_SUCCESS ? std::min<uintptr_t>(address, kXenithLowLimit) : kXenithLowLimit;
-    if (next > cursor && next - cursor > best)
-    {
-      best = next - cursor;
-      best_start = cursor;
-    }
-    if (found != KERN_SUCCESS)
-      break;
-    cursor = address + size;
-  }
-  const size_t size = std::min(best, kMost) & ~(kStep - 1);
-  if (size < kLeast)
+  constexpr size_t kMost = size_t(288) << 20, kLeast = size_t(96) << 20;
+  using Borrow = void* (*)(size_t*, const char*);
+  static const auto borrow = reinterpret_cast<Borrow>(dlsym(RTLD_DEFAULT, "XenithJITRoomBorrow"));
+  size_t size = kMost;
+  void* start = borrow ? borrow(&size, "GameCube and Wii") : nullptr;
+  if (!start || size < kLeast)
     return XenithRoom{};
-  void* p = mmap(reinterpret_cast<void*>(best_start), size, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0);
-  if (p == MAP_FAILED)
-    return XenithRoom{};
-  if (p != reinterpret_cast<void*>(best_start))
-  {
-    munmap(p, size);
-    return XenithRoom{};
-  }
-  return XenithRoom{static_cast<u8*>(p), size};
+  return XenithRoom{static_cast<u8*>(start), std::min(size, kMost)};
 }
 
-// Reserved as the part loads, and looked for again when a game starts if there was none then.
+// Borrowed when a game needs it (XenithWiiJITRoom, AllocateExecutableMemoryRegion_LuckTXM).
+XenithRoom s_xenith_room;
 XenithRoom& XenithLowRoom()
 {
-  static XenithRoom room = XenithFindRoom();
-  return room;
+  if (!s_xenith_room.start)
+    s_xenith_room = XenithBorrowRoom();
+  return s_xenith_room;
 }
 
-[[maybe_unused]] const bool s_xenith_reserved = (XenithLowRoom(), true);
+// The region's own allocator (an instance of Dolphin's lwmem, set up once), and how many of its blocks are in use.
+lwmem_t s_xenith_lw;
+std::atomic<int> s_xenith_live{0};
 
 // Asks the debugger to prepare a piece: StikJIT's universal script answers with x0 = the piece's address.
 __attribute__((noinline, optnone, naked)) void* XenithPrepare(void* address, size_t size)
@@ -196,7 +174,7 @@ size_t XenithJitCodeSize()
 {
   // DolphiniOS's 64 MB for each of the ARM JIT's four code spaces when the room has it, smaller (in 16 MB steps)
   // when it is tighter: a full code space is cleared and compiled again, which costs time but works.
-  const size_t room = XenithLowRoom().size;
+  const size_t room = s_xenith_room.size;  // not borrowed here: the region is there before the code spaces
   if (room == 0)
     return size_t(64) << 20;
   const size_t each = ((room - (size_t(32) << 20)) / 4) & ~((size_t(16) << 20) - 1);
@@ -214,7 +192,8 @@ void AllocateExecutableMemoryRegion_LuckTXM()
   if (!room.start)
   {
     XenithWiiTrace("JIT: no room below 8 GB for the code region");
-    PanicAlertFmt("There is no room for the JIT's code below 8 GB. Restart Xenith and start this game first.");
+    PanicAlertFmt("There is no room for the JIT's code below 8 GB. Close Xenith fully, open it again and start this "
+                  "game.");
     return;
   }
   const size_t size = room.size;
@@ -254,19 +233,22 @@ void AllocateExecutableMemoryRegion_LuckTXM()
 """
 
 LUCK_TXM_FREE = """
-// Xenith: the room for the code region in MB (looked for again if there was none), 0 when there is none.
+// Xenith: the room for the code region in MB (borrowed from Xenith if it was not), 0 when there is none.
 extern "C" size_t XenithWiiJITRoom()
 {
-  XenithRoom& room = XenithLowRoom();
-  if (!room.start)
-    room = XenithFindRoom();
-  return room.size >> 20;
+  return XenithLowRoom().size >> 20;
 }
 
-// Xenith: whether the code region is there, prepared by a debugger once and kept while the app runs.
+// Xenith: whether the code region is there, prepared by the debugger for this game.
 extern "C" bool XenithWiiJITRegionReady()
 {
   return g_rx_region != nullptr;
+}
+
+// Xenith: kept for the session. Code the debugger prepared can be neither freed nor mapped over (Permission denied,
+// seen on the Duo), so the region stays Dolphin's and its next game uses it without the debugger.
+extern "C" void XenithWiiJITRelease()
+{
 }
 """
 
@@ -275,7 +257,8 @@ def core(source: Path) -> None:
     name = "Source/Core/Common/MemoryUtil_iOS_LuckTXM.cpp"
     change(source, name,
            ("#include <lwmem/lwmem.h>\n#include <mach/mach.h>\n",
-            "#include <algorithm>\n#include <chrono>\n#include <csignal>\n#include <cstdarg>\n"
+            "#include <algorithm>\n#include <atomic>\n#include <chrono>\n#include <csignal>\n#include <cstdarg>\n"
+            "#include <cstring>\n#include <dlfcn.h>\n"
             "#include <lwmem/lwmem.h>\n#include <mach/mach.h>\n#include <sys/ucontext.h>\n"),
            ("// 512 MiB... hopefully this is enough, because we can't allocate more if we need it\n"
             "constexpr size_t EXECUTABLE_REGION_SIZE = 536870912;\n\n", ""),
@@ -287,8 +270,15 @@ def core(source: Path) -> None:
             "    return;\n  }\n\n"
             "  asm (\"mov x0, %0\\n\"\n       \"mov x1, %1\\n\"\n       \"brk #0x69\" :: \"r\" (rx_ptr), \"r\" (size) : \"x0\", \"x1\");\n",
             LUCK_TXM_REGION),
+           ("  size_t lwret = lwmem_assignmem(regions);\n",
+            "  memset(&s_xenith_lw, 0, sizeof(s_xenith_lw));  // Xenith: the allocator of the part's own region\n"
+            "  size_t lwret = lwmem_assignmem_ex(&s_xenith_lw, regions);\n"),
+           ("  void* raw = lwmem_malloc(size + pagesize - 1 + sizeof(void*));\n",
+            "  void* raw = lwmem_malloc_ex(&s_xenith_lw, nullptr, size + pagesize - 1 + sizeof(void*));  // Xenith\n"
+            "  if (raw)\n    s_xenith_live++;\n"),
            ("void FreeExecutableMemory_LuckTXM(void* ptr)\n{\n  lwmem_free(((void**)ptr)[-1]);\n}\n}  // namespace Common",
-            "void FreeExecutableMemory_LuckTXM(void* ptr)\n{\n  lwmem_free(((void**)ptr)[-1]);\n}\n}  // namespace Common\n"
+            "void FreeExecutableMemory_LuckTXM(void* ptr)\n{\n  lwmem_free_ex(&s_xenith_lw, ((void**)ptr)[-1]);  // Xenith\n"
+            "  s_xenith_live--;\n}\n}  // namespace Common\n"
             + LUCK_TXM_FREE))
 
     # Once the region is there (or, without TXM, once the debugger has marked the app), the part lets the debugger go.

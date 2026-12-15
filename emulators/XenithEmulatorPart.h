@@ -29,6 +29,9 @@ NS_ASSUME_NONNULL_BEGIN
 // attached, or what went wrong. The emulator then prepares its code region itself (StikJIT's universal script:
 // brk #0xf00d with x16 = 1) and detaches (x16 = 0). One emulator at a time.
 - (void)emulatorNeedsJIT:(void (^)(BOOL attached, NSString* _Nullable problem))done;
+// The part's games changed outside refreshGames: (a cover came, a game was given its console). Xenith reads `games`
+// again. Main thread.
+- (void)emulatorGamesChanged;
 @end
 
 // One game of an emulator's library, as `games` lists them.
@@ -43,6 +46,9 @@ static XenithEmulatorGameKey const XenithEmulatorGameExternal = @"external";  //
 static XenithEmulatorGameKey const XenithEmulatorGameConsole = @"console";    // NSString, when the part plays more
                                                                             // than one console ("gamecube", "wii");
                                                                             // the library's tab for the game
+static XenithEmulatorGameKey const XenithEmulatorGameConsoleName = @"consoleName";  // NSString, the name on the tab
+                                                                            // of a console Xenith has no name for
+                                                                            // ("Nintendo 64")
 
 @protocol XenithEmulatorPart <NSObject>
 // Called once, before anything else. `documents` is where the part keeps what the player sees in Files,

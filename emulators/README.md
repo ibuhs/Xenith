@@ -134,14 +134,23 @@ it, a few small regions. Below 8 GB the app's own images start at 4 GB, the syst
 ARMSX2 keeps 320 MB of its own, so the room left changes from launch to launch. The part's changes to the core
 (`wiiu/stage.py`):
 
-- **A room of the size that fits.** When the part loads, it reserves the largest of 512, 384, 256 and 128 MB that it
-  finds below 8 GB, plus 16 MB for the small regions. The arena takes the size of that room; Cemu already tries
+- **A room of the size that fits.** On its first game, the part asks Xenith for its share of the JIT room (below) and
+  reserves 16 MB of its own for the small regions. The arena takes the size of that share; Cemu already tries
   smaller arenas in turn.
 - **Prepared in pieces.** The debugger prepares the arena in 64 MB pieces, each in about 70 to 95 ms on an iPhone Duo,
   and the small regions' room once, when the first one is asked for.
 - **Never a region the debugger places itself.** Asked to choose, StikDebug puts it above 8 GB, where on iOS 27 it
   never answers and the game hangs on its loading screen. With no room, the part says so in the report and the
   arena gets no JIT memory rather than an address the debugger cannot use.
+
+**One room, shared out.** GameCube and Wii and Wii U both need their code below 8 GB, and the room there is used up
+quickly: the app's images, the system's shared cache, ARMSX2's 320 MB. Code the debugger has prepared can be
+neither unmapped nor mapped over again on iOS 27 (the kernel answers "Permission denied"), so a room cannot be lent
+to one emulator and then to the next. Xenith therefore takes one room, once all parts have loaded: the largest free
+gap between 4 and 8 GB, at most 512 MB and at least 96 MB (`TakeJITRoom` in `ios-app/emulators.mm`). It hands out
+shares of it (`XenithJITRoomBorrow`): GameCube and Wii up to 288 MB in 16 MB steps, Wii U up to 256 MB in 128 MB
+steps, each keeping back the smallest share the other needs (96 and 128 MB) until that one has asked. A part asks on
+its first game and keeps its share for the session, so both consoles can be played in one session.
 
 Every step is written to EspressU's report (`Documents/Emulators/Wii U/Logs/EspressU-Report.txt`), lines starting
 with `JIT:`, and a watchdog writes a line every 5 seconds while the debugger has not answered.
@@ -216,8 +225,8 @@ the part in Xenith's `Frameworks` folder.
 
 What the part changes in DolphiniOS, besides its settings, bundle and folders (`wii/stage.py`):
 
-- its code region is placed below 8 GB, in room reserved when the part loads: the largest of 384, 320, 256, 192 and
-  128 MB that is free. The ARM JIT's four code spaces (64 MB each in DolphiniOS) take a quarter of it, less 32 MB
+- its code region is placed below 8 GB, in its share of Xenith's JIT room (see "One room, shared out"), from 96 to
+  288 MB, asked for on its first game and kept for the session. The ARM JIT's four code spaces (64 MB each in DolphiniOS) take a quarter of it, less 32 MB
   for the vertex loaders, in 16 MB steps. The debugger prepares the room in 64 MB pieces with StikJIT's universal
   script, as for the other parts, in place of DolphiniOS's own `brk #0x69` script, and is let go after;
 - its Firebase analytics and crash reports, its update check and its app icon choice are left out;
