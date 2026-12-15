@@ -74,7 +74,7 @@ endif ()
 # The runtime has its own operator new and delete. The system's C++ library only uses them too when
 # the main program defines them; a port gets that from the game's code in it, this app has none.
 add_executable(xenith MACOSX_BUNDLE main.mm host.mm library.mm app_page.mm play_time.mm page.mm settings.mm storage.mm dialogs.mm
-  linked_folder.mm save_backup.mm controller_input.mm catalog.mm switch_games.mm importer.cpp game_files.cpp save_archive.cpp
+  linked_folder.mm save_backup.mm controller_input.mm catalog.mm switch_games.mm emulators.mm importer.cpp game_files.cpp save_archive.cpp
   "${REXGLUE_SDK}/lib/cmake/rexglue/rexglue_host_alloc_stub.cpp")
 set_target_properties(xenith PROPERTIES
   MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
@@ -130,6 +130,18 @@ foreach (framework IN LISTS switch_frameworks)
   get_filename_component(name "${framework}" NAME)
   list(APPEND copy_switch COMMAND ${CMAKE_COMMAND} -E copy_directory "${framework}" "$<TARGET_BUNDLE_DIR:xenith>/Frameworks/${name}")
 endforeach ()
+
+# Emulators: each a part built by emulators/<console>/build.sh, a framework of its own, and what it needs in the app
+# itself (app extensions, frameworks they share) in bundle/.
+set(XENITH_EMULATORS "${CMAKE_CURRENT_SOURCE_DIR}/../local/emulators/ios" CACHE PATH "Folder with the emulator parts")
+file(GLOB emulator_frameworks "${XENITH_EMULATORS}/*.framework")
+foreach (framework IN LISTS emulator_frameworks)
+  get_filename_component(name "${framework}" NAME)
+  list(APPEND copy_switch COMMAND ${CMAKE_COMMAND} -E copy_directory "${framework}" "$<TARGET_BUNDLE_DIR:xenith>/Frameworks/${name}")
+endforeach ()
+if (IS_DIRECTORY "${XENITH_EMULATORS}/bundle")
+  list(APPEND copy_switch COMMAND ${CMAKE_COMMAND} -E copy_directory "${XENITH_EMULATORS}/bundle" "$<TARGET_BUNDLE_DIR:xenith>")
+endif ()
 
 add_custom_target(xenith_bundle ALL
   COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_DIR:xenith>/Frameworks"

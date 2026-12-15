@@ -36,6 +36,8 @@ std::filesystem::path GameCaches(const Game& game);
 
 // Adds a line to Documents/xenith.log.
 void Log(const std::string& line);
+// Writes every thread's stack to the log, after why.
+void LogThreads(const std::string& why);
 
 // Runs a game until it is quit; the library is out of the way meanwhile. Main thread, outside any
 // other game. Returns an empty text, or why the game could not run.

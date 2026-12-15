@@ -29,18 +29,33 @@ void Add(const std::string& id, double seconds) {
   [defaults setDouble:[defaults doubleForKey:Key(id)] + seconds forKey:Key(id)];
 }
 
+// Time played since the last count, to be added once g_lock is let go: saving it tells every
+// listener for changed settings, and one on the main thread (X360iOS's) makes the save wait for that
+// thread, which may itself be waiting for g_lock.
+struct Played {
+  std::string id;
+  double seconds = 0;
+  ~Played() {
+    if (!id.empty()) {
+      Add(id, seconds);
+    }
+  }
+};
+
 // With g_lock held.
-void Count() {
+void Count(Played& played) {
   const auto now = Clock::now();
   if (!g_playing.empty() && g_in_front) {
-    Add(g_playing, std::chrono::duration<double>(now - g_counted).count());
+    played.id = g_playing;
+    played.seconds += std::chrono::duration<double>(now - g_counted).count();
   }
   g_counted = now;
 }
 
 void SetInFront(bool in_front) {
+  Played played;
   const std::lock_guard lock(g_lock);
-  Count();
+  Count(played);
   g_in_front = in_front;
 }
 
@@ -59,20 +74,23 @@ void StartPlayClock(const Game& game) {
     timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
     dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, kSaveEvery * NSEC_PER_SEC), kSaveEvery * NSEC_PER_SEC, NSEC_PER_SEC);
     dispatch_source_set_event_handler(timer, ^{
+      Played played;
       const std::lock_guard lock(g_lock);
-      Count();
+      Count(played);
     });
     dispatch_resume(timer);
   });
+  Played played;
   const std::lock_guard lock(g_lock);
-  Count();
+  Count(played);
   g_playing = game.id;
   g_in_front = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
 }
 
 void StopPlayClock() {
+  Played played;
   const std::lock_guard lock(g_lock);
-  Count();
+  Count(played);
   g_playing.clear();
 }
 

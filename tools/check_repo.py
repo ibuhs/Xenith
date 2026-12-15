@@ -36,8 +36,28 @@ TEXTS = {
 }
 LARGEST = 2 << 20
 
+# The emulators' source, copied as its authors publish it (tools/vendor_emulators.py): prebuilt libraries, test keys,
+# large data and Python 2 scripts are theirs. Checked only for what would be ours: this machine's home folder, tokens
+# and signing files.
+COPIED = ("emulators/xbox360/X360iOS/", "emulators/xbox360/data_repos/", "emulators/ps2/ARMSX2/")
+HOME = str(Path.home()).encode() + b"/"
+
+
+def copied_problems(path: Path) -> list[str]:
+    found = ["is a signing file"] if path.suffix.lower() in {".mobileprovision", ".p12", ".pfx"} else []
+    if path.is_symlink():
+        return found
+    data = path.read_bytes()
+    if HOME in data:
+        found.append("contains this machine's home folder")
+    if re.search(TEXTS["a GitHub token"], data):
+        found.append("contains a GitHub token")
+    return found
+
 
 def problems(path: Path, name: str) -> list[str]:
+    if name.startswith(COPIED):
+        return copied_problems(path)
     found = [f"is {what}" for what, endings in KINDS.items() if path.suffix.lower() in endings]
     if name.startswith(("local/", "switch/ports/local")):
         found.append("is in local/, which stays private")

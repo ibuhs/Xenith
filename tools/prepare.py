@@ -250,6 +250,53 @@ def app_art(game: dict, bundle: Path) -> None:
                     str(game["artFocus"])], check=True)
 
 
+def licenses() -> list:
+    """What Xenith is built from, with each license's text, for the Licenses and Credits page."""
+    found = []
+
+    def add(group, name, usage, url, path):
+        if path.is_file():
+            found.append({"group": group, "name": name, "usage": usage, "url": url,
+                          "text": path.read_text(encoding="utf-8", errors="replace").strip()})
+
+    third = ROOT / "third-party"
+    add("Xbox 360 Games", "XeniOS and Xenia", "The Metal renderer, BSD license", "https://github.com/xenios-jp/XeniOS",
+        third / "XeniOS-LICENSE")
+    add("Xbox 360 Games", "ReXGlue SDK", "Runs the translated games", "https://github.com/rexglue/rexglue-sdk",
+        third / "ReXGlue-LICENSE")
+    # The emulators' own lists, as each part carries them; the first is the list in XeniOS's style.
+    for part in sorted((ROOT / "local/emulators/ios").glob("*.framework")):
+        group = {"XenithXbox360": "Xbox 360 Emulator (XeniOS)",
+                 "XenithPS2": "PlayStation 2 Emulator (ARMSX2)"}.get(part.stem, part.stem)
+        listing = part / "Acknowledgements.json"
+        if listing.is_file():
+            entries = json.loads(listing.read_text(encoding="utf-8"))
+            for entry in next(iter(entries.values())) if isinstance(entries, dict) else entries:
+                if entry.get("text"):
+                    found.append({"group": group, "name": entry["name"], "usage": entry.get("usage", ""),
+                                  "url": entry.get("url", ""), "text": entry["text"].strip()})
+        for notice in sorted((part / "DeveloperNotices").glob("*.txt")):
+            if notice.name != "README.txt":
+                add(group, notice.stem.replace("-LICENSE", "").replace("-", " "), "JIT on the device", "", notice)
+        for notice in sorted((part / "Licenses").glob("*.txt")):
+            add(group, notice.stem, "", "", notice)
+    switch = ROOT / "local/switch/ios"
+    add("Nintendo Switch Games", "NX2Apple", "MIT License", "https://github.com/LNPANDY/NX2Apple",
+        third / "NX2Apple-LICENSE")
+    add("Nintendo Switch Games", "nxnative", "MIT License", "", ROOT / "local/switch/nxnative/LICENSE")
+    seen = {"NX2Apple-LICENSE.txt"}
+    for notice in sorted(switch.glob("*.framework/*LICENSE*.txt")):
+        if notice.name not in seen:
+            seen.add(notice.name)
+            add("Nintendo Switch Games", notice.name.split("-LICENSE")[0], "", "", notice)
+    chiaki = ROOT / "apps/playstation/Vendor/Chiaki"
+    add("PlayStation Remote Play", "Chiaki (through Pylux)", "AGPL-3.0 with an OpenSSL exception",
+        "https://github.com/ForWard-Technologies-LLC/Pylux", chiaki / "AGPL-3.0-only-OpenSSL.txt")
+    for notice in sorted((chiaki / "Licenses").glob("*.txt")):
+        add("PlayStation Remote Play", notice.stem, "Used by Chiaki", "", notice)
+    return found
+
+
 def main() -> int:
     games = json.loads((ROOT / "games.json").read_text(encoding="utf-8"))
     bundle = STAGE / "bundle"
@@ -315,6 +362,8 @@ def main() -> int:
     if icon:
         cut_out(icon, bundle / "mark.png")
     copy(ROOT / "ios-app" / "discord.png", bundle / "discord.png")
+    copy(ROOT / "ios-app" / "github.png", bundle / "github.png")
+    write(bundle / "Licenses.json", json.dumps(licenses(), indent=1))
     write(bundle / "games.json", json.dumps(catalog, indent=1))
     write(STAGE / "games.cmake", "\n".join(cmake) + "\n")
     return 0

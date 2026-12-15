@@ -23,6 +23,8 @@ Xenith puts all of my [native iOS ports](https://github.com/ibuhs/NativeiOSPorts
 
 Each game is a static recompilation: its PowerPC code was translated to C++ ahead of time with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and compiled for the phone, so no CPU is emulated. Graphics go straight to Metal through the [XeniOS](https://github.com/xenios-jp/XeniOS) renderer.
 
+Games without a port can be played too: the [XeniOS](https://github.com/xenios-jp/XeniOS) Xbox 360 emulator and the [ARMSX2](https://github.com/ARMSX2/ARMSX2) PlayStation 2 emulator are built in, and their games sit in the same library. A ribbon on each cover says **Native** or **Emulated**. Both emulators' source is in this repository.
+
 > [!IMPORTANT]
 > This repository holds the launcher's source code. It contains no games, no game code, no console keys and no ready-made app. You build it yourself and bring games you own.
 
@@ -88,6 +90,19 @@ Xenith also runs Nintendo Switch games that you build yourself from your own fil
 
 A Switch game already is ARM64 code, so it runs directly on the phone. The engine is [nxnative](https://github.com/seedds/nxnative) with the changes of [NX2Apple](https://github.com/LNPANDY/NX2Apple) and a few of our own. [switch/ports](switch/ports/README.md) explains how to build a game.
 
+### Emulated games
+
+Import a disc with **+** like any other: Xenith looks inside the file and hands it to the emulator it belongs to. An Xbox 360 disc goes to XeniOS, a PlayStation 2 disc to ARMSX2.
+
+- **JIT on the phone itself, set up once for both.** Pair in XeniOS's settings (Developer Connection): with iOS 27 through Developer Mode on the phone, with iOS 26 from a pairing record. After that, Xenith turns JIT on through its built-in VPN each time an emulated game starts, for either emulator.
+- **All of each emulator's settings**, under Settings → XeniOS Settings and ARMSX2 Settings, and for each game on its page.
+
+The Xbox 360 emulator XeniOS also brings conversion to ZAR, profiles, patches, downloadable content and touch controls. A disc of one of the ports can be played with it too, from the game's page; it is read where it is, never changed or copied.
+
+The PlayStation 2 emulator ARMSX2 needs a BIOS dumped from your own PlayStation 2. Import it with **+** as well: Xenith recognises the file and puts it in ARMSX2's BIOS folder. Covers come from the [ps2-covers](https://github.com/xlenore/ps2-covers) collection, as in ARMSX2's own app.
+
+Starting and closing a game shows Xenith's own screen, with the game's art and a Cancel button, until the picture is up or the library is back.
+
 ## Games
 
 | Genre | Games |
@@ -113,6 +128,8 @@ Xenith is experimental. What has been measured so far:
 | Playing | Grand Theft Auto V on an iPhone Duo, opened, closed and turned upright during a 161-second session on a cool phone: 30.0 FPS in 12 of 14 measurements, 29.8 and 30.2 in the other two, longest frame 129 ms |
 | Switching games | The Amazing Spider-Man, Grand Theft Auto V, Battlefield 4 and Batman: Arkham City each played on the iPhone Duo and returned to the library |
 | Nintendo Switch | Ori and the Blind Forest on an iPhone Duo, 5.3 minutes on a slightly warm phone: 60.0 FPS in 58 of 62 measurements, none below 59.0. Cuphead, 2.8 minutes: 60.0 FPS in 24 of 30, with one pause of 2.7 seconds. Both returned to the library |
+| Emulator | Darksiders on an iPhone Duo with the built-in emulator, in sessions of 16 seconds to 2.2 minutes, each returning to the library. In one session, The Amazing Spider-Man's disc was played with the emulator and then twice as the native port, and every game returned to the library |
+| PlayStation 2 | Five discs imported on an iPhone Duo, each with its cover. Starting a game turned JIT on through the Xbox 360 emulator's pairing in about 2 seconds |
 | Size | The app with all 56 games is 4.4 GB, without discs. A disc image is 7.8 to 8.7 GB |
 
 ### Known issues
@@ -120,7 +137,7 @@ Xenith is experimental. What has been measured so far:
 - Some memory stays in use after a game ends: 479 MB after a 93-second session of Grand Theft Auto V on an iPhone Duo.
 - Battlefield 3 crashed once on macOS while loading its first mission. Three later starts were fine, and the cause is not yet diagnosed.
 - Remote Play has no sound while the app is in the background.
-- Upright play, the linked folder and the save backup do not cover Nintendo Switch games.
+- Upright play, the linked folder and the save backup do not cover Nintendo Switch games, or games played with the emulator.
 - Compressed archives (`.7z`, `.zip`, `.rar`) have to be unpacked before importing.
 
 ## How it works
@@ -140,6 +157,7 @@ Every game is its own library inside the app, linked from the code its port has 
 - **One visible symbol per game.** Translated functions are named after their address, so different games share thousands of names. Each library exports only its entry point, or one game could end up running another's code.
 - **A world of its own for each game.** Settings, saves, caches and shaders are kept apart, so a game behaves as it does in its separate app ([game-host/prefix.h](game-host/prefix.h)).
 - **The ports stay untouched.** [tools/prepare.py](tools/prepare.py) copies their iOS sources and makes Xenith's few changes in the copies.
+- **An emulator is a part of its own.** It is a framework that exports one class, with its own settings, folders and signal handlers, loaded when Xenith opens. Its source is copied and changed in the copy, as with the ports. More consoles can be added the same way: [emulators](emulators/README.md) shows how.
 
 | Folder | Contents |
 | --- | --- |
@@ -149,6 +167,7 @@ Every game is its own library inside the app, linked from the code its port has 
 | [mac-app](mac-app) | A macOS host that runs several games in one process, for testing |
 | [apps](apps) | Xbox Cloud Gaming and PlayStation Remote Play |
 | [switch](switch) | Nintendo Switch: the part Xenith loads, and the tools that build games for it |
+| [emulators](emulators) | Emulators as parts of Xenith: the interface, and the Xbox 360 and PlayStation 2 parts with their source |
 | [tools](tools) | Staging, disc artwork and tests |
 | [games.json](games.json) | The list of games |
 
@@ -208,7 +227,20 @@ bash switch/build.sh iphoneos local/switch/ios
 
 It downloads NX2Apple at a fixed version, makes Xenith's changes in a copy and builds the part that runs the games. If `fonttools` is in another Python, name it with `FONT_PY=/path/to/python3`. The games come [from your own files](switch/ports/README.md).
 
-### 5. Build Xenith
+### 5. Add the emulators
+
+This step is optional as well. Without it the library has no emulated games. Their source is in this repository: [X360iOS](emulators/xbox360/X360iOS), our build of XeniOS, and [ARMSX2](emulators/ps2/ARMSX2). Each copy's `UPSTREAM.txt` says which commit it is.
+
+```sh
+bash emulators/xbox360/build.sh
+bash emulators/ps2/build.sh
+```
+
+Each copies its emulator's source to `local/emulators`, makes Xenith's changes there and builds the part. They need Xcode with its Metal toolchain, CMake, Ninja and Python 3, and the PlayStation 2 part also [Rust](https://rustup.rs). The first build of each fetches a few things the emulators' own builds fetch: X360iOS's script downloads `slangc` from Slang's releases, and ARMSX2's build clones librashader and its Rust crates. The Xbox 360 part also builds its host shader compiler from the same source the first time. Expect the first builds to take a long time.
+
+The Xbox 360 part's JIT setup, which the PlayStation 2 part uses too, brings two app extensions, `org.xenith.ios.Tunnel` (a packet tunnel) and `org.xenith.ios.JITHelper`. Signing them needs App IDs of their own. The app then needs the extended virtual addressing, increased memory limit, increased debugging memory limit and Network Extension entitlements.
+
+### 6. Build Xenith
 
 ```sh
 python3 tools/prepare.py
@@ -225,9 +257,9 @@ cmake --build local/build-ios --parallel 8
 
 For an app icon, put an asset catalog with an `AppIcon.appiconset` at `local/AppIcon.xcassets`. The library also shows it in its top corner. The streaming tiles take theirs from `local/app-icons/xbox.png` and `playstation.png`, or get a plain symbol.
 
-### 6. Install and play
+### 7. Install and play
 
-1. Sign `local/build-ios/xenith.app`, including the libraries and frameworks in `Frameworks`, with your development identity and install it. The bundle ID is `org.xenith.ios`.
+1. Sign `local/build-ios/xenith.app`, including the libraries and frameworks in `Frameworks` and, with the emulator, the extensions in `PlugIns` and `Extensions`, with your development identity and install it. The bundle ID is `org.xenith.ios`.
 2. Open Xenith, tap **+** and pick your disc image.
 3. Press **Play**. The gear button in a game opens its settings, with **Quit to Library** at the end.
 
@@ -256,15 +288,23 @@ If you like the project, a ⭐ helps others find it.
 
 - [nxnative](https://github.com/seedds/nxnative), [NX2Apple](https://github.com/LNPANDY/NX2Apple) and [d2r-mobile](https://github.com/jhaizhou-ops/d2r-mobile), which run the Nintendo Switch games
 - [ReXGlue](https://github.com/rexglue/rexglue-sdk), the recompiler and runtime every port is built on
-- [XeniOS](https://github.com/xenios-jp/XeniOS) and [Xenia](https://xenia.jp), whose renderer draws the games
+- [XeniOS](https://github.com/xenios-jp/XeniOS) and [Xenia](https://xenia.jp), whose renderer draws the games and whose emulator plays the emulated Xbox 360 games
+- [ARMSX2](https://github.com/ARMSX2/ARMSX2) and [PCSX2](https://pcsx2.net), the PlayStation 2 emulator
+- [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN) by the SideStore Team, Stossy11 and Magesh K, [StikJIT](https://github.com/StephenDev0/StikDebug) and [idevice](https://github.com/jkcoxson/idevice), which turn on JIT on the phone, with pairing code from [Lintra](https://github.com/ibuhs/Lintra)
 - [Pylux](https://github.com/ForWard-Technologies-LLC/Pylux) and Chiaki, the engine behind Remote Play
 - [SDL](https://www.libsdl.org), for windows and input
 
 ## License
 
+Settings → **Licenses and Credits** in the app lists every project Xenith is built from, with its license in full.
+
 The Metal driver is built from XeniOS and Xenia sources, and its stand-in headers mirror theirs; their [license notice](third-party/XeniOS-LICENSE) is included, as is [ReXGlue's](third-party/ReXGlue-LICENSE).
 
 The Nintendo Switch part is built from NX2Apple and nxnative, which are under the [MIT License](third-party/NX2Apple-LICENSE).
+
+The Xbox 360 emulator part is built from XeniOS and Xenia under the BSD license, and from the libraries its own acknowledgements list. Its JIT setup uses LocalDevVPN, StikJIT under the MPL-2.0 and idevice under the MIT License, with pairing code adapted from Lintra under the GPL-2.0. Anyone who passes on an app that contains the part has to follow those licenses. Its source in [emulators/xbox360/X360iOS](emulators/xbox360/X360iOS) keeps its own [license](emulators/xbox360/X360iOS/LICENSE) and the licenses of its third-party code.
+
+The PlayStation 2 emulator part is built from ARMSX2 and PCSX2, which are under the [GPL-3.0](emulators/ps2/ARMSX2/COPYING.GPLv3), and from the libraries it links, whose licenses Settings → Licenses and Credits lists. Its source in [emulators/ps2/ARMSX2](emulators/ps2/ARMSX2) stays under those licenses. Anyone who passes on an app that contains the part has to follow the GPL-3.0, which covers the whole app.
 
 PlayStation Remote Play in [apps/playstation](apps/playstation) is built on Pylux and Chiaki and is licensed under the [AGPL-3.0 with an OpenSSL exception](apps/playstation/Vendor/Chiaki/AGPL-3.0-only-OpenSSL.txt). Anyone who passes on an app that contains it has to follow that license. The engine's own dependencies have their licenses in [Vendor/Chiaki/Licenses](apps/playstation/Vendor/Chiaki/Licenses).
 

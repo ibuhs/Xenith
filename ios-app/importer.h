@@ -34,6 +34,8 @@ struct Game {
   std::string id;
   std::string app;  // not a game: the page libapp_<app>.dylib opens
   std::string console;  // "xbox360", "switch" or "switch2"; empty for an app
+  std::string emulator;  // the console of the emulator that plays it; empty for a native game
+  std::string file;      // what that emulator plays
   std::string title;
   std::string genre;
   int year = 0;

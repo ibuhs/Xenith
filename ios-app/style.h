@@ -78,11 +78,15 @@ inline void Outline(UIButton* button, bool focused) {
   button.configuration = look;
 }
 
-inline UIImage* DiscordMark(CGFloat side) {
-  UIImage* mark = [UIImage imageNamed:@"discord.png"];
+// A mark from the app's pictures, drawn in the button's colour.
+inline UIImage* Mark(NSString* file, CGFloat side) {
+  UIImage* mark = [UIImage imageNamed:file];
   UIGraphicsImageRenderer* canvas = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)];
   return [[canvas imageWithActions:^(UIGraphicsImageRendererContext*) { [mark drawInRect:CGRectMake(0, 0, side, side)]; }]
       imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
+
+inline UIImage* DiscordMark(CGFloat side) { return Mark(@"discord.png", side); }
+inline UIImage* GitHubMark(CGFloat side) { return Mark(@"github.png", side); }
 
 }  // namespace style

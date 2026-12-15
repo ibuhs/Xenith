@@ -1,0 +1,65 @@
+// Games that an emulator plays, beside the native ports. Each emulator is a part of its own
+// (emulators/XenithEmulatorPart.h), a framework in the app's Frameworks folder, loaded
+// when the library opens; its code stays hidden, and its games, settings and files are its own, in
+// <Documents>/Emulators/<console name>. The emulator itself starts the first time one of its games or pages is opened.
+#pragma once
+
+#import <UIKit/UIKit.h>
+
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "importer.h"
+
+namespace xenith {
+
+// Posted on the main thread when an emulator's list of games has changed.
+extern NSNotificationName const EmulatorGamesChanged;
+
+struct Emulator {
+  std::string console;  // as Game::console: "xbox360"
+  NSString* name;       // "Xbox 360"
+  NSString* maker;      // whose emulator it is: "XeniOS"
+};
+
+// Loads the emulator parts this build has and reads their games. Call before the library opens.
+void OpenEmulators();
+const std::vector<Emulator>& Emulators();
+
+inline bool IsEmulated(const Game& game) { return !game.emulator.empty(); }
+// The emulators' games that are not also a native port. The addresses stay valid.
+const std::vector<const Game*>& EmulatedGames();
+// A native port as an emulator plays it: the emulator's own copy if it has one, or else the port's disc. Null when no
+// emulator here plays its console. The address stays valid.
+const Game* EmulatedVersion(const Game& native);
+// Its box art, or with `wide` the art behind it; nil until it is here (EmulatorGamesChanged follows).
+UIImage* EmulatedPicture(const Game& game, bool wide);
+NSString* EmulatorName(const Game& game);
+
+struct EmulatorEvents {
+  std::function<void(const Game&)> starts;
+  std::function<void(const Game&)> ended;
+  std::function<void(const Game*, NSString*)> attention;
+};
+void SetEmulatorEvents(EmulatorEvents events);
+void PlayEmulatedGame(const Game& game);
+void QuitEmulatedGame();
+bool EmulatedGameRunning();
+
+// The emulator's own pages, over Xenith; `closed` runs when they have gone.
+void OpenEmulatorSettings(const std::string& console, void (^closed)(void));
+void OpenEmulatedGamePage(const Game& game, void (^closed)(void));
+bool EmulatorPageIsOpen();
+
+// Whether an emulator takes a file the player picked, which no native port is made from.
+const Emulator* EmulatorFor(const std::filesystem::path& file);
+// Adds it to that emulator's library; waits until it is done. `progress` gets a share from 0 to 1. Returns an empty
+// text when it worked, or what went wrong. Not on the main thread.
+std::string AddToEmulator(const Emulator& emulator, const std::filesystem::path& file,
+                          const std::function<void(double)>& progress);
+// Reads the lists again, after an import; main thread.
+void ReloadEmulatedGames();
+
+}  // namespace xenith

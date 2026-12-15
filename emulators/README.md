@@ -1,0 +1,163 @@
+# Emulators in Xenith
+
+Xenith plays native ports, and next to them games that an emulator plays. Every emulator is a part of its own: a
+framework in the app's `Frameworks` folder that exports one class answering
+[`XenithEmulatorPart.h`](XenithEmulatorPart.h). Xenith's library lists the part's games with the others, marks each
+card **Native** or **Emulated**, and starts them; the emulator keeps its own screens for everything else (its settings,
+a game's settings, its in-game menu).
+
+| Console | Folder | Emulator | Source |
+|---|---|---|---|
+| Xbox 360 | [`xbox360`](xbox360) | XeniOS (Xenia) | [`xbox360/X360iOS`](xbox360/X360iOS), a copy of [X360iOS](https://github.com/ibuhs/XeniOS), our build of XeniOS |
+| PlayStation 2 | [`ps2`](ps2) | ARMSX2 (PCSX2) | [`ps2/ARMSX2`](ps2/ARMSX2), a copy of [ARMSX2](https://github.com/ARMSX2/ARMSX2) |
+
+Xenith shows each emulator under the name of the project it comes from (`kKnown` in `ios-app/emulators.mm`), so the Xbox
+360 one is **XeniOS** in the library and in Settings, and the PlayStation 2 one **ARMSX2**.
+
+## The emulators' source
+
+Each emulator's source is in this repository, so a build needs nothing from elsewhere but the tools and libraries the
+emulator's own build fetches. `tools/vendor_emulators.py` makes the copies from a checkout of each project: the files
+git tracks there, and new files it does not ignore, without the folders their builds never read (ARMSX2's Android
+app, desktop app and tests; an unused sample library of X360iOS's). X360iOS's libraries were folded in from
+submodules whose own `.gitignore` files hid a few of their files from its commit, so those are taken from the
+checkout as well; without them it does not build. `UPSTREAM.txt` in each copy names the repository and commit, and
+lists the files that differ from that commit. The copies are not changed by hand: Xenith's changes are made by each
+part's `stage.py`, in a copy under `local/`.
+
+To take a newer release:
+
+```sh
+python3 tools/vendor_emulators.py ps2 --ps2 /path/to/ARMSX2
+bash emulators/ps2/build.sh
+```
+
+If `stage.py` stops, a text it changes is gone from the new release: find the new place and update the change. The
+emulators' own `.gitignore` files would hide some of their files (sounds, a prebuilt library), so add a new copy with
+`git add -f emulators/<console>/<name>`.
+
+## What a part keeps to itself
+
+- **Code.** It is linked with only its class exported, so its functions never meet those of a native game, of
+  Xenith or of another emulator, even where they come from the same project (X360iOS and the native ports are both
+  Xenia's descendants).
+- **Settings.** Its own `NSUserDefaults` suite, `org.xenith.emulator.<console>`.
+- **Files.** `Documents/Emulators/<console name>` for what the player sees in Files (its games, saves, profiles),
+  `Library/Emulators/<console name>` for the rest (caches, settings files).
+- **Signal handlers.** Xenith saves its own before an emulated game and puts them back after; what the emulator left
+  changed is set again before its next game.
+
+An emulator written as an app of its own gets all of this without changes to its sources: a header included before
+every one of its Objective-C files (`xbox360/prefix.h`) points its defaults, folders and bundle at the part's, and its
+app delegate becomes an object of the part's, created on first use.
+
+## Starting and ending a game
+
+Xenith calls `play:` and covers the emulator with a screen of its own (the game's art, what is being done, Cancel) for
+as long as the part reports a status with `emulatorGame:status:`. The part reports nil once the game's picture is up,
+or when the player has to see the emulator (a pairing prompt, an error), and Xenith's screen goes away. Ending
+works the same way: "Closing…" stays up until `emulatorGameEnded:`, so the emulator's own library is never seen. Its
+home screen is invisible whenever no game runs; its pages, alerts and sheets slide up over Xenith's library.
+
+Xenith frees the emulator as soon as a game ends, so its pages open again at once. A page the part cannot open still
+calls the `closed` block.
+
+Emulated games are named `emu-<console>-<title ID>-<hash>`, where the hash is FNV-1a of the file's path inside
+`Documents`. Play time and favourites therefore stay with a game across updates and reinstalls, which give the app's
+data folder a new name.
+
+## Adding an emulator
+
+1. Add the emulator to `tools/vendor_emulators.py` and copy its source in. Then `emulators/<console>/stage.py` copies the emulator's source to `local/emulators/<console>/source` and changes it
+   there. Every change names the text it replaces and stops when that text is gone, so a newer release of the
+   emulator is staged completely or not at all. Keep the changes few; the ones the Xbox 360 part needed:
+   - its app delegate, looked up through the part rather than `UIApplication`;
+   - the moment a game ends and the moment one starts (also from its own pages), handed to the part;
+   - no global appearance changes (`[UISwitch appearance]` and the like);
+   - files a native game plays from are never changed or deleted.
+2. `prefix.h` as above; `<Console>.mm` implements the protocol.
+3. `build.sh` builds the emulator as its own build does, then links the part from the same objects without `main`,
+   plus the glue, exporting only the class. What belongs in the app itself (app extensions, shared frameworks) goes
+   to `local/emulators/ios/bundle`, which Xenith's build copies into the app.
+4. Add the console to `kKnown` in `ios-app/emulators.mm`, and its tab to `Consoles()` in `ios-app/library.mm`.
+5. Check: a native game, then an emulated one, then the native one again, in one process. Then two emulated games in
+   a row, and the emulator's settings after a game.
+
+Two things to watch for in an emulator that was an app:
+
+- **What its `main` did.** The part is linked without it, so anything it did before `UIApplicationMain` belongs in the
+  part's setup. X360iOS's `main` calls `SDL_SetMainReady`; without it SDL starts no gamepad support, and controllers
+  do nothing in its games.
+- **Listeners for changed defaults on the main queue.** X360iOS has one, so a defaults write on another thread
+  waits for the main thread. Xenith never writes defaults while holding a lock the main thread may need: its play
+  clock did, and quitting a native game after an emulated one froze the app.
+
+## Which emulator takes a file
+
+Each part's `takesFile:` looks inside the file, not only at its name, as several consoles use `.iso` and `.bin`. The
+Xbox 360 part takes an `.iso` with the Xbox disc header (`MICROSOFT*XBOX*MEDIA`), a console package (a file without
+an extension that starts with `CON `, `LIVE` or `PIRS`), `.zar`, `.xex` and extracted folders. The PlayStation 2 part
+takes an ISO 9660 image whose system is `PLAYSTATION`, compressed images (`.chd`, `.cso`, `.zso`, `.gz`) and a BIOS
+(a ROM image of 1 to 16 MB with a `RESET` entry in its ROM directory). When Xenith opens, a file in one emulator's
+folder that only another emulator takes is moved to that one (`GiveBackStrayGames` in `ios-app/emulators.mm`), which
+puts right discs imported before an emulator could tell them apart.
+
+## JIT, shared
+
+Both emulators need JIT, which on an iPhone means a debugger attached to the app. The Xbox 360 part has the means:
+the pairing, the on-device VPN and the helper extension. Rather than a second set, a part that needs JIT asks Xenith
+(`emulatorNeedsJIT:` in [`XenithEmulatorPart.h`](XenithEmulatorPart.h)), and Xenith asks the part that declares
+`providesJIT`. That part attaches the debugger and answers once it is attached; the asking emulator then prepares
+its own code region with the debugger's help and lets it go. So the pairing is made once, in XeniOS's settings, and
+serves both.
+
+Two things the PlayStation 2 part changes in ARMSX2 for this:
+
+- **When JIT counts as available.** ARMSX2 trusts the process's "debugged" flag, which stays set after the Xbox 360
+  emulator had JIT. Preparing a region then, with no debugger attached, ends the app. The part counts JIT as
+  available only while Xenith's helper is attached for it, or once its region is registered.
+- **Where the code region goes.** StikDebug drops the high bits of the region's address on iOS 27, so the region is
+  placed below 8 GB, in room reserved when the part loads, and given back to that room when ARMSX2 frees it.
+
+## The Xbox 360 part
+
+`xbox360/build.sh` needs what X360iOS's own build needs: Xcode with its Metal toolchain, CMake, Ninja and Python 3.
+The first build makes X360iOS's host shader compiler from the same source and fetches `slangc` with X360iOS's own
+script (`XENIA_SHADER_CC` and `SLANGC_PATH` name ones you have). The compatibility lists, game patches and controller
+mappings its build reads are in `xbox360/data_repos`. It brings the whole of X360iOS: its settings, profiles, patches, content, touch
+controls, ZAR conversion, and its JIT setup with Developer Mode pairing and the on-device VPN, which run as two app
+extensions of Xenith's (`org.xenith.ios.JITHelper`, `org.xenith.ios.Tunnel`). X360iOS's own background refresh of
+compatibility data, its app icons and its Community links (Support XeniOS, Discord, GitHub, Website) are left out.
+
+A disc of a native port can also be played with the emulator, from the game's page; it is read where it is, not
+copied, and X360iOS refuses to convert or delete it.
+
+## The PlayStation 2 part
+
+`ps2/build.sh` builds ARMSX2's own app with its CMake project and Xcode, without its JIT pairing (Xenith's is used),
+then links the part from the same objects. It needs Xcode, CMake, Ninja and Rust; ARMSX2's build clones librashader
+and fetches its Rust crates the first time. Its `main` stays in the part, hidden and never called; the glue
+(`ps2/XenithPS2.mm`) runs its app delegate's setup and its scene delegate's window setup itself, on Xenith's scene.
+
+ARMSX2's menu runs hidden behind Xenith's library, so the part keeps it out of the way:
+
+- its window is shown only for its settings, a game's settings and a running game; while it is hidden it takes no
+  controller input, and Xenith's library keeps the controller;
+- its menu music and startup sound are off, its "Use Controller Navigation?" question is not asked (the mode follows
+  the input), and its Games, BIOS and Settings bar is not shown: Xenith opens one page at a time;
+- its settings, files and bundle are the part's own, as with the Xbox 360 part, through the Swift and Objective-C
+  changes in `stage.py` (`UserDefaults.xenithPS2`, `Bundle.xenithPS2` and the part's folders).
+
+Xenith lists the games ARMSX2's library finds in `Documents/Emulators/PlayStation 2/iso`, with ARMSX2's covers. A
+game without a BIOS does not start: Xenith says to import one.
+
+## Licences
+
+The parts carry the notices of what they contain. The Xbox 360 part has `Acknowledgements.json`, XeniOS's list of
+its libraries with their licences, and `DeveloperNotices`: StikJIT under MPL-2.0, idevice under MIT, the pairing
+code from Lintra under GPL-2.0 and LocalDevVPN's licence, which asks for credit. `tools/prepare.py` collects both from
+every part in `local/emulators/ios` into the app's `Licenses.json`, which Settings → Licenses and Credits shows. A new
+part that ships the same two files appears there without changes, as does one with a `Licenses` folder of texts: the
+PlayStation 2 part's holds ARMSX2's and PCSX2's GPL-3.0 and the licences of the 26 libraries linked into it
+(`ps2/build.sh` collects them). Publishing a build with a part means publishing under those terms; for the
+PlayStation 2 part that is the GPL-3.0 for the whole app.

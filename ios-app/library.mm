@@ -14,6 +14,7 @@
 #import "app_page.h"
 #import "controller_input.h"
 #import "dialogs.h"
+#import "emulators.h"
 #include "game_files.h"
 #import "host.h"
 #import "linked_folder.h"
@@ -45,8 +46,9 @@ UIImage* Cover(const Game& game) {
   NSString* name = Str(game.id);
   UIImage* image = [Covers() objectForKey:name];
   if (!image) {
-    image = xenith::IsSwitch(game) ? xenith::SwitchPicture(game, false)
-                                   : [UIImage imageWithContentsOfFile:[NSBundle.mainBundle.resourcePath
+    image = xenith::IsSwitch(game)     ? xenith::SwitchPicture(game, false)
+            : xenith::IsEmulated(game) ? xenith::EmulatedPicture(game, false)
+                                       : [UIImage imageWithContentsOfFile:[NSBundle.mainBundle.resourcePath
                                                                           stringByAppendingFormat:@"/covers/%@.jpg", name]];
     image = [image imageByPreparingForDisplay] ?: image;
     if (image) {
@@ -76,10 +78,16 @@ NSString* Meta(const Game& game) {
 }
 
 bool Ready(const Game& game) {
+  if (xenith::IsEmulated(game)) {
+    return true;  // the emulator's library lists only what it can play
+  }
   return xenith::IsSwitch(game) ? xenith::SwitchReady(game) : xenith::MissingParts(xenith::GamesFolder(), game).empty();
 }
 
 NSString* NeedText(const Game& game) {
+  if (xenith::IsEmulated(game)) {
+    return @"Ready to play";
+  }
   if (xenith::IsSwitch(game)) {
     return xenith::SwitchState(game);
   }
@@ -98,7 +106,7 @@ NSString* NeedText(const Game& game) {
 }
 
 bool Offline(const Game& game) {
-  if (xenith::IsSwitch(game)) {
+  if (xenith::IsSwitch(game) || xenith::IsEmulated(game)) {
     return false;
   }
   const auto missing = xenith::MissingParts(xenith::GamesFolder(), game);
@@ -114,12 +122,18 @@ std::vector<const Game*> Entries() {
     }
   }
   all.insert(all.end(), xenith::SwitchGames().begin(), xenith::SwitchGames().end());
+  all.insert(all.end(), xenith::EmulatedGames().begin(), xenith::EmulatedGames().end());
   return all;
 }
 
 const Game* EntryNamed(NSString* name) {
   for (const Game* entry : Entries()) {
     if ([Str(entry->id) isEqualToString:name]) {
+      return entry;
+    }
+  }
+  for (const Game* entry : Entries()) {  // or by its title, for tests
+    if ([Str(entry->title) caseInsensitiveCompare:name] == NSOrderedSame) {
       return entry;
     }
   }
@@ -148,7 +162,8 @@ struct Console {
 };
 std::vector<Console> Consoles() {
   std::vector<Console> found{{"", @"All"}};
-  for (const Console& console : {Console{"xbox360", @"Xbox 360"}, Console{"switch", @"Switch"}, Console{"switch2", @"Switch 2"}}) {
+  for (const Console& console : {Console{"xbox360", @"Xbox 360"}, Console{"ps2", @"PlayStation 2"}, Console{"switch", @"Switch"},
+                                  Console{"switch2", @"Switch 2"}}) {
     if (std::ranges::any_of(Entries(), [&](const Game* game) { return game->console == console.id; })) {
       found.push_back(console);
     }
@@ -201,6 +216,7 @@ NSString* ShelfName(Shelf shelf) { return @[ @"All Games", @"Installed", @"Favou
 
 @interface Backdrop : UIView
 - (void)showGame:(const Game*)game;
+- (void)forget;  // shows the game again at the next showGame, as its art may have come
 - (void)setMoving:(BOOL)moving;
 @end
 
@@ -273,6 +289,10 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
   [_art.layer addAnimation:drift forKey:@"drift"];
 }
 
+- (void)forget {
+  _shown = nil;
+}
+
 - (void)showGame:(const Game*)game {
   NSString* name = game ? Str(game->id) : nil;
   if (name == _shown || [name isEqualToString:_shown]) {
@@ -280,8 +300,9 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
   }
   _shown = name;
   UIImage* wide = !game ? nil
-      : xenith::IsSwitch(*game) ? xenith::SwitchPicture(*game, true)
-                                : [UIImage imageWithContentsOfFile:[NSBundle.mainBundle.resourcePath
+      : xenith::IsSwitch(*game)   ? xenith::SwitchPicture(*game, true)
+      : xenith::IsEmulated(*game) ? xenith::EmulatedPicture(*game, true)
+                                  : [UIImage imageWithContentsOfFile:[NSBundle.mainBundle.resourcePath
                                                                        stringByAppendingFormat:@"/backdrops/%@.jpg", name]];
   UIImage* image = wide ?: (game ? Cover(*game) : nil);
   const CGFloat focus = game && wide ? game->art_focus : 0.5;
@@ -318,6 +339,67 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
 
 #pragma mark - Covers
 
+#pragma mark - Ribbon
+
+// A bookmark hanging from a cover's top edge that says how the game runs: Native, a port made for the phone, or
+// Emulated. Switch games are ports too.
+@interface Ribbon : UIView
+- (void)showEmulated:(BOOL)emulated;
+@end
+
+@implementation Ribbon {
+  UILabel* _label;
+  CAShapeLayer* _shape;
+}
+
+static const CGFloat kRibbonNotch = 5;
+
+- (instancetype)initWithFrame:(CGRect)frame {
+  self = [super initWithFrame:frame];
+  _shape = [CAShapeLayer layer];
+  _shape.shadowColor = UIColor.blackColor.CGColor;
+  _shape.shadowOpacity = 0.35;
+  _shape.shadowRadius = 2;
+  _shape.shadowOffset = CGSizeMake(0, 1);
+  [self.layer addSublayer:_shape];
+  _label = [UILabel new];
+  _label.textAlignment = NSTextAlignmentCenter;
+  [self addSubview:_label];
+  self.userInteractionEnabled = NO;
+  self.isAccessibilityElement = NO;
+  return self;
+}
+
+- (void)showEmulated:(BOOL)emulated {
+  UIColor* ink = emulated ? UIColor.whiteColor : style::Ink();
+  _label.attributedText = [[NSAttributedString alloc]
+      initWithString:emulated ? @"EMULATED" : @"NATIVE"
+          attributes:@{NSFontAttributeName : [UIFont systemFontOfSize:8.5 weight:UIFontWeightHeavy],
+                       NSForegroundColorAttributeName : ink, NSKernAttributeName : @0.6}];
+  _shape.fillColor = (emulated ? [UIColor colorWithRed:0.47 green:0.36 blue:0.98 alpha:1] : style::Accent()).CGColor;
+  [self setNeedsLayout];
+}
+
+- (CGSize)sizeThatFits:(CGSize)size {
+  return CGSizeMake(std::ceil(_label.intrinsicContentSize.width) + 10, 22 + kRibbonNotch);
+}
+
+- (void)layoutSubviews {
+  [super layoutSubviews];
+  const CGRect box = self.bounds;
+  const CGFloat w = CGRectGetWidth(box), h = CGRectGetHeight(box);
+  UIBezierPath* path = [UIBezierPath bezierPath];
+  [path moveToPoint:CGPointZero];
+  [path addLineToPoint:CGPointMake(w, 0)];
+  [path addLineToPoint:CGPointMake(w, h)];
+  [path addLineToPoint:CGPointMake(w / 2, h - kRibbonNotch)];
+  [path addLineToPoint:CGPointMake(0, h)];
+  [path closePath];
+  _shape.path = path.CGPath;
+  _label.frame = CGRectMake(0, 2, w, h - kRibbonNotch - 2);
+}
+@end
+
 @interface CoverCell : UICollectionViewCell
 - (void)showGame:(const Game&)game;
 @property(nonatomic) BOOL grid;  // covers of one size, as they stand in rows
@@ -330,10 +412,12 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
   UIView* _shade;
   UIImageView* _badge;
   UIImageView* _star;
+  Ribbon* _ribbon;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
   self = [super initWithFrame:frame];
+  _ribbon = [Ribbon new];
   _card = [[UIView alloc] initWithFrame:self.contentView.bounds];
   _cover = [[UIImageView alloc] initWithFrame:self.contentView.bounds];
   _cover.contentMode = UIViewContentModeScaleAspectFill;
@@ -362,6 +446,7 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
   [_cover addSubview:_shade];
   [_cover addSubview:_badge];
   [_cover addSubview:_star];
+  [_cover addSubview:_ribbon];
   self.isAccessibilityElement = YES;
   self.accessibilityTraits = UIAccessibilityTraitButton;
   return self;
@@ -374,7 +459,12 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
   _badge.hidden = ready;
   _badge.image = [UIImage systemImageNamed:!ready && Offline(game) ? @"externaldrive.badge.questionmark" : @"arrow.down.to.line"];
   _star.hidden = !IsFavourite(game);
-  self.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", Str(game.title), NeedText(game)];
+  const bool emulated = xenith::IsEmulated(game);
+  _ribbon.hidden = !game.app.empty();  // the streaming apps are neither
+  [_ribbon showEmulated:emulated];
+  [self setNeedsLayout];
+  self.accessibilityLabel = [NSString stringWithFormat:@"%@, %@%@", Str(game.title), game.app.empty() ? (emulated ? @"emulated, " : @"native, ") : @"",
+                                                       NeedText(game)];
 }
 
 - (void)layoutSubviews {
@@ -382,6 +472,8 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
   _card.bounds = self.contentView.bounds;
   _card.layer.anchorPoint = CGPointMake(0.5, 1);  // smaller covers keep standing on the same line
   _card.center = CGPointMake(CGRectGetMidX(self.contentView.bounds), CGRectGetMaxY(self.contentView.bounds));
+  const CGSize ribbon = [_ribbon sizeThatFits:CGSizeZero];
+  _ribbon.frame = CGRectMake(CGRectGetWidth(_card.bounds) - ribbon.width - 10, 0, ribbon.width, ribbon.height);
 }
 
 - (void)setFocus:(CGFloat)focus {
@@ -652,9 +744,9 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
   }
   const Game& game = *_game;
   const Game* played = _game;
-  const bool ofSwitch = xenith::IsSwitch(game), ready = Ready(game);
+  const bool ofSwitch = xenith::IsSwitch(game), emulated = xenith::IsEmulated(game), ready = Ready(game);
   const fs::path games = xenith::GamesFolder();
-  const auto missing = ofSwitch ? std::vector<xenith::Missing>() : xenith::MissingParts(games, game);
+  const auto missing = ofSwitch || emulated ? std::vector<xenith::Missing>() : xenith::MissingParts(games, game);
   const xenith::Usage usage = xenith::MeasureGame(games, game, xenith::GameCaches(game));
   __weak DetailController* weakSelf = self;
   __weak LibraryController* library = _library;
@@ -700,11 +792,19 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
   [self addButtons:@[ main, star ]];
   [_rows setCustomSpacing:20 afterView:_rows.arrangedSubviews.lastObject];
 
-  if (ofSwitch) {
-    [self addSwitchRows:menu];
+  if (ofSwitch || emulated) {
+    ofSwitch ? [self addSwitchRows:menu] : [self addEmulatorRows];
     _focus = std::clamp<NSInteger>(_focus, 0, NSInteger(_actions.count) - 1);
     [self showFocus];
     return;
+  }
+  if (const Game* version = game.app.empty() && missing.empty() ? xenith::EmulatedVersion(game) : nullptr) {
+    [self addButtons:@[ style::Button(@"Play with Emulator", @"cpu", false, ^{ leave(^{ [library play:*version]; }); }) ]];
+    UILabel* note = style::Label(style::Text(13), style::Quiet(), 0);
+    note.text = [NSString stringWithFormat:@"Plays this disc with %@ instead of the native port. Saves are not shared "
+                                           @"between the two.", xenith::EmulatorName(*version)];
+    [_rows addArrangedSubview:note];
+    [self gap];
   }
 
   for (const xenith::Disc& disc : game.discs) {
@@ -826,6 +926,28 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
     [self gap];
     [_rows addArrangedSubview:[self rowWithSymbol:@"internaldrive" color:style::Quiet() title:ByteText(size) line:@"Game data, saves and cheats"]];
   }
+}
+
+// An emulated game's settings, patches, content and conversion are on the emulator's own page for it.
+- (void)addEmulatorRows {
+  const Game& game = *_game;
+  const Game* played = _game;
+  __weak LibraryController* library = _library;
+  const std::string console = game.emulator;
+  [_rows addArrangedSubview:[self rowWithSymbol:@"cpu" color:[UIColor colorWithRed:0.47 green:0.36 blue:0.98 alpha:1]
+                                          title:[NSString stringWithFormat:@"Emulated by %@", xenith::EmulatorName(game)]
+                                           line:Str(fs::path(game.file).filename().string())]];
+  [self gap];
+  [self addButtons:@[
+    style::Button(@"Game Settings", @"slider.horizontal.3", false,
+                  ^{ xenith::OpenEmulatedGamePage(*played, ^{ [library refresh]; }); }),
+    style::Button(@"Emulator Settings", @"gearshape", false,
+                  ^{ xenith::OpenEmulatorSettings(console, ^{ [library refresh]; }); }),
+  ]];
+  UILabel* note = style::Label(style::Text(13), style::Quiet(), 0);
+  note.text = @"Patches, downloadable content, touch controls, compatibility and conversion to ZAR are in the game's "
+              @"settings. A disc that a native game in Xenith plays from is never converted or deleted there.";
+  [_rows addArrangedSubview:note];
 }
 
 - (void)gap {
@@ -996,7 +1118,11 @@ static const CGFloat kGap = 12, kFade = 14;
   UIButtonConfiguration* look = discord.configuration;
   look.image = style::DiscordMark(22);
   discord.configuration = look;
-  UIStackView* tools = [[UIStackView alloc] initWithArrangedSubviews:@[ discord, _settingsButton, import ]];
+  UIButton* github = [self roundButton:nil label:@"GitHub" action:^{ xenith::OpenGitHub(); }];
+  look = github.configuration;
+  look.image = style::GitHubMark(22);
+  github.configuration = look;
+  UIStackView* tools = [[UIStackView alloc] initWithArrangedSubviews:@[ discord, github, _settingsButton, import ]];
   tools.translatesAutoresizingMaskIntoConstraints = NO;
   tools.spacing = 10;
   _tools = tools;
@@ -1127,6 +1253,21 @@ static const CGFloat kGap = 12, kFade = 14;
       [library refresh];
     }
   }];
+  [center addObserverForName:xenith::EmulatorGamesChanged object:nil queue:nil usingBlock:^(NSNotification*) {
+    LibraryController* library = weakSelf;
+    if (library && !library->_next) {
+      for (const Game* game : xenith::EmulatedGames()) {
+        [Covers() removeObjectForKey:Str(game->id)];  // its art may have come
+      }
+      [library->_backdrop forget];
+      [library refresh];
+    }
+  }];
+  xenith::SetEmulatorEvents({
+      .starts = [weakSelf](const Game& game) { [weakSelf switchGameStarts:game]; },
+      .ended = [weakSelf](const Game& game) { [weakSelf gameEnded:game problem:""]; },
+      .attention = [weakSelf](const Game* game, NSString* text) { [weakSelf switchGame:game says:text]; },
+  });
   xenith::SetSwitchEvents({
       .starts = [weakSelf](const Game& game) { [weakSelf switchGameStarts:game]; },
       .ended = [weakSelf](const Game& game) { [weakSelf gameEnded:game problem:""]; },
@@ -1181,7 +1322,7 @@ static const CGFloat kGap = 12, kFade = 14;
     }
     return;
   }
-  if (_next || AppIsOpen() || xenith::SwitchMenuIsOpen()) {  // the Switch pages read the controller themselves
+  if (_next || AppIsOpen() || xenith::SwitchMenuIsOpen() || xenith::EmulatorPageIsOpen()) {  // the Switch pages read the controller themselves
     return;
   }
   UIViewController* top = self;
@@ -1721,6 +1862,17 @@ static const CGFloat kGap = 12, kFade = 14;
     xenith::PlaySwitchGame(game);  // checks its data first, then switchGameStarts
     return;
   }
+  if (xenith::IsEmulated(game)) {
+    if (xenith::EmulatorPageIsOpen() || xenith::EmulatedGameRunning()) {
+      return;
+    }
+    if (std::ranges::find(_games, &game) != _games.end()) {
+      [self selectGame:&game animated:NO];  // a native port's emulated version is not on the shelf
+    }
+    _line.text = @"Starting";
+    xenith::PlayEmulatedGame(game);  // the emulator's window comes up, then switchGameStarts
+    return;
+  }
   _next = &game;
   _aim = -1;
   _controller.paused = YES;
@@ -1768,7 +1920,8 @@ static const CGFloat kGap = 12, kFade = 14;
 - (void)switchGame:(const Game*)game says:(NSString*)text {
   [self refresh];
   if (text) {
-    ShowText(self, game ? [NSString stringWithFormat:@"%@ did not start", Str(game->title)] : @"Nintendo Switch", text);
+    ShowText(self, game ? [NSString stringWithFormat:@"%@ did not start", Str(game->title)]
+                        : xenith::EmulatorPageIsOpen() ? @"Emulator" : @"Nintendo Switch", text);
   } else if (game) {
     __weak LibraryController* weakSelf = self;
     xenith::OpenSwitchMenu(TopPage(self), game, XenithSwitchMenuGame, ^{ [weakSelf refresh]; });
@@ -1882,6 +2035,7 @@ static const CGFloat kGap = 12, kFade = 14;
     NSMutableArray<NSString*>* notes = [NSMutableArray array];
     NSMutableOrderedSet<NSString*>* imported = [NSMutableOrderedSet orderedSet];
     __block BOOL fromSwitch = NO;
+    NSMutableArray<NSString*>* emulated = [NSMutableArray array];  // lines about what went to an emulator
     for (NSURL* url in urls) {
       if (stop->load()) {
         break;
@@ -1896,6 +2050,22 @@ static const CGFloat kGap = 12, kFade = 14;
           return;
         }
         xenith::Plan plan = xenith::PlanImport(xenith::Games(), games, ready.fileSystemRepresentation, own);
+        // Nothing a native port is made from: an emulator's, if one takes it.
+        if (plan.steps.empty()) {
+          if (const xenith::Emulator* emulator = xenith::EmulatorFor(ready.fileSystemRepresentation)) {
+            NSString* name = ready.lastPathComponent;
+            NSString* title = [NSString stringWithFormat:@"%@ for %@", name, emulator->maker];
+            const std::string error = xenith::AddToEmulator(*emulator, ready.fileSystemRepresentation, [&](double share) {
+              dispatch_async(dispatch_get_main_queue(), ^{
+                [self->_card showTitle:title done:uint64_t(share * 1000) total:1000];
+              });
+            });
+            [emulated addObject:error.empty()
+                ? [NSString stringWithFormat:@"%@ was added to the %@ games, played by %@.", name, emulator->name, emulator->maker]
+                : [NSString stringWithFormat:@"%@: %@", name, Str(error)]];
+            return;
+          }
+        }
         for (const std::string& note : plan.notes) {
           [notes addObject:Str(note)];
         }
@@ -1939,6 +2109,9 @@ static const CGFloat kGap = 12, kFade = 14;
       if (fromSwitch) {
         xenith::ReloadSwitchGames();
       }
+      if (emulated.count) {
+        xenith::ReloadEmulatedGames();
+      }
       [self refresh];
       for (const Game& game : xenith::Games()) {
         if ([imported containsObject:Str(game.title)]) {
@@ -1955,6 +2128,7 @@ static const CGFloat kGap = 12, kFade = 14;
               : [NSString stringWithFormat:@"%@ still needs %@.", Str(game.title), Str(missing.front().what).lowercaseString]];
         }
       }
+      [lines addObjectsFromArray:emulated];
       [lines addObjectsFromArray:notes];
       // Discs that were copied from rather than moved.
       for (NSURL* file in [self droppedFiles]) {
@@ -1966,7 +2140,7 @@ static const CGFloat kGap = 12, kFade = 14;
         [lines insertObject:@"The import was stopped. What had finished is kept." atIndex:0];
       }
       if (lines.count) {
-        ShowText(self, imported.count || fromSwitch ? @"Import finished" : @"Nothing was imported", [lines componentsJoinedByString:@"\n\n"]);
+        ShowText(self, imported.count || fromSwitch || emulated.count ? @"Import finished" : @"Nothing was imported", [lines componentsJoinedByString:@"\n\n"]);
       }
       [app endBackgroundTask:task];
     });
@@ -1989,11 +2163,13 @@ static const CGFloat kGap = 12, kFade = 14;
   if ([arguments containsObject:@"--settings"]) {
     [self performSelector:@selector(showSettings) withObject:nil afterDelay:2.5];
   }
-  // --page storage|linked, --shelf <number>, --search <text>, --link <folder of the Mac>
+  // --page storage|linked|licenses, --shelf <number>, --search <text>, --link <folder of the Mac>
   if (const NSUInteger page = [arguments indexOfObject:@"--page"]; page != NSNotFound && page + 1 < arguments.count) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-      UIViewController* shown = [arguments[page + 1] isEqualToString:@"storage"]
-          ? [[StoragePage alloc] initWithOpenGame:^(const Game& game) { [self showDetails:game]; }] : [LinkedFolderPage new];
+      NSString* name = arguments[page + 1];
+      UIViewController* shown = [name isEqualToString:@"storage"]
+          ? [[StoragePage alloc] initWithOpenGame:^(const Game& game) { [self showDetails:game]; }]
+          : [name isEqualToString:@"licenses"] ? [LicensesPage new] : [LinkedFolderPage new];
       [self presentViewController:shown animated:NO completion:nil];
     });
   }
@@ -2135,7 +2311,13 @@ static const CGFloat kGap = 12, kFade = 14;
   }
   NSArray<NSString*>* step = [_script.firstObject componentsSeparatedByString:@":"];
   [_script removeObjectAtIndex:0];
-  if (const Game* game = EntryNamed(step.firstObject); game && game->app.empty()) {
+  const Game* game = EntryNamed(step.firstObject);
+  if (!game && [step.firstObject hasPrefix:@"emu-"]) {  // a native port, played with the emulator
+    if (const Game* native = EntryNamed([step.firstObject substringFromIndex:4])) {
+      game = xenith::EmulatedVersion(*native);
+    }
+  }
+  if (game && game->app.empty()) {
     if (step.count > 1) {
       [NSClassFromString(@"XenithHost") performSelector:@selector(quitGame) withObject:nil
                                              afterDelay:step[1].doubleValue];
@@ -2152,6 +2334,7 @@ void ShowLibrary(UIWindowScene* scene) {
   xenith::Log("library opened");
   xenith::CountSessionsInLog();
   xenith::OpenSwitchPart();
+  xenith::OpenEmulators();
   window = [[UIWindow alloc] initWithWindowScene:scene];
   window.tintColor = style::Accent();
   window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;

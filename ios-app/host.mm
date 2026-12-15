@@ -1,9 +1,13 @@
 #import "host.h"
 
+#import "emulators.h"
+
 #import <UIKit/UIKit.h>
 
 #include <dlfcn.h>
 #include <mach/mach.h>
+#include <mach/thread_act.h>
+#include <pthread.h>
 #include <os/proc.h>
 #include <sys/sysctl.h>
 
@@ -104,6 +108,11 @@ std::chrono::steady_clock::time_point g_started;
   xenith::SetUprightPicture(shape);
 }
 + (void)quitGame {
+  if (xenith::EmulatedGameRunning()) {
+    xenith::Log("quit to library");
+    xenith::QuitEmulatedGame();
+    return;
+  }
   if (g_game && xenith::IsSwitch(*g_game)) {
     xenith::Log("quit to library");
     xenith::QuitSwitchGame();
@@ -112,6 +121,14 @@ std::chrono::steady_clock::time_point g_started;
 #if !XENITH_PREVIEW
   xenith::Log("quit to library");
   rex::app::RequestShutdown(0);
+  // A game that has not ended 12 s later: where its threads are, for the log.
+  const auto started = g_started;
+  const xenith::Game* game = g_game;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    if (g_game == game && g_started == started && game) {
+      xenith::LogThreads(game->id + " has not ended 12 s after Quit to Library");
+    }
+  });
 #endif
 }
 @end
@@ -273,6 +290,69 @@ void EndSession(const std::string& result) {
   g_game = nullptr;
   std::error_code ec;
   std::filesystem::remove(RunningNote(), ec);
+}
+
+// Writes where every thread of the app is: for a game that does not end after Quit to Library.
+// Each thread is held while its frame pointers are followed.
+void LogThreads(const std::string& why) {
+  thread_act_array_t threads = nullptr;
+  mach_msg_type_number_t count = 0;
+  if (task_threads(mach_task_self(), &threads, &count) != KERN_SUCCESS) {
+    return;
+  }
+  const thread_act_t self = mach_thread_self();
+  std::string text = why + ", " + std::to_string(count) + " threads";
+  for (mach_msg_type_number_t i = 0; i < count; ++i) {
+    if (threads[i] == self) {
+      continue;
+    }
+    char name[64] = {};
+    if (pthread_t thread = pthread_from_mach_thread_np(threads[i])) {
+      pthread_getname_np(thread, name, sizeof(name));
+    }
+    std::vector<uintptr_t> frames;
+    if (thread_suspend(threads[i]) == KERN_SUCCESS) {
+      arm_thread_state64_t state;
+      mach_msg_type_number_t size = ARM_THREAD_STATE64_COUNT;
+      if (thread_get_state(threads[i], ARM_THREAD_STATE64, thread_state_t(&state), &size) == KERN_SUCCESS) {
+        frames.push_back(arm_thread_state64_get_pc(state));
+        frames.push_back(arm_thread_state64_get_lr(state));
+        uintptr_t fp = arm_thread_state64_get_fp(state);
+        for (int depth = 0; fp && !(fp & 7) && depth < 40; ++depth) {
+          vm_size_t read = 0;
+          uintptr_t pair[2] = {};
+          if (vm_read_overwrite(mach_task_self(), fp, sizeof(pair), vm_address_t(pair), &read) != KERN_SUCCESS) {
+            break;
+          }
+          if (pair[1]) {
+            frames.push_back(pair[1] & 0x0000000FFFFFFFFFull);  // without the pointer signature
+          }
+          if (pair[0] <= fp) {
+            break;
+          }
+          fp = pair[0];
+        }
+      }
+      thread_resume(threads[i]);
+    }
+    text += std::format("\n  thread {} '{}':", i, name);
+    for (const uintptr_t pc : frames) {
+      Dl_info info{};
+      if (dladdr(reinterpret_cast<void*>(pc), &info) && info.dli_fname) {
+        const char* file = std::strrchr(info.dli_fname, '/');
+        text += std::format("\n    {} {}+{:#x}", file ? file + 1 : info.dli_fname, info.dli_sname ? info.dli_sname : "?",
+                            pc - uintptr_t(info.dli_saddr ? info.dli_saddr : info.dli_fbase));
+      } else {
+        text += std::format("\n    {:#x}", pc);
+      }
+    }
+  }
+  for (mach_msg_type_number_t i = 0; i < count; ++i) {
+    mach_port_deallocate(mach_task_self(), threads[i]);
+  }
+  mach_port_deallocate(mach_task_self(), self);
+  vm_deallocate(mach_task_self(), vm_address_t(threads), count * sizeof(thread_act_t));
+  Log(text);
 }
 
 std::string PlayGame(const Game& game) {

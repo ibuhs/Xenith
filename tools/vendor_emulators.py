@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Copies the emulators' source into this repository, so that Xenith builds without fetching them.
+
+    usage: vendor_emulators.py [xbox360|ps2 ...] [--xbox360 <X360iOS checkout>] [--ps2 <ARMSX2 checkout>]
+
+Takes each checkout's files as git sees them (tracked files as they are on disk, and new files git does not
+ignore), leaves out the folders its iOS build does not read (other platforms, desktop apps, tests), and writes
+them to emulators/<console>/<name>, replacing what was there. UPSTREAM.txt in each copy says where it came from:
+the repository, the commit, and the files that differ from that commit. emulators/<console>/stage.py then makes
+Xenith's changes in a copy under local/, so the copies here stay as the emulators' authors wrote them.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+EMULATORS = {
+    "xbox360": {
+        "name": "X360iOS",
+        "default": ROOT.parent.parent / "x360ios",
+        "url": "https://github.com/ibuhs/XeniOS",
+        # Neither the iOS build nor the Mac build of its host shader compiler reads these. (That Mac build configures
+        # the whole desktop emulator, wxWidgets and MoltenVK included, so the rest stays.)
+        "leave_out": [
+            "android",
+            "third_party/FidelityFX-CAS",     # Direct3D and Vulkan samples, named by no build file
+            "third_party/cpplint",
+        ],
+        # Its libraries were folded in from submodules, whose own .gitignore files hid some of their files from the
+        # commit (wxWidgets' pcre2_chartables.c, SDL's CMake configs); its build needs them, so they are taken from
+        # the checkout.
+        "ignored_too": ["third_party/"],
+        # What its build fetched once (compatibility lists, game patches, controller mappings), next to the copy.
+        "data": ("build/data_repos", "data_repos"),
+    },
+    "ps2": {
+        "name": "ARMSX2",
+        "default": ROOT.parent.parent.parent / "ARMSX2",
+        "url": "https://github.com/ARMSX2/ARMSX2",
+        "leave_out": [
+            "pcsx2-qt",                       # the desktop app
+            "tests",
+            "platforms/android",              # but for the libraries the iOS build shares with it (keep below)
+            "platforms/ios/3rdparty/devconnection",  # ARMSX2's own JIT helper binaries; Xenith's is used
+            "3rdparty/zydis",                 # x86
+            "3rdparty/xbyak",
+            "3rdparty/winwil",                # Windows
+            "3rdparty/winpixeventruntime",
+            "3rdparty/d3d12memalloc",
+            "3rdparty/glad",
+            "3rdparty/googletest",
+        ],
+        "keep": [
+            "platforms/android/app/src/main/cpp/3rdparty",
+            "platforms/android/app/src/main/res/raw",
+        ],
+    },
+}
+
+
+def git(checkout: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(checkout), *args], check=True, capture_output=True, text=True).stdout
+
+
+# CMake's output from a build once made inside a source folder (and committed by mistake): it holds the paths of
+# the machine that made it.
+def build_leftover(path: str) -> bool:
+    parts = path.split("/")
+    return "CMakeFiles" in parts or parts[-1] in ("CMakeCache.txt", "cmake_install.cmake", "CPackConfig.cmake",
+                                                  "CPackSourceConfig.cmake") or \
+        path in ("third_party/snappy/Makefile", "third_party/zlib-ng/Makefile")
+
+
+def junk(path: str) -> bool:
+    parts = path.split("/")
+    return "__pycache__" in parts or parts[-1] == ".DS_Store" or path.endswith(".pyc")
+
+
+def under(path: str, folders: list[str]) -> bool:
+    return any(path == folder or path.startswith(folder + "/") for folder in folders)
+
+
+def vendor(console: str, checkout: Path) -> None:
+    spec = EMULATORS[console]
+    checkout = checkout.resolve()
+    if not (checkout / ".git").exists():
+        sys.exit(f"vendor_emulators.py: {checkout} is not a git checkout")
+    out = ROOT / "emulators" / console / spec["name"]
+    files = git(checkout, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
+    if spec.get("ignored_too"):
+        ignored = git(checkout, "ls-files", "-z", "--others", "--ignored", "--exclude-standard").split("\0")
+        files += [f for f in ignored if f.startswith(tuple(spec["ignored_too"])) and not junk(f)]
+    chosen = sorted({f for f in files if f and not build_leftover(f) and
+                     (not under(f, spec["leave_out"]) or under(f, spec.get("keep", [])))})
+
+    if out.exists():
+        shutil.rmtree(out)
+    size = 0
+    for name in chosen:
+        source = checkout / name
+        target = out / name
+        if source.is_symlink():  # as a link, as git keeps it
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.symlink_to(source.readlink())
+            continue
+        if not source.is_file():
+            continue  # a file deleted but not committed
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+        size += target.stat().st_size
+
+    if "data" in spec:
+        data_from, data_to = spec["data"]
+        if (checkout / data_from).is_dir():
+            data = ROOT / "emulators" / console / data_to
+            if data.exists():
+                shutil.rmtree(data)
+            shutil.copytree(checkout / data_from, data, ignore=shutil.ignore_patterns(".git", ".DS_Store"))
+
+    commit = git(checkout, "rev-parse", "HEAD").strip()
+    changed = [line for line in git(checkout, "status", "--porcelain").splitlines()
+               if not under(line[3:].rstrip("/"), spec["leave_out"]) or under(line[3:].rstrip("/"), spec.get("keep", []))]
+    if spec.get("ignored_too"):
+        notes = ["", "Also taken from the checkout, though its .gitignore files hide them: files under "
+                 + ", ".join(spec["ignored_too"]) + " (see vendor_emulators.py)."]
+    else:
+        notes = []
+    lines = [
+        f"{spec['name']}: {spec['url']}",
+        f"Commit: {commit}",
+        f"Copied: {datetime.date.today().isoformat()}, by tools/vendor_emulators.py",
+        "",
+        "Left out (not read by the iOS build): " + ", ".join(spec["leave_out"]),
+    ]
+    if spec.get("keep"):
+        lines.append("Kept from those: " + ", ".join(spec["keep"]))
+    lines += notes
+    if changed:
+        lines += ["", "Differs from that commit (M changed, ?? new):"] + [f"  {line}" for line in changed]
+    (out / "UPSTREAM.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"{spec['name']}: {len(chosen)} files, {size / 1e6:.0f} MB in {out.relative_to(ROOT)}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("consoles", nargs="*", help=" or ".join(EMULATORS) + " (default: both)")
+    for console, spec in EMULATORS.items():
+        parser.add_argument(f"--{console}", type=Path, default=spec["default"], help=f"{spec['name']} checkout")
+    args = parser.parse_args()
+    for console in args.consoles or EMULATORS:
+        if console not in EMULATORS:
+            sys.exit(f"vendor_emulators.py: no emulator {console}")
+        vendor(console, getattr(args, console))
+
+
+if __name__ == "__main__":
+    main()

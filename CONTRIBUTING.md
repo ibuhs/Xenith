@@ -55,6 +55,11 @@ Where things are:
 | Rendering in all Xbox 360 games | `metal-driver` |
 | Nintendo Switch games in the library | `ios-app/switch_games.mm`, and `switch` for the part it loads |
 | Building and fixing a Switch game | `switch/ports` |
+| Emulated games in the library | `ios-app/emulators.mm`, and `emulators` for the parts it loads |
+| The Xbox 360 emulator inside Xenith | `emulators/xbox360` (its source changes are in `stage.py`) |
+| The PlayStation 2 emulator inside Xenith | `emulators/ps2` (its source changes are in `stage.py`) |
+| The emulators' own code | `emulators/xbox360/X360iOS` and `emulators/ps2/ARMSX2` are copies of upstream: send fixes to those projects, or change them through `stage.py` |
+| Licenses and Credits | `ios-app/settings.mm`, collected by `licenses()` in `tools/prepare.py` |
 | Xbox Cloud Gaming and Remote Play | `apps` |
 
 `tools/autotest.py` starts games on the Mac, switches to another and back, and records frame rates and pictures. It needs finished Mac builds of the ports in `local/build-mac`, and takes the shared runtime from `nfs-rivals` and `amazing-spider-man`, so those two have to be there as well.
@@ -66,5 +71,7 @@ Where things are:
 3. Run `tools/prepare.py`. It stops with an explanation when the port's sources are not what it expects.
 4. Build, play it, quit to the library, start another game and come back. That round trip finds most problems.
 5. Add the game to the README's table and raise the number of games there. `python3 tools/check_repo.py` says what is missing.
+
+Games played with an emulator are not in `games.json` either: the emulator lists them. To bring in another emulator (Wii, Wii U and others), follow [emulators/README.md](emulators/README.md).
 
 Nintendo Switch games are not in `games.json`: Xenith finds them by itself. [switch/ports](switch/ports/README.md) describes how to build one and how to send in a fix to the engine.

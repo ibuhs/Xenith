@@ -5,6 +5,7 @@
 #include <vector>
 
 #import "dialogs.h"
+#import "emulators.h"
 #import "host.h"
 #import "linked_folder.h"
 #import "save_backup.h"
@@ -97,7 +98,82 @@ void OpenDiscord() {
                          completionHandler:nil];
 }
 
+void OpenGitHub() {
+  [UIApplication.sharedApplication openURL:[NSURL URLWithString:@"https://github.com/ibuhs/Xenith"] options:@{}
+                         completionHandler:nil];
+}
+
 }  // namespace xenith
+
+// One license, as written.
+@interface LicensePage : RowsPage
+- (instancetype)initWithEntry:(NSDictionary*)entry;
+@end
+
+@implementation LicensePage {
+  NSDictionary* _entry;
+}
+
+- (instancetype)initWithEntry:(NSDictionary*)entry {
+  self = [super initWithTitle:entry[@"name"]];
+  _entry = entry;
+  return self;
+}
+
+- (void)build {
+  NSString* url = _entry[@"url"];
+  if (url.length) {
+    [self item:@"Source" line:url value:nil image:nil action:^{
+      [UIApplication.sharedApplication openURL:[NSURL URLWithString:url] options:@{} completionHandler:nil];
+    }];
+  }
+  // Paragraph by paragraph: one label of 50,000 characters lays out slowly.
+  for (NSString* part in [_entry[@"text"] componentsSeparatedByString:@"\n\n"]) {
+    if (part.length) {
+      [self text:part];
+    }
+  }
+}
+@end
+
+@implementation LicensesPage
+
+- (instancetype)init {
+  return [super initWithTitle:@"Licenses and Credits"];
+}
+
+- (void)build {
+  [self section:@"Credits" note:nil];
+  for (NSString* line in @[
+         @"XeniOS (xenios.jp), the Xbox 360 emulator, and Xenia by Ben Vanik and the Xenia contributors, on which "
+         @"XeniOS, ReXGlue and the native games' Metal renderer are based.",
+         @"ReXGlue by Tom Clay, which translates and runs the native Xbox 360 games.",
+         @"LocalDevVPN by the SideStore Team, Stossy11 and Magesh K, StikJIT by StephenDev0 and idevice by jkcoxson, "
+         @"which turn on JIT on the device for the emulators.",
+         @"ARMSX2 by the ARMSX2 team, the PlayStation 2 emulator, and PCSX2 by the PCSX2 team, on which it is "
+         @"based.",
+         @"NX2Apple by LNPANDY, seedds, jhaizhou and the NX2Apple contributors, and nxnative by seedds, for the "
+         @"Nintendo Switch games.",
+         @"Chiaki, through Pylux by ForWard Technologies, for PlayStation Remote Play.",
+       ]) {
+    [self text:line];
+  }
+  NSData* data = [NSData dataWithContentsOfFile:[NSBundle.mainBundle pathForResource:@"Licenses" ofType:@"json"]];
+  NSArray* entries = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+  NSString* group = nil;
+  for (NSDictionary* entry in [entries isKindOfClass:NSArray.class] ? entries : @[]) {
+    if (![entry[@"group"] isEqual:group]) {
+      group = entry[@"group"];
+      [self section:group note:nil];
+    }
+    __weak LicensesPage* weakSelf = self;
+    NSString* usage = entry[@"usage"];
+    [self item:entry[@"name"] line:usage.length ? usage : nil value:nil image:nil action:^{
+      [weakSelf presentViewController:[[LicensePage alloc] initWithEntry:entry] animated:YES completion:nil];
+    }];
+  }
+}
+@end
 
 @implementation SettingsController {
   void (^_changed)(void);
@@ -143,6 +219,15 @@ void OpenDiscord() {
     [self text:@"Cheats, saves and touch controls are in each game's own settings."];
   }
 
+  for (const xenith::Emulator& emulator : xenith::Emulators()) {
+    const std::string console = emulator.console;
+    [self section:[NSString stringWithFormat:@"%@ Emulator", emulator.name] note:nil];
+    [self item:[NSString stringWithFormat:@"%@ Settings", emulator.maker]
+          line:@"Graphics, controls, profiles, JIT and the on-device VPN, storage and conversion to ZAR." value:nil image:nil
+        action:^{ xenith::OpenEmulatorSettings(console, ^{ [weakSelf changed]; }); }];
+    [self text:[NSString stringWithFormat:@"For the games %@ plays. The native games keep their own settings.", emulator.maker]];
+  }
+
   [self section:@"All Xbox 360 Games"
            note:@"A change here is made in every Xbox 360 game. Each game's own settings can still differ; then nothing is marked."];
   if (xenith::IsDuo()) {
@@ -185,6 +270,8 @@ void OpenDiscord() {
   [self buttons:@[ discord, style::Button(@"Share Log", @"square.and.arrow.up", false, ^{
     ShareFiles(weakSelf, @[ [NSURL fileURLWithPath:Str((xenith::DocumentsFolder() / "xenith.log").string())] ]);
   }) ]];
+  [self item:@"Licenses and Credits" line:@"The projects Xenith is built on, and their licenses." value:nil image:nil
+      action:^{ [weakSelf open:[LicensesPage new]]; }];
   NSDictionary* info = NSBundle.mainBundle.infoDictionary;
   [self text:[NSString stringWithFormat:@"Xenith %@ (%@)", info[@"CFBundleShortVersionString"], info[@"CFBundleVersion"]]];
 }

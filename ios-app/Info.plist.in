@@ -18,7 +18,7 @@ ${xenith_icon_info}
     <key>CFBundleShortVersionString</key>
     <string>0.1.0</string>
     <key>CFBundleVersion</key>
-    <string>12</string>
+    <string>14</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>MinimumOSVersion</key>
@@ -33,11 +33,37 @@ ${xenith_icon_info}
     <key>LSSupportsOpeningDocumentsInPlace</key>
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Remote Play uses your local network to reach your PlayStation, and Switch games use it to find other players for local play.</string>
+    <string>Remote Play uses your local network to reach your PlayStation, Switch and Xbox 360 games use it to find other players for local play, and the Xbox 360 emulator uses it to pair with the phone for JIT.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_http._tcp</string>
+        <string>_remotepairing._tcp</string>
+        <string>_remotepairing-pairable-host._tcp</string>
     </array>
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array>
+        <string>${MACOSX_BUNDLE_GUI_IDENTIFIER}.pairing</string>
+    </array>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>processing</string>
+    </array>
+    <key>LSApplicationQueriesSchemes</key>
+    <array>
+        <string>stikjit</string>
+    </array>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Voice chat in emulated Xbox 360 games uses your microphone, like a headset on the first controller.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>The Xbox 360 emulator scans the QR code on your new device so it can sign in to your account.</string>
+    <key>NSFaceIDUsageDescription</key>
+    <string>Face ID confirms it’s you before another device signs in to your Xbox 360 emulator account.</string>
+    <key>UISupportedExternalAccessoryProtocols</key>
+    <array>
+        <string>com.xiaoji.M2boot</string>
+    </array>
+    <key>GCSupportsGameMode</key>
+    <true/>
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>Plays Nintendo Switch 2 controllers over Bluetooth while you hold Sync on one.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
@@ -52,7 +78,7 @@ ${xenith_icon_info}
         </dict>
     </array>
     <key>NSMotionUsageDescription</key>
-    <string>Remote Play can send the phone's motion to your PlayStation while you play.</string>
+    <string>Remote Play can send the phone's motion to your PlayStation while you play, and the Xbox 360 emulator turns spatial sound with your head when you wear supported headphones.</string>
     <key>LSSupportsGameMode</key>
     <true/>
     <key>UIApplicationSupportsIndirectInputEvents</key>
