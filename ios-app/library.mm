@@ -163,6 +163,7 @@ struct Console {
 std::vector<Console> Consoles() {
   std::vector<Console> found{{"", @"All"}};
   for (const Console& console : {Console{"xbox360", @"Xbox 360"}, Console{"ps2", @"PlayStation 2"}, Console{"wiiu", @"Wii U"},
+                                  Console{"gamecube", @"GameCube"}, Console{"wii", @"Wii"},
                                   Console{"switch", @"Switch"},
                                   Console{"switch2", @"Switch 2"}}) {
     if (std::ranges::any_of(Entries(), [&](const Game* game) { return game->console == console.id; })) {
@@ -538,20 +539,50 @@ static const CGFloat kRibbonNotch = 5;
 
 #pragma mark - Consoles
 
-// The tabs of the consoles, with what a controller switches them by at both ends.
-@interface ConsoleTabs : UIStackView
+// The tabs of the consoles, with what a controller switches them by at both ends. A row that scrolls sideways when the
+// consoles do not fit (seven with GameCube and Wii), as wide as its tabs when they do.
+@interface ConsoleTabs : UIScrollView
 @property(nonatomic, copy) void (^chosen)(const std::string& console);
 - (void)showConsoles:(const std::vector<Console>&)consoles selected:(const std::string&)selected;
 @end
 
-@implementation ConsoleTabs
+@implementation ConsoleTabs {
+  UIStackView* _row;
+  UIButton* _selected;     // brought into view after the next layout
+  bool _reveal;
+}
 
 - (instancetype)initWithFrame:(CGRect)frame {
   self = [super initWithFrame:frame];
   self.translatesAutoresizingMaskIntoConstraints = NO;
-  self.alignment = UIStackViewAlignmentCenter;
-  self.spacing = 2;
+  self.showsHorizontalScrollIndicator = NO;
+  self.showsVerticalScrollIndicator = NO;
+  self.alwaysBounceVertical = NO;
+  _row = [UIStackView new];
+  _row.translatesAutoresizingMaskIntoConstraints = NO;
+  _row.alignment = UIStackViewAlignmentCenter;
+  _row.spacing = 2;
+  [self addSubview:_row];
+  NSLayoutConstraint* fit = [self.widthAnchor constraintEqualToAnchor:_row.widthAnchor];
+  fit.priority = UILayoutPriorityDefaultHigh;  // as wide as the tabs, unless the room it is given is narrower
+  [NSLayoutConstraint activateConstraints:@[
+    [_row.leadingAnchor constraintEqualToAnchor:self.contentLayoutGuide.leadingAnchor],
+    [_row.trailingAnchor constraintEqualToAnchor:self.contentLayoutGuide.trailingAnchor],
+    [_row.topAnchor constraintEqualToAnchor:self.contentLayoutGuide.topAnchor],
+    [_row.bottomAnchor constraintEqualToAnchor:self.contentLayoutGuide.bottomAnchor],
+    [_row.heightAnchor constraintEqualToAnchor:self.frameLayoutGuide.heightAnchor],
+    fit,
+  ]];
   return self;
+}
+
+- (void)layoutSubviews {
+  [super layoutSubviews];
+  if (_reveal && _selected && self.bounds.size.width > 0) {
+    _reveal = false;
+    // The chosen tab with a little of its neighbours, so that a controller's switching stays in view.
+    [self scrollRectToVisible:CGRectInset([_selected convertRect:_selected.bounds toView:self], -40, 0) animated:NO];
+  }
 }
 
 - (void)addHint:(PadButton)button {
@@ -559,14 +590,16 @@ static const CGFloat kRibbonNotch = 5;
     UIImageView* hint = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol]];
     hint.tintColor = style::Quiet();
     hint.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:17];
-    [self addArrangedSubview:hint];
+    [_row addArrangedSubview:hint];
   }
 }
 
 - (void)showConsoles:(const std::vector<Console>&)consoles selected:(const std::string&)selected {
-  for (UIView* view in self.arrangedSubviews) {
+  for (UIView* view in _row.arrangedSubviews) {
     [view removeFromSuperview];
   }
+  _selected = nil;
+  _reveal = true;
   [self addHint:PadTabPrevious];
   for (const Console& console : consoles) {
     const bool on = console.id == selected;
@@ -586,8 +619,9 @@ static const CGFloat kRibbonNotch = 5;
     }]];
     [tab setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     tab.accessibilityTraits = on ? UIAccessibilityTraitButton | UIAccessibilityTraitSelected : UIAccessibilityTraitButton;
-    [self addArrangedSubview:tab];
+    [_row addArrangedSubview:tab];
     if (on) {
+      _selected = tab;
       UIView* line = [UIView new];
       line.translatesAutoresizingMaskIntoConstraints = NO;
       line.backgroundColor = style::Accent();
@@ -602,6 +636,7 @@ static const CGFloat kRibbonNotch = 5;
     }
   }
   [self addHint:PadTabNext];
+  [self setNeedsLayout];
 }
 @end
 
@@ -1177,11 +1212,13 @@ static const CGFloat kGap = 12, kFade = 14;
     [_info.bottomAnchor constraintEqualToAnchor:_shelfFrame.topAnchor constant:-22],
     [_tabs.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-15],
     [_tabs.bottomAnchor constraintEqualToAnchor:_shelfFrame.topAnchor constant:-22],
+    [_tabs.widthAnchor constraintLessThanOrEqualToAnchor:safe.widthAnchor multiplier:0.5],  // beside the game's title
   ];
   _filterAbove = @[
     [_filterButton.leadingAnchor constraintEqualToAnchor:_info.leadingAnchor],
     [_filterButton.bottomAnchor constraintEqualToAnchor:_shelfFrame.topAnchor constant:-2],
     [_tabs.leadingAnchor constraintEqualToAnchor:_info.leadingAnchor constant:-9],
+    [_tabs.trailingAnchor constraintLessThanOrEqualToAnchor:safe.trailingAnchor constant:-6],
     [_tabs.bottomAnchor constraintEqualToAnchor:_filterButton.topAnchor constant:-8],
     [_info.bottomAnchor constraintEqualToAnchor:_tabs.topAnchor constant:-10],
   ];

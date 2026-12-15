@@ -155,6 +155,8 @@ void OpenGitHub() {
          @"EspressU (https://espressu.dev), the Wii U emulator, and Crema touch controls by EspressU "
          @"(https://espressu.dev); Cemu by the Cemu team, on which EspressU is built, and MuffinEMU, on which it was "
          @"first based. Xenith's source, EspressU's included: https://github.com/ibuhs/Xenith",
+         @"DolphiniOS by OatmealDome and the DolphiniOS contributors, with its fork by bward-dev1, the GameCube and "
+         @"Wii emulator, and Dolphin by the Dolphin Emulator Project, on which it is based.",
          @"NX2Apple by LNPANDY, seedds, jhaizhou and the NX2Apple contributors, and nxnative by seedds, for the "
          @"Nintendo Switch games.",
          @"Chiaki, through Pylux by ForWard Technologies, for PlayStation Remote Play.",
@@ -226,7 +228,8 @@ void OpenGitHub() {
     const std::string console = emulator.console;
     [self section:[NSString stringWithFormat:@"%@ Emulator", emulator.name] note:nil];
     [self item:[NSString stringWithFormat:@"%@ Settings", emulator.maker]
-          line:@"Graphics, controls, profiles, JIT and the on-device VPN, storage and conversion to ZAR." value:nil image:nil
+          line:console == "xbox360" ? @"Graphics, controls, profiles, JIT and the on-device VPN, storage and conversion to ZAR."
+                                    : @"Graphics, controls and the emulator's other options." value:nil image:nil
         action:^{ xenith::OpenEmulatorSettings(console, ^{ [weakSelf changed]; }); }];
     [self text:[NSString stringWithFormat:@"For the games %@ plays. The native games keep their own settings.", emulator.maker]];
   }

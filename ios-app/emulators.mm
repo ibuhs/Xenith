@@ -31,6 +31,7 @@ const Known kKnown[] = {
     {{"xbox360", @"Xbox 360", @"XeniOS"}, @"XenithXbox360"},
     {{"ps2", @"PlayStation 2", @"ARMSX2"}, @"XenithPS2"},
     {{"wiiu", @"Wii U", @"EspressU"}, @"XenithWiiU"},
+    {{"wii", @"GameCube and Wii", @"DolphiniOS"}, @"XenithWii"},
 };
 
 // Signals an emulator or a native game may answer in its own way.
@@ -156,6 +157,9 @@ void ReadGames() {
       }
       Game& game = part.games[path];
       game.emulator = game.console = part.emulator.console;
+      if (NSString* console = entry[XenithEmulatorGameConsole]; [console isKindOfClass:NSString.class] && console.length) {
+        game.console = Text(console);  // a part that plays more than one console (GameCube and Wii)
+      }
       game.file = path;
       game.title = Text(entry[XenithEmulatorGameTitle]);
       game.title_id = Upper(Text(entry[XenithEmulatorGameID]));

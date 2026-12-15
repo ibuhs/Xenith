@@ -1,5 +1,6 @@
 // What Xenith and an emulator part know of each other. Each emulator is a framework of its own in
-// Xenith's Frameworks folder (XenithXbox360.framework, XenithPS2.framework), loaded when Xenith opens, and
+// Xenith's Frameworks folder (XenithXbox360.framework, XenithPS2.framework, XenithWiiU.framework, XenithWii.framework),
+// loaded when Xenith opens, and
 // exporting a single class that answers this protocol. Its code stays
 // hidden from Xenith, the native games and the other emulators, and it keeps its own settings and files.
 #pragma once
@@ -39,6 +40,9 @@ static XenithEmulatorGameKey const XenithEmulatorGameID = @"id";            // N
 static XenithEmulatorGameKey const XenithEmulatorGameIcon = @"icon";        // NSData of a picture, when there is one
 static XenithEmulatorGameKey const XenithEmulatorGameDiscs = @"discs";      // NSNumber
 static XenithEmulatorGameKey const XenithEmulatorGameExternal = @"external";  // NSNumber (BOOL): in a linked folder
+static XenithEmulatorGameKey const XenithEmulatorGameConsole = @"console";    // NSString, when the part plays more
+                                                                            // than one console ("gamecube", "wii");
+                                                                            // the library's tab for the game
 
 @protocol XenithEmulatorPart <NSObject>
 // Called once, before anything else. `documents` is where the part keeps what the player sees in Files,

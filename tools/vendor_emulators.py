@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Copies the emulators' source into this repository, so that Xenith builds without fetching them.
 
-    usage: vendor_emulators.py [xbox360|ps2|wiiu ...] [--xbox360 <X360iOS checkout>] [--ps2 <ARMSX2 checkout>]
-                               [--wiiu <EspressU checkout>]
+    usage: vendor_emulators.py [xbox360|ps2|wiiu|wii ...] [--xbox360 <X360iOS checkout>] [--ps2 <ARMSX2 checkout>]
+                               [--wiiu <EspressU checkout>] [--wii <DolphiniOS checkout>]
 
 Takes each checkout's files as git sees them (tracked files as they are on disk, and new files git does not
 ignore), leaves out the folders its iOS build does not read (other platforms, desktop apps, tests), and writes
@@ -77,6 +77,28 @@ EMULATORS = {
         # clone, as EspressU's CMake reads its history), and which fetches the other libraries' sources.
         "submodules": {"fetched_by_build": ["dependencies/vcpkg"]},
     },
+    "wii": {
+        "name": "DolphiniOS",
+        "default": ROOT.parent.parent.parent / "dolphin-ios-revamped",
+        "url": "https://github.com/bward-dev1/dolphin-ios-revamped",
+        "leave_out": [
+            "Source/Android",                 # the Android app
+            "Source/DSPSpy",                  # a homebrew tool for the consoles
+            "Source/UnitTests",
+            "Source/VSProps",                 # Windows
+            "Source/dolphin-emu.sln",
+            "Flatpak",
+            "Installer",
+            "Externals/WIL",                  # Windows
+            "Externals/MoltenVK",             # the desktop MoltenVK build; the iOS build uses MoltenVK-iOS
+            "Externals/minizip-ng/minizip-ng/test",  # its tests, with a test certificate; Dolphin builds the library
+                                                     # from its own CMakeLists.txt
+        ],
+        # Its libraries are submodules, copied in at their commits; these four the iOS build never reads: Qt for the
+        # desktop app, FFmpeg for Windows, Google Test, and Android's Adreno driver loader.
+        "submodules": {"fetched_by_build": [], "not_used": ["Externals/Qt", "Externals/FFmpeg-bin", "Externals/gtest",
+                                                            "Externals/libadrenotools"]},
+    },
 }
 
 
@@ -105,10 +127,16 @@ def under(path: str, folders: list[str]) -> bool:
 # The checkout's submodules as (path, url, commit), from its index and .gitmodules.
 def submodules(checkout: Path) -> list[tuple[str, str, str]]:
     found = []
+    # .gitmodules names each submodule, and the name need not be its path.
+    names = {}
+    if (checkout / ".gitmodules").is_file():
+        for line in git(checkout, "config", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$").splitlines():
+            key, path = line.split(" ", 1)
+            names[path] = key[len("submodule."):-len(".path")]
     for line in git(checkout, "ls-files", "-s").splitlines():
         mode, commit, _, path = line.split(None, 3)
         if mode == "160000":
-            url = git(checkout, "config", "-f", ".gitmodules", f"submodule.{path}.url").strip()
+            url = git(checkout, "config", "-f", ".gitmodules", f"submodule.{names.get(path, path)}.url").strip()
             found.append((path, url, commit))
     return found
 
@@ -140,12 +168,18 @@ def vendor(console: str, checkout: Path) -> None:
     taken_submodules = []
     if "submodules" in spec:
         for path, url, commit in submodules(checkout):
-            if path in spec["submodules"]["fetched_by_build"]:
+            if path in spec["submodules"]["fetched_by_build"] or path in spec["submodules"].get("not_used", []):
                 continue
-            clone, tracked = fetch_submodule(console, path, url, commit)
-            for f in tracked:
-                from_submodules[f"{path}/{f}"] = clone / f
-            taken_submodules.append(f"  {path}: {url} at {commit}")
+            # With the submodules it has itself (cubeb's sanitizers-cmake, for one).
+            pending = [(path, url, commit)]
+            while pending:
+                path, url, commit = pending.pop(0)
+                clone, tracked = fetch_submodule(console, path, url, commit)
+                for f in tracked:
+                    from_submodules[f"{path}/{f}"] = clone / f
+                taken_submodules.append(f"  {path}: {url} at {commit}")
+                pending += [(f"{path}/{inner}", inner_url, inner_commit)
+                            for inner, inner_url, inner_commit in submodules(clone)]
     if spec.get("ignored_too"):
         ignored = git(checkout, "ls-files", "-z", "--others", "--ignored", "--exclude-standard").split("\0")
         files += [f for f in ignored if f.startswith(tuple(spec["ignored_too"])) and not junk(f)]
@@ -197,7 +231,10 @@ def vendor(console: str, checkout: Path) -> None:
     lines += notes
     if taken_submodules:
         lines += ["", "Its submodules, copied in at these commits:"] + taken_submodules
-        lines.append("Fetched by its build instead: " + ", ".join(spec["submodules"]["fetched_by_build"]))
+        if spec["submodules"]["fetched_by_build"]:
+            lines.append("Fetched by its build instead: " + ", ".join(spec["submodules"]["fetched_by_build"]))
+        if spec["submodules"].get("not_used"):
+            lines.append("Not copied, as its iOS build does not read them: " + ", ".join(spec["submodules"]["not_used"]))
     if changed:
         lines += ["", "Differs from that commit (M changed, ?? new):"] + [f"  {line}" for line in changed]
     (out / "UPSTREAM.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")

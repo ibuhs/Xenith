@@ -11,16 +11,21 @@ a game's settings, its in-game menu).
 | Xbox 360 | [`xbox360`](xbox360) | XeniOS (Xenia) | [`xbox360/X360iOS`](xbox360/X360iOS), a copy of [X360iOS](https://github.com/ibuhs/XeniOS), our build of XeniOS |
 | PlayStation 2 | [`ps2`](ps2) | ARMSX2 (PCSX2) | [`ps2/ARMSX2`](ps2/ARMSX2), a copy of [ARMSX2](https://github.com/ARMSX2/ARMSX2) |
 | Wii U | [`wiiu`](wiiu) | EspressU (Cemu) | [`wiiu/EspressU`](wiiu/EspressU), a copy of [EspressU](https://github.com/Amar-D3V/EspressU-Emu) |
+| GameCube and Wii | [`wii`](wii) | DolphiniOS (Dolphin) | [`wii/DolphiniOS`](wii/DolphiniOS), a copy of [dolphin-ios-revamped](https://github.com/bward-dev1/dolphin-ios-revamped), a fork of DolphiniOS |
 
 Xenith shows each emulator under the name of the project it comes from (`kKnown` in `ios-app/emulators.mm`), so the Xbox
-360 one is **XeniOS** in the library and in Settings, the PlayStation 2 one **ARMSX2** and the Wii U one **EspressU**.
+360 one is **XeniOS** in the library and in Settings, the PlayStation 2 one **ARMSX2**, the Wii U one **EspressU** and
+the GameCube and Wii one **DolphiniOS**. A part that plays more than one console names each game's console
+(`XenithEmulatorGameConsole`), so DolphiniOS's games are under two tabs, GameCube and Wii.
 
 ## The emulators' source
 
 Each emulator's source is in this repository, so a build needs nothing from elsewhere but the tools and libraries the
 emulator's own build fetches. `tools/vendor_emulators.py` makes the copies from a checkout of each project: the files
 git tracks there, and new files it does not ignore, without the folders their builds never read (ARMSX2's Android
-app, desktop app and tests; an unused sample library of X360iOS's). X360iOS's libraries were folded in from
+app, desktop app and tests; an unused sample library of X360iOS's; Dolphin's Android app, Windows installer and
+libraries for other systems). Submodules are copied at the commits the project records, their own submodules too;
+`not_used` in the script lists those no iOS build reads (Dolphin's Qt, FFmpeg, test and Android libraries). X360iOS's libraries were folded in from
 submodules whose own `.gitignore` files hid a few of their files from its commit, so those are taken from the
 checkout as well; without them it does not build. `UPSTREAM.txt` in each copy names the repository and commit, and
 lists the files that differ from that commit. The copies are not changed by hand: Xenith's changes are made by each
@@ -101,18 +106,20 @@ an extension that starts with `CON `, `LIVE` or `PIRS`), `.zar`, `.xex` and extr
 takes an ISO 9660 image whose system is `PLAYSTATION`, compressed images (`.chd`, `.cso`, `.zso`, `.gz`) and a BIOS
 (a ROM image of 1 to 16 MB with a `RESET` entry in its ROM directory). The Wii U part takes `.wua`, `.wux` (by its
 `WUX0` magic), `.wud` and `.iso` that start with `WUP-`, `.rpx` and `.elf` with the Wii U's ELF ABI, `.wuhb`, and
-folders holding an extracted game. When Xenith opens, a file in one emulator's
+folders holding an extracted game. The GameCube and Wii part takes `.iso`, `.gcm` and `.bin` with the GameCube or Wii
+disc's magic word, the compressed and packed images Dolphin reads (`.rvz`, `.wia`, `.gcz`, `.ciso`, `.wbfs`, `.nfs`,
+`.tgc`, each by its own magic), `.wad` channels, `.dol` and PowerPC `.elf` programs. When Xenith opens, a file in one emulator's
 folder that only another emulator takes is moved to that one (`GiveBackStrayGames` in `ios-app/emulators.mm`), which
 puts right discs imported before an emulator could tell them apart.
 
 ## JIT, shared
 
-All three emulators need JIT, which on an iPhone means a debugger attached to the app. The Xbox 360 part has the means:
+All four emulators need JIT, which on an iPhone means a debugger attached to the app. The Xbox 360 part has the means:
 the pairing, the on-device VPN and the helper extension. Rather than a second set, a part that needs JIT asks Xenith
 (`emulatorNeedsJIT:` in [`XenithEmulatorPart.h`](XenithEmulatorPart.h)), and Xenith asks the part that declares
 `providesJIT`. That part attaches the debugger and answers once it is attached; the asking emulator then prepares
 its own code region with the debugger's help and lets it go. So the pairing is made once, in XeniOS's settings, and
-serves all three.
+serves all four.
 
 Two things the PlayStation 2 part changes in ARMSX2 for this:
 
@@ -198,6 +205,50 @@ there, or copied when it lies outside Xenith's folder, and EspressU fetches its 
 paths, which iOS renames with each install, so the part moves them to the current folder when it opens, and asks
 EspressU to read its folder again if a game is not found when Play is pressed.
 
+## The GameCube and Wii part
+
+`wii/build.sh` builds Dolphin's core with CMake and Ninja (DolphiniOS's own `BuildCore.sh`), then DolphiniOS's app
+with Xcode, and links the part from the app's objects without its `main`, the core's libraries (which DolphiniOS's app
+loads as `libdolphin.dylib`) and the glue (`wii/XenithWii.mm`, and `wii/XenithWiiPages.mm`, which is built inside the
+app as it uses DolphiniOS's own classes). It needs Xcode, CMake and Ninja; Xcode fetches two small Swift packages
+(AltKit and a collection layout). MoltenVK, for Dolphin's Vulkan renderer (Metal is its default), is carried next to
+the part in Xenith's `Frameworks` folder.
+
+What the part changes in DolphiniOS, besides its settings, bundle and folders (`wii/stage.py`):
+
+- its code region is placed below 8 GB, in room reserved when the part loads: the largest of 384, 320, 256, 192 and
+  128 MB that is free. The ARM JIT's four code spaces (64 MB each in DolphiniOS) take a quarter of it, less 32 MB
+  for the vertex loaders, in 16 MB steps. The debugger prepares the room in 64 MB pieces with StikJIT's universal
+  script, as for the other parts, in place of DolphiniOS's own `brk #0x69` script, and is let go after;
+- its Firebase analytics and crash reports, its update check and its app icon choice are left out;
+- the Wii Remote pointer's questions before a game are asked for Wii games only;
+- the picture spans the screen from edge to edge rather than the safe area, which on an iPhone Duo held sideways is
+  84 points wider on one side and pushed the picture to the other;
+- sound plays with the silent switch on (DolphiniOS's own default obeys it; its Sound settings keep the choice);
+- its speed and FPS counters are in the top-left corner, beside its pull-down button.
+- fmt's compile-time format check in one place is turned off, as the clang of Xcode 27 refuses it.
+
+Dolphin asks that a changed file says what was changed and when: every file `stage.py` changes gets a line naming
+Xenith, the month and `stage.py`.
+
+Three things are done by Xenith's side (`wii/XenithWiiPages.mm`), without changing DolphiniOS's files:
+
+- **Upright layout on a two-screen iPhone.** DolphiniOS's game screen puts the picture in the top half and the touch
+  controls below it only in an iPhone's upright size class (compact width). An open iPhone Duo reports regular width
+  when upright, as an iPad does, so the game screen is told it is compact width while the phone is upright.
+- **Touch controls out to even margins.** Its touch controls are pinned to the safe area at two levels (each control
+  layout, and each group of buttons inside it); where one side's inset is larger, both levels are moved out to the
+  smaller one.
+- **Controllers.** DolphiniOS plays with whatever device a port is mapped to, the touchscreen by default. When a
+  controller is connected, before a game starts or during it, the first Wii Remote and GameCube pad get DolphiniOS's
+  "Physical Controller" defaults for it and the touch controls are hidden; when none is left, they get the
+  "Touchscreen" defaults again. A port mapped by hand to a controller keeps its mapping while a controller is there.
+
+Xenith lists the games in DolphiniOS's library (`Documents/Emulators/GameCube and Wii/Software`), each under its own
+console's tab, with the cover DolphiniOS fetches from GameTDB. A game imported with **+** is moved there, or copied
+when it lies outside Xenith's folder. DolphiniOS's own screens are used for its settings, a game's properties and its
+in-game bar (pull down from the top: **Stop** ends the game and returns to the library).
+
 ## Licences
 
 The parts carry the notices of what they contain. The Xbox 360 part has `Acknowledgements.json`, XeniOS's list of
@@ -210,4 +261,7 @@ PlayStation 2 part's holds ARMSX2's and PCSX2's GPL-3.0 and the licences of the 
 PlayStation 2 part that is the GPL-3.0 for the whole app. The Wii U part's `Licenses` folder holds the EspressU
 Licence, the Crema Licence, the MPL-2.0 of Cemu and MuffinEMU and the licences of the libraries its core links. The
 EspressU and Crema Licences allow non-commercial use only and do not let their files be relicensed, so they cannot be
-combined with the GPL-3.0: an app given to others can carry the PlayStation 2 part or the Wii U part, not both.
+combined with the GPL-3.0: an app given to others can carry the PlayStation 2 part or the Wii U part, not both. The
+GameCube and Wii part's `Licenses` folder holds Dolphin's licences (GPL-2.0-or-later for Dolphin and DolphiniOS, and
+the BSD, MIT and CC0 texts of its own files), the list of libraries Dolphin links and MoltenVK's Apache-2.0. It goes
+with the PlayStation 2 part (the whole app under the GPL-3.0) but, like that part, not with the Wii U part.
