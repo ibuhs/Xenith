@@ -1,0 +1,325 @@
+cmake_minimum_required(VERSION 3.20)
+project(spirv2air VERSION 1.0.9 LANGUAGES CXX)
+if(NOT APPLE)
+  message(FATAL_ERROR "This version requires the macOS SDK (CommonCrypto).")
+endif()
+set(SPIRV2AIR_TOP_LEVEL OFF)
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+  set(SPIRV2AIR_TOP_LEVEL ON)
+  if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build configuration" FORCE)
+  endif()
+  include(CTest)
+endif()
+include(CMakeDependentOption)
+option(SPIRV2AIR_BUILD_TRANSLATOR "Build the SPIR-V translator (needs SPIRV-Headers); OFF builds only airbc, mtlb and airkit" ON)
+cmake_dependent_option(SPIRV2AIR_BUILD_CLI "Build the command-line translator" ${SPIRV2AIR_TOP_LEVEL}
+                       SPIRV2AIR_BUILD_TRANSLATOR OFF)
+cmake_dependent_option(SPIRV2AIR_BUILD_TESTS "Build hand-written tests" ${SPIRV2AIR_TOP_LEVEL}
+                       SPIRV2AIR_BUILD_TRANSLATOR OFF)
+option(SPIRV2AIR_BUILD_GPU_TESTS "Build tests that require a Metal device" ON)
+cmake_dependent_option(SPIRV2AIR_BUILD_AMBER_RUNNER "Build the Amber compute conformance runner (needs a Metal device)" OFF
+                       SPIRV2AIR_BUILD_TRANSLATOR OFF)
+include(cmake/spirv2air.cmake)
+if(NOT TARGET airkit)
+  add_library(airkit STATIC src/airkit/airkit.cpp)
+  target_include_directories(airkit PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src> $<INSTALL_INTERFACE:include>)
+  target_compile_features(airkit PUBLIC cxx_std_17)
+  target_link_libraries(airkit PUBLIC airbc mtlb)
+endif()
+if(NOT TARGET spirv2air::airkit)
+  add_library(spirv2air::airkit ALIAS airkit)
+endif()
+if(SPIRV2AIR_BUILD_CLI)
+  add_executable(spirv2air_cli tools/spirv2air_cli.cpp)
+  target_link_libraries(spirv2air_cli PRIVATE spirv2air)
+endif()
+
+if(SPIRV2AIR_BUILD_AMBER_RUNNER)
+  enable_language(OBJCXX)
+  set(CMAKE_OBJCXX_STANDARD 17)
+  add_executable(amber_runner tests/amber/amber_runner.mm)
+  target_link_libraries(amber_runner PRIVATE spirv2air "-framework Metal" "-framework Foundation")
+  target_compile_options(amber_runner PRIVATE -fobjc-arc)
+endif()
+
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+set(s2a_installed airbc mtlb airkit)
+if(SPIRV2AIR_BUILD_TRANSLATOR)
+  list(APPEND s2a_installed spirv2air)
+  install(FILES src/spirv2air/spirv2air.h DESTINATION include/spirv2air)
+endif()
+install(TARGETS ${s2a_installed} EXPORT spirv2airTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+if(SPIRV2AIR_BUILD_CLI)
+  install(TARGETS spirv2air_cli RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+install(FILES src/airbc/airbc.h DESTINATION include/airbc)
+install(FILES src/airkit/airkit.h DESTINATION include/airkit)
+install(FILES src/metallib/metallib.h DESTINATION include/metallib)
+set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/spirv2air")
+install(EXPORT spirv2airTargets FILE spirv2airTargets.cmake NAMESPACE spirv2air:: DESTINATION ${package_dir})
+configure_package_config_file(cmake/spirv2airConfig.cmake.in
+  "${CMAKE_CURRENT_BINARY_DIR}/spirv2airConfig.cmake" INSTALL_DESTINATION ${package_dir})
+write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/spirv2airConfigVersion.cmake"
+  VERSION ${PROJECT_VERSION} COMPATIBILITY SameMinorVersion)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/spirv2airConfig.cmake"
+              "${CMAKE_CURRENT_BINARY_DIR}/spirv2airConfigVersion.cmake" DESTINATION ${package_dir})
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/spirv2air)
+
+if(BUILD_TESTING AND SPIRV2AIR_BUILD_TESTS)
+  find_program(SPIRV_AS spirv-as REQUIRED)
+  function(assemble name source environment)
+    set(output "${CMAKE_CURRENT_BINARY_DIR}/test-data/${name}.spv")
+    add_custom_command(OUTPUT "${output}"
+      COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/test-data"
+      COMMAND "${SPIRV_AS}" --target-env "${environment}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/${source}" -o "${output}"
+      DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/${source}" VERBATIM)
+    set(${name}_SPV "${output}" PARENT_SCOPE)
+  endfunction()
+  assemble(ids compute/ids.spvasm vulkan1.1)
+  assemble(shared compute/shared.spvasm vulkan1.0)
+  assemble(atomics compute/atomics.spvasm vulkan1.1)
+  assemble(fetch compute/fetch.spvasm vulkan1.0)
+  assemble(bits compute/bits.spvasm vulkan1.1)
+  assemble(ieee compute/ieee.spvasm vulkan1.1)
+  assemble(pack compute/pack.spvasm vulkan1.1)
+  assemble(strictmul compute/strictmul.spvasm vulkan1.1)
+  assemble(strictmul_none compute/strictmul_none.spvasm spv1.3)
+  assemble(integer compute/integer.spvasm vulkan1.2)
+  assemble(float_math compute/float_math.spvasm vulkan1.1)
+  assemble(packing compute/packing.spvasm vulkan1.1)
+  assemble(atomic_extra compute/atomic_extra.spvasm vulkan1.1)
+  assemble(tables compute/tables.spvasm vulkan1.1)
+  assemble(lanes compute/lanes.spvasm vulkan1.1)
+  assemble(image_write compute/image_write.spvasm vulkan1.1)
+  assemble(direct_stencil frag/direct_stencil.frag.spvasm vulkan1.1)
+  assemble(direct_half frag/direct_half.frag.spvasm vulkan1.1)
+  assemble(dispatch dispatch/dispatch.spvasm vulkan1.1)
+  assemble(quad tess/quad.tese.spvasm vulkan1.1)
+  assemble(triangle tess/triangle.tese.spvasm vulkan1.1)
+  assemble(cull cull/cull.vert.spvasm vulkan1.1)
+  assemble(sample frag/sample.frag.spvasm vulkan1.1)
+  assemble(feedback frag/feedback.frag.spvasm vulkan1.1)
+  assemble(demote frag/demote.frag.spvasm vulkan1.1)
+  assemble(fma frag/fma.frag.spvasm vulkan1.1)
+  assemble(strict_math frag/strict_math.frag.spvasm spv1.3)
+  assemble(strict_fma frag/strict_fma.frag.spvasm spv1.3)
+  assemble(flat_vert frag/flat.vert.spvasm vulkan1.1)
+  assemble(flat_frag frag/flat.frag.spvasm vulkan1.1)
+  assemble(narrow frag/narrow.frag.spvasm vulkan1.1)
+  assemble(barycentric frag/barycentric.frag.spvasm vulkan1.1)
+  assemble(interpolate frag/interpolate.frag.spvasm vulkan1.1)
+  assemble(rastercentroid frag/rastercentroid.frag.spvasm vulkan1.1)
+  assemble(ordered frag/ordered.frag.spvasm vulkan1.1)
+  assemble(dropped frag/dropped.frag.spvasm vulkan1.1)
+  assemble(intnoflat frag/intnoflat.frag.spvasm vulkan1.1)
+  assemble(keepbranch frag/keepbranch.frag.spvasm vulkan1.1)
+  assemble(layer2da tex/layer2da.frag.spvasm vulkan1.1)
+  assemble(tex2d tex/tex2d.frag.spvasm vulkan1.1)
+  assemble(cube tex/cube.frag.spvasm vulkan1.1)
+  assemble(cubearray tex/cubearray.frag.spvasm vulkan1.1)
+  assemble(tex3d tex/tex3d.frag.spvasm vulkan1.1)
+  assemble(layer2dagrad tex/layer2dagrad.frag.spvasm vulkan1.1)
+  assemble(cubegrad tex/cubegrad.frag.spvasm vulkan1.1)
+  assemble(tex3dgrad tex/tex3dgrad.frag.spvasm vulkan1.1)
+  assemble(lodbias tex/lodbias.frag.spvasm vulkan1.1)
+  assemble(mathieee math/ieee.frag.spvasm vulkan1.1)
+  assemble(glslext_comp math/glsl_ext.comp.spvasm vulkan1.1)
+  assemble(glslext_frag math/glsl_ext.frag.spvasm vulkan1.1)
+  assemble(guard_frag math/guard.frag.spvasm vulkan1.1)
+  assemble(guard_vert math/guard.vert.spvasm vulkan1.1)
+  assemble(guard_comp math/guard.comp.spvasm vulkan1.1)
+  assemble(forward_vert frag/forward.vert.spvasm vulkan1.1)
+  assemble(fetchstate fc/fetchstate.frag.spvasm vulkan1.1)
+  assemble(tilecull tilecull/tilecull.vert.spvasm vulkan1.1)
+  set(TEST_SPV ${ids_SPV} ${shared_SPV} ${atomics_SPV} ${fetch_SPV} ${bits_SPV} ${dispatch_SPV}
+               ${quad_SPV} ${triangle_SPV} ${cull_SPV} ${sample_SPV} ${demote_SPV} ${fma_SPV}
+               ${layer2da_SPV} ${tex2d_SPV} ${cube_SPV} ${cubearray_SPV} ${tex3d_SPV} ${layer2dagrad_SPV} ${cubegrad_SPV} ${tex3dgrad_SPV} ${mathieee_SPV} ${lodbias_SPV}
+               ${flat_vert_SPV} ${flat_frag_SPV} ${narrow_SPV} ${strict_math_SPV} ${strict_fma_SPV})
+  add_custom_target(test_data ALL DEPENDS ${feedback_SPV} ${TEST_SPV} ${intnoflat_SPV} ${ieee_SPV} ${pack_SPV} ${strictmul_SPV} ${strictmul_none_SPV} ${integer_SPV} ${float_math_SPV} ${packing_SPV}
+                                   ${glslext_comp_SPV} ${glslext_frag_SPV} ${atomic_extra_SPV} ${fetchstate_SPV} ${tilecull_SPV} ${barycentric_SPV} ${ordered_SPV} ${interpolate_SPV}
+                                   ${rastercentroid_SPV}
+                                   ${tables_SPV} ${dropped_SPV} ${guard_frag_SPV} ${guard_vert_SPV} ${guard_comp_SPV}
+                                   ${forward_vert_SPV} ${lanes_SPV} ${keepbranch_SPV}
+                                   ${image_write_SPV} ${direct_stencil_SPV} ${direct_half_SPV})
+  add_executable(cpu_tests tests/cpu_tests.cpp)
+  target_link_libraries(cpu_tests PRIVATE spirv2air airkit)
+  add_dependencies(cpu_tests test_data)
+  add_test(NAME cpu_tests COMMAND cpu_tests ${TEST_SPV} ${intnoflat_SPV})
+  set_tests_properties(cpu_tests PROPERTIES LABELS CPU)
+  add_executable(feedback_cpu tests/feedback_cpu.cpp)
+  target_link_libraries(feedback_cpu PRIVATE spirv2air)
+  add_dependencies(feedback_cpu test_data)
+  add_test(NAME feedback_cpu COMMAND feedback_cpu ${feedback_SPV})
+  set_tests_properties(feedback_cpu PROPERTIES LABELS CPU)
+  add_executable(barycentric_cpu tests/barycentric_cpu.cpp)
+  target_link_libraries(barycentric_cpu PRIVATE spirv2air airkit)
+  add_dependencies(barycentric_cpu test_data)
+  add_test(NAME barycentric_cpu COMMAND barycentric_cpu ${barycentric_SPV})
+  set_tests_properties(barycentric_cpu PROPERTIES LABELS CPU)
+  add_executable(interpolate_cpu tests/interpolate_cpu.cpp)
+  target_link_libraries(interpolate_cpu PRIVATE spirv2air)
+  add_dependencies(interpolate_cpu test_data)
+  add_test(NAME interpolate_cpu COMMAND interpolate_cpu ${interpolate_SPV} ${rastercentroid_SPV})
+  set_tests_properties(interpolate_cpu PROPERTIES LABELS CPU)
+  add_executable(ordered_cpu tests/ordered_cpu.cpp)
+  target_link_libraries(ordered_cpu PRIVATE spirv2air airkit)
+  add_dependencies(ordered_cpu test_data)
+  add_test(NAME ordered_cpu COMMAND ordered_cpu ${ordered_SPV})
+  set_tests_properties(ordered_cpu PROPERTIES LABELS CPU)
+  add_executable(dropped_cpu tests/dropped_cpu.cpp)
+  target_link_libraries(dropped_cpu PRIVATE spirv2air)
+  add_dependencies(dropped_cpu test_data)
+  add_test(NAME dropped_cpu COMMAND dropped_cpu ${dropped_SPV})
+  set_tests_properties(dropped_cpu PROPERTIES LABELS CPU)
+  add_executable(half_packing_cpu tests/half_packing_cpu.cpp)
+  target_link_libraries(half_packing_cpu PRIVATE spirv2air)
+  add_dependencies(half_packing_cpu test_data)
+  add_test(NAME half_packing_cpu COMMAND half_packing_cpu ${pack_SPV})
+  set_tests_properties(half_packing_cpu PROPERTIES LABELS CPU)
+  add_executable(fold_cpu tests/fold_cpu.cpp)
+  target_link_libraries(fold_cpu PRIVATE spirv2air airkit)
+  add_test(NAME fold_cpu COMMAND fold_cpu)
+  set_tests_properties(fold_cpu PROPERTIES LABELS CPU)
+  add_executable(forward_cpu tests/forward_cpu.cpp)
+  target_link_libraries(forward_cpu PRIVATE spirv2air airkit)
+  add_test(NAME forward_cpu COMMAND forward_cpu)
+  set_tests_properties(forward_cpu PROPERTIES LABELS CPU)
+  add_executable(keepbranch_cpu tests/keepbranch_cpu.cpp)
+  target_link_libraries(keepbranch_cpu PRIVATE spirv2air airkit)
+  add_dependencies(keepbranch_cpu test_data)
+  add_test(NAME keepbranch_cpu COMMAND keepbranch_cpu ${keepbranch_SPV})
+  set_tests_properties(keepbranch_cpu PROPERTIES LABELS CPU)
+  add_executable(container_cpu tests/container_cpu.cpp)
+  target_link_libraries(container_cpu PRIVATE airkit)
+  add_test(NAME container_cpu COMMAND container_cpu)
+  set_tests_properties(container_cpu PROPERTIES LABELS CPU)
+  if(SPIRV2AIR_BUILD_CLI)
+    add_test(NAME cli_translate COMMAND spirv2air_cli ${ids_SPV} ${CMAKE_CURRENT_BINARY_DIR}/cli-output.metallib --buffer 0:0:0)
+    set_tests_properties(cli_translate PROPERTIES LABELS CPU)
+    add_test(NAME cli_missing_input COMMAND spirv2air_cli missing-input.spv ${CMAKE_CURRENT_BINARY_DIR}/missing.metallib)
+    add_test(NAME cli_invalid_option COMMAND spirv2air_cli ignored.spv ignored.metallib --buffer invalid)
+    set_tests_properties(cli_missing_input cli_invalid_option PROPERTIES LABELS CPU WILL_FAIL TRUE)
+    add_test(NAME cli_half_rtz COMMAND spirv2air_cli ${pack_SPV}
+      ${CMAKE_CURRENT_BINARY_DIR}/half-rtz-output.metallib --buffer 0:0:0 --buffer 0:1:1 --half-packing-rounding rtz)
+    add_test(NAME cli_half_invalid COMMAND spirv2air_cli ${pack_SPV}
+      ${CMAKE_CURRENT_BINARY_DIR}/half-invalid.metallib --half-packing-rounding invalid)
+    set_tests_properties(cli_half_rtz PROPERTIES LABELS CPU)
+    set_tests_properties(cli_half_invalid PROPERTIES LABELS CPU WILL_FAIL TRUE)
+    add_test(NAME cpu_ieee_translate COMMAND spirv2air_cli ${ieee_SPV}
+      ${CMAKE_CURRENT_BINARY_DIR}/ieee-output.metallib --buffer 0:0:0 --buffer 0:1:1)
+    add_test(NAME cpu_dump_roundtrip COMMAND ${CMAKE_COMMAND}
+      -DCLI=$<TARGET_FILE:spirv2air_cli> -DINPUT=${dispatch_SPV}
+      -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/dump-check
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/dump_cpu.cmake)
+    set_tests_properties(cpu_ieee_translate cpu_dump_roundtrip PROPERTIES LABELS CPU)
+    # Optional: Apple's public validator and disassembler from the Metal toolchain accept the iOS libraries.
+    execute_process(COMMAND xcrun -sdk iphoneos --find metal-validate OUTPUT_VARIABLE s2a_validate
+      OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE s2a_validate_result)
+    execute_process(COMMAND xcrun -sdk iphoneos --find metal-objdump OUTPUT_VARIABLE s2a_objdump
+      OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE s2a_objdump_result)
+    if(s2a_validate_result EQUAL 0 AND s2a_objdump_result EQUAL 0)
+      add_test(NAME apple_tools_ios COMMAND ${CMAKE_COMMAND}
+        -DCLI=$<TARGET_FILE:spirv2air_cli> -DINPUT=${ids_SPV} -DVALIDATE=${s2a_validate} -DOBJDUMP=${s2a_objdump}
+        -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/apple-tools
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/apple_validate.cmake)
+      set_tests_properties(apple_tools_ios PROPERTIES LABELS CPU)
+      # A module with function constants (xenia fetch state): the validator and disassembler accept them on every target.
+      add_test(NAME apple_tools_fc COMMAND ${CMAKE_COMMAND}
+        -DCLI=$<TARGET_FILE:spirv2air_cli> -DINPUT=${fetchstate_SPV} "-DARGS=--function-constant-set;9"
+        "-DEXPECT=!air.function_constants = " -DVALIDATE=${s2a_validate} -DOBJDUMP=${s2a_objdump}
+        -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/apple-tools-fc
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/apple_validate.cmake)
+      set_tests_properties(apple_tools_fc PROPERTIES LABELS CPU)
+      # Pull-model interpolation: the interpolant arguments and calls as Apple's compiler writes them for MSL.
+      add_test(NAME apple_tools_interpolate COMMAND ${CMAKE_COMMAND}
+        -DCLI=$<TARGET_FILE:spirv2air_cli> -DINPUT=${interpolate_SPV} -DARGS=
+        "-DEXPECT=declare <4 x float> @air.interpolate_offset_perspective.v4f32\\(%struct._interpolant_t addrspace\\(1\\)\\*, <2 x float>\\)"
+        -DVALIDATE=${s2a_validate} -DOBJDUMP=${s2a_objdump}
+        -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/apple-tools-interpolate
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/apple_validate.cmake)
+      set_tests_properties(apple_tools_interpolate PROPERTIES LABELS CPU)
+      add_test(NAME apple_tools_direct_write COMMAND ${CMAKE_COMMAND}
+        -DCLI=$<TARGET_FILE:spirv2air_cli> -DINPUT=${image_write_SPV}
+        "-DARGS=--texture;0:0:0;--texture;0:1:1;--texture;0:2:2"
+        "-DEXPECT=@air.write_texture_2d_array.u.v4i32"
+        -DVALIDATE=${s2a_validate} -DOBJDUMP=${s2a_objdump}
+        -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/apple-tools-direct-write
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/apple_validate.cmake)
+      set_tests_properties(apple_tools_direct_write PROPERTIES LABELS CPU)
+      add_test(NAME apple_tools_direct_stencil COMMAND ${CMAKE_COMMAND}
+        -DCLI=$<TARGET_FILE:spirv2air_cli> -DINPUT=${direct_stencil_SPV}
+        "-DARGS=--direct-bindings;--push-constant;0;--buffer;0:0:1;--texture;1:0:2"
+        "-DEXPECT=!\"air.stencil\""
+        -DVALIDATE=${s2a_validate} -DOBJDUMP=${s2a_objdump}
+        -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/apple-tools-direct-stencil
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/apple_validate.cmake)
+      set_tests_properties(apple_tools_direct_stencil PROPERTIES LABELS CPU)
+      add_test(NAME apple_tools_direct_half COMMAND ${CMAKE_COMMAND}
+        -DCLI=$<TARGET_FILE:spirv2air_cli> -DINPUT=${direct_half_SPV}
+        "-DARGS=--direct-bindings;--push-constant;0"
+        "-DEXPECT=!\"half4\""
+        -DVALIDATE=${s2a_validate} -DOBJDUMP=${s2a_objdump}
+        -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/apple-tools-direct-half
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/apple_validate.cmake)
+      set_tests_properties(apple_tools_direct_half PROPERTIES LABELS CPU)
+    endif()
+    add_test(NAME cpu_strictmul_none COMMAND spirv2air_cli ${strictmul_none_SPV}
+      ${CMAKE_CURRENT_BINARY_DIR}/strictmul-none.metallib --buffer 0:0:0 --buffer 0:1:1)
+    set_tests_properties(cpu_strictmul_none PROPERTIES LABELS CPU)
+    add_test(NAME cpu_barycentric_translate COMMAND spirv2air_cli ${barycentric_SPV}
+      ${CMAKE_CURRENT_BINARY_DIR}/barycentric.metallib)
+    set_tests_properties(cpu_barycentric_translate PROPERTIES LABELS CPU)
+    add_test(NAME cli_help COMMAND spirv2air_cli --help)
+    file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/test-manifest.txt"
+      CONTENT "fixture.vs vs default ${cull_SPV}\n")
+    add_test(NAME cli_manifest COMMAND spirv2air_cli --manifest
+      "${CMAKE_CURRENT_BINARY_DIR}/test-manifest.txt" "${CMAKE_CURRENT_BINARY_DIR}/batch-output")
+    add_test(NAME cli_legacy_manifest COMMAND spirv2air_cli
+      "${CMAKE_CURRENT_BINARY_DIR}/test-manifest.txt" "${CMAKE_CURRENT_BINARY_DIR}/legacy-batch-output")
+    set_tests_properties(cli_help cli_manifest cli_legacy_manifest PROPERTIES LABELS CPU)
+  endif()
+  if(SPIRV2AIR_BUILD_GPU_TESTS)
+    enable_language(OBJCXX)
+    set(CMAKE_OBJCXX_STANDARD 17)
+    foreach(name airkit compute tess frag cull dispatch tex math fc tilecull flat barycentric ordered interpolate centroid feedback fold forward direct)
+      add_executable(${name}_gpu tests/${name}_gpu.mm)
+      target_link_libraries(${name}_gpu PRIVATE spirv2air airkit "-framework Metal" "-framework Foundation")
+      target_compile_options(${name}_gpu PRIVATE -fobjc-arc)
+      add_dependencies(${name}_gpu test_data)
+    endforeach()
+    add_test(NAME feedback_gpu COMMAND feedback_gpu ${feedback_SPV})
+    set_tests_properties(feedback_gpu PROPERTIES LABELS GPU RUN_SERIAL TRUE SKIP_RETURN_CODE 77)
+    add_test(NAME airkit_gpu COMMAND airkit_gpu)
+    add_test(NAME fold_gpu COMMAND fold_gpu)
+    add_test(NAME forward_gpu COMMAND forward_gpu ${forward_vert_SPV})
+    add_test(NAME compute_gpu COMMAND compute_gpu ${ids_SPV} ${shared_SPV} ${atomics_SPV} ${fetch_SPV} ${bits_SPV} ${ieee_SPV} ${pack_SPV} ${strictmul_SPV}
+             ${integer_SPV} ${float_math_SPV} ${packing_SPV} ${atomic_extra_SPV} ${strictmul_none_SPV} ${tables_SPV} ${lanes_SPV})
+    add_test(NAME tess_gpu COMMAND tess_gpu ${quad_SPV} ${triangle_SPV})
+    add_test(NAME frag_gpu COMMAND frag_gpu ${sample_SPV} ${demote_SPV} ${fma_SPV})
+    add_test(NAME strict_math_gpu COMMAND frag_gpu ${sample_SPV} ${demote_SPV} ${strict_math_SPV})
+    add_test(NAME strict_fma_gpu COMMAND frag_gpu ${sample_SPV} ${demote_SPV} ${strict_fma_SPV})
+    add_test(NAME flat_gpu COMMAND flat_gpu ${flat_vert_SPV} ${flat_frag_SPV} ${narrow_SPV})
+    add_test(NAME barycentric_gpu COMMAND barycentric_gpu ${barycentric_SPV})
+    set_tests_properties(barycentric_gpu PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME interpolate_gpu COMMAND interpolate_gpu ${interpolate_SPV})
+    set_tests_properties(interpolate_gpu PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME centroid_gpu COMMAND centroid_gpu ${rastercentroid_SPV})
+    set_tests_properties(centroid_gpu PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME ordered_gpu COMMAND ordered_gpu ${ordered_SPV})
+    set_tests_properties(ordered_gpu PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME cull_gpu COMMAND cull_gpu ${cull_SPV})
+    add_test(NAME dispatch_gpu COMMAND dispatch_gpu ${dispatch_SPV})
+    add_test(NAME math_gpu COMMAND math_gpu ${mathieee_SPV} ${glslext_comp_SPV} ${glslext_frag_SPV}
+      ${guard_frag_SPV} ${guard_vert_SPV} ${guard_comp_SPV})
+    add_test(NAME fc_gpu COMMAND fc_gpu ${fetchstate_SPV})
+    add_test(NAME tilecull_gpu COMMAND tilecull_gpu ${tilecull_SPV})
+    add_test(NAME tex_gpu COMMAND tex_gpu ${layer2da_SPV} ${tex2d_SPV} ${cube_SPV} ${cubearray_SPV} ${tex3d_SPV}
+      ${layer2dagrad_SPV} ${cubegrad_SPV} ${tex3dgrad_SPV} ${lodbias_SPV})
+    add_test(NAME direct_gpu COMMAND direct_gpu ${image_write_SPV} ${direct_stencil_SPV} ${direct_half_SPV})
+    set_tests_properties(airkit_gpu fold_gpu forward_gpu compute_gpu tess_gpu frag_gpu strict_math_gpu strict_fma_gpu cull_gpu dispatch_gpu tex_gpu math_gpu fc_gpu tilecull_gpu flat_gpu barycentric_gpu ordered_gpu
+                         interpolate_gpu centroid_gpu direct_gpu PROPERTIES LABELS GPU RUN_SERIAL TRUE)
+  endif()
+endif()

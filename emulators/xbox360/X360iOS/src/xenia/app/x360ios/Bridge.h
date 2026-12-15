@@ -1,0 +1,10 @@
+#import <UIKit/UIKit.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+FOUNDATION_EXPORT BOOL X360JITIsUsable(void);
+FOUNDATION_EXPORT BOOL X360RunShortcut(uint32_t titleID);
+FOUNDATION_EXPORT void X360EvaluateStartupJIT(void);
+FOUNDATION_EXPORT void X360UpdateShortcutParameters(void);
+
+NS_ASSUME_NONNULL_END
