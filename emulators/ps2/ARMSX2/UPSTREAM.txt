@@ -1,0 +1,22 @@
+ARMSX2: https://github.com/ARMSX2/ARMSX2
+Commit: 057f7594043f5470526a5d8752f2696a9dbae12d
+Copied: 2026-12-15, by tools/vendor_emulators.py
+
+Left out (not read by the iOS build): pcsx2-qt, tests, platforms/android, platforms/ios/3rdparty/devconnection, 3rdparty/zydis, 3rdparty/xbyak, 3rdparty/winwil, 3rdparty/winpixeventruntime, 3rdparty/d3d12memalloc, 3rdparty/glad, 3rdparty/googletest
+Kept from those: platforms/android/app/src/main/cpp/3rdparty, platforms/android/app/src/main/res/raw
+
+Differs from that commit (M changed, ?? new):
+   M common/Darwin/DarwinMisc.cpp
+   M platforms/ios/CMakeLists.txt
+   M platforms/ios/Info.plist.in
+   M platforms/ios/Runtime/AppDelegate.mm
+   M platforms/ios/Runtime/SceneDelegate.mm
+   M platforms/ios/Swift/App/RootLifecycleModifier.swift
+   M platforms/ios/Swift/Gameplay/GameSession.swift
+   M platforms/ios/Swift/Settings/JITStatusSettingsView.swift
+   M platforms/ios/docs/ios-build.md
+  ?? platforms/ios/DeveloperConnection/
+  ?? platforms/ios/Swift/DeveloperConnection/
+  ?? platforms/ios/cmake/DeveloperConnection.cmake
+  ?? platforms/ios/scripts/install-devconnection.sh
+  ?? platforms/ios/scripts/sign-ios-devconnection.sh
