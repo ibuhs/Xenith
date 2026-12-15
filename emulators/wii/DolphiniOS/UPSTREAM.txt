@@ -1,0 +1,33 @@
+DolphiniOS: https://github.com/bward-dev1/dolphin-ios-revamped
+Commit: a11b3ce60f56b98211063b571f6dc73a2a5d1975
+Copied: 2026-12-15, by tools/vendor_emulators.py
+
+Left out (not read by the iOS build): Source/Android, Source/DSPSpy, Source/UnitTests, Source/VSProps, Source/dolphin-emu.sln, Flatpak, Installer, Externals/WIL, Externals/MoltenVK, Externals/minizip-ng/minizip-ng/test
+
+Its submodules, copied in at these commits:
+  Externals/SDL/SDL: https://github.com/libsdl-org/SDL.git at c9a6709bd21750f1ad9597be21abace78c6378c9
+  Externals/SFML/SFML: https://github.com/SFML/SFML.git at 016bea9491ccafc3529019fe1d403885a8b3a6ae
+  Externals/Vulkan-Headers: https://github.com/KhronosGroup/Vulkan-Headers.git at 39f924b810e561fd86b2558b6711ca68d4363f68
+  Externals/VulkanMemoryAllocator: https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git at 3bab6924988e5f19bf36586a496156cf72f70d9f
+  Externals/cubeb/cubeb: https://github.com/mozilla/cubeb.git at 54217bca3f3e0cd53c073690a23dd25d83557909
+  Externals/cubeb/cubeb/cmake/sanitizers-cmake: https://github.com/arsenm/sanitizers-cmake at aab6948fa863bc1cbe5d0850bc46b9ef02ed4c1a
+  Externals/cubeb/cubeb/googletest: https://github.com/google/googletest at 40412d85124f7c6f3d88454583c4633e5e10fc8c
+  Externals/curl/curl: https://github.com/curl/curl.git at 75a2079d5c28debb2eaa848ca9430f1fe0d7844c
+  Externals/enet/enet: https://github.com/lsalzman/enet.git at 2a85cd64459f6ba038d233a634d9440490dbba12
+  Externals/fmt/fmt: https://github.com/fmtlib/fmt.git at e69e5f977d458f2650bb346dadf2ad30c5320281
+  Externals/hidapi/hidapi-src: https://github.com/libusb/hidapi.git at 7011fa98af2dde00c298105735e470de800288c7
+  Externals/implot/implot: https://github.com/epezent/implot.git at 3da8bd34299965d3b0ab124df743fe3e076fa222
+  Externals/libspng/libspng: https://github.com/randy408/libspng.git at dc5b1032c08efac68ad30170f7ccbf0aa8dd55c9
+  Externals/libusb/libusb: https://github.com/libusb/libusb.git at ba698478afc3d3a72644eef9fc4cd24ce8383a4c
+  Externals/lz4/lz4: https://github.com/lz4/lz4.git at 5fc0630a0ed55e9755b0fe3990cd021ae1c3edc1
+  Externals/mGBA/mgba: https://github.com/mgba-emu/mgba.git at 8739b22fbc90fdf0b4f6612ef9c0520f0ba44a51
+  Externals/miniupnpc/miniupnp: https://github.com/miniupnp/miniupnp.git at bf4215a7574f88aa55859db9db00e3ae58cf42d6
+  Externals/minizip-ng/minizip-ng: https://github.com/zlib-ng/minizip-ng.git at 55db144e03027b43263e5ebcb599bf0878ba58de
+  Externals/rcheevos/rcheevos: https://github.com/RetroAchievements/rcheevos.git at b443902b1cdfee5a66b09fec20a94d2d2afaf2ec
+  Externals/spirv_cross/SPIRV-Cross: https://github.com/KhronosGroup/SPIRV-Cross.git at ebe2aa0cd80f5eb5cd8a605da604cacf72205f3b
+  Externals/tinygltf/tinygltf: https://github.com/syoyo/tinygltf.git at c5641f2c22d117da7971504591a8f6a41ece488b
+  Externals/watcher/watcher: https://github.com/e-dant/watcher.git at b03bdcfc11549df595b77239cefe2643943a3e2f
+  Externals/xxhash/xxHash: https://github.com/Cyan4973/xxHash.git at e626a72bc2321cd320e953a0ccf1584cad60f363
+  Externals/zlib-ng/zlib-ng: https://github.com/zlib-ng/zlib-ng.git at ce01b1e41da298334f8214389cc9369540a7560f
+  Externals/zstd/zstd: https://github.com/facebook/zstd.git at f8745da6ff1ad1e7bab384bd1f9d742439278e99
+Not copied, as its iOS build does not read them: Externals/Qt, Externals/FFmpeg-bin, Externals/gtest, Externals/libadrenotools
