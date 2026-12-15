@@ -1,0 +1,13 @@
+EspressU: https://github.com/Amar-D3V/EspressU-Emu
+Commit: f488388599fc017306312dfad87f78c29bc21732
+Copied: 2026-12-15, by tools/vendor_emulators.py
+
+Left out (not read by the iOS build): dependencies/astc-encoder/Test, dependencies/xbyak_aarch64/test2
+
+Its submodules, copied in at these commits:
+  dependencies/ZArchive: https://github.com/Exzap/ZArchive at d2c717730092c7bf8cbb033b12fd4001b7c4d932
+  dependencies/astc-encoder: https://github.com/ARM-software/astc-encoder.git at 6831bd403f85aa38c252660493b0992f8c19d229
+  dependencies/imgui: https://github.com/ocornut/imgui at f65bcf481ab34cd07d3909aab1479f409fa79f2f
+  dependencies/metal-cpp: https://github.com/bkaradzic/metal-cpp.git at a63bd172ddcba73a3d87ca32032b66ad41ddb9a6
+  dependencies/xbyak_aarch64: https://github.com/fujitsu/xbyak_aarch64 at 904b8923457f3ec0d6f82ea2d6832a792851194d
+Fetched by its build instead: dependencies/vcpkg
