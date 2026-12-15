@@ -72,6 +72,6 @@ Where things are:
 4. Build, play it, quit to the library, start another game and come back. That round trip finds most problems.
 5. Add the game to the README's table and raise the number of games there. `python3 tools/check_repo.py` says what is missing.
 
-Games played with an emulator are not in `games.json` either: the emulator lists them. To bring in another emulator (Wii, Wii U and others), follow [emulators/README.md](emulators/README.md).
+Games played with an emulator are not in `games.json` either: the emulator lists them. To bring in another emulator (Wii, PlayStation 3 and others), follow [emulators/README.md](emulators/README.md).
 
 Nintendo Switch games are not in `games.json`: Xenith finds them by itself. [switch/ports](switch/ports/README.md) describes how to build one and how to send in a fix to the engine.

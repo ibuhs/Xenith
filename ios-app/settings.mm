@@ -152,6 +152,9 @@ void OpenGitHub() {
          @"which turn on JIT on the device for the emulators.",
          @"ARMSX2 by the ARMSX2 team, the PlayStation 2 emulator, and PCSX2 by the PCSX2 team, on which it is "
          @"based.",
+         @"EspressU (https://espressu.dev), the Wii U emulator, and Crema touch controls by EspressU "
+         @"(https://espressu.dev); Cemu by the Cemu team, on which EspressU is built, and MuffinEMU, on which it was "
+         @"first based. Xenith's source, EspressU's included: https://github.com/ibuhs/Xenith",
          @"NX2Apple by LNPANDY, seedds, jhaizhou and the NX2Apple contributors, and nxnative by seedds, for the "
          @"Nintendo Switch games.",
          @"Chiaki, through Pylux by ForWard Technologies, for PlayStation Remote Play.",

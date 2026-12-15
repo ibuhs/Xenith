@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Copies the emulators' source into this repository, so that Xenith builds without fetching them.
 
-    usage: vendor_emulators.py [xbox360|ps2 ...] [--xbox360 <X360iOS checkout>] [--ps2 <ARMSX2 checkout>]
+    usage: vendor_emulators.py [xbox360|ps2|wiiu ...] [--xbox360 <X360iOS checkout>] [--ps2 <ARMSX2 checkout>]
+                               [--wiiu <EspressU checkout>]
 
 Takes each checkout's files as git sees them (tracked files as they are on disk, and new files git does not
 ignore), leaves out the folders its iOS build does not read (other platforms, desktop apps, tests), and writes
-them to emulators/<console>/<name>, replacing what was there. UPSTREAM.txt in each copy says where it came from:
+them to emulators/<console>/<name>, replacing what was there. Libraries a checkout keeps as git submodules are
+fetched at the commits it names (into local/vendor-cache) and copied in with it, unless its build fetches them
+itself. UPSTREAM.txt in each copy says where it came from:
 the repository, the commit, and the files that differ from that commit. emulators/<console>/stage.py then makes
 Xenith's changes in a copy under local/, so the copies here stay as the emulators' authors wrote them.
 """
@@ -62,6 +65,18 @@ EMULATORS = {
             "platforms/android/app/src/main/res/raw",
         ],
     },
+    "wiiu": {
+        "name": "EspressU",
+        "default": ROOT.parent.parent.parent / "EspressU-Emu",
+        "url": "https://github.com/Amar-D3V/EspressU-Emu",
+        "leave_out": [
+            "dependencies/astc-encoder/Test",  # test images; the core compiles only its Source folder
+            "dependencies/xbyak_aarch64/test2",
+        ],
+        # Its libraries are submodules: copied in at their commits, but for vcpkg, which build.sh fetches (a whole
+        # clone, as EspressU's CMake reads its history), and which fetches the other libraries' sources.
+        "submodules": {"fetched_by_build": ["dependencies/vcpkg"]},
+    },
 }
 
 
@@ -87,6 +102,32 @@ def under(path: str, folders: list[str]) -> bool:
     return any(path == folder or path.startswith(folder + "/") for folder in folders)
 
 
+# The checkout's submodules as (path, url, commit), from its index and .gitmodules.
+def submodules(checkout: Path) -> list[tuple[str, str, str]]:
+    found = []
+    for line in git(checkout, "ls-files", "-s").splitlines():
+        mode, commit, _, path = line.split(None, 3)
+        if mode == "160000":
+            url = git(checkout, "config", "-f", ".gitmodules", f"submodule.{path}.url").strip()
+            found.append((path, url, commit))
+    return found
+
+
+# A submodule at its commit, in local/vendor-cache (fetched once): the folder and its tracked files.
+def fetch_submodule(console: str, path: str, url: str, commit: str) -> tuple[Path, list[str]]:
+    clone = ROOT / "local" / "vendor-cache" / console / path.replace("/", "_")
+    if not (clone / ".git").exists():
+        clone.mkdir(parents=True, exist_ok=True)
+        git(clone, "init", "-q")
+        git(clone, "remote", "add", "origin", url)
+    head = subprocess.run(["git", "-C", str(clone), "rev-parse", "-q", "--verify", "HEAD"],
+                          capture_output=True, text=True).stdout.strip()
+    if head != commit:
+        git(clone, "fetch", "-q", "--depth", "1", "origin", commit)
+        git(clone, "checkout", "-q", "FETCH_HEAD")
+    return clone, [f for f in git(clone, "ls-files", "-z").split("\0") if f]
+
+
 def vendor(console: str, checkout: Path) -> None:
     spec = EMULATORS[console]
     checkout = checkout.resolve()
@@ -94,9 +135,21 @@ def vendor(console: str, checkout: Path) -> None:
         sys.exit(f"vendor_emulators.py: {checkout} is not a git checkout")
     out = ROOT / "emulators" / console / spec["name"]
     files = git(checkout, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
+    # Files of submodules: (path in the copy, where it is read from).
+    from_submodules: dict[str, Path] = {}
+    taken_submodules = []
+    if "submodules" in spec:
+        for path, url, commit in submodules(checkout):
+            if path in spec["submodules"]["fetched_by_build"]:
+                continue
+            clone, tracked = fetch_submodule(console, path, url, commit)
+            for f in tracked:
+                from_submodules[f"{path}/{f}"] = clone / f
+            taken_submodules.append(f"  {path}: {url} at {commit}")
     if spec.get("ignored_too"):
         ignored = git(checkout, "ls-files", "-z", "--others", "--ignored", "--exclude-standard").split("\0")
         files += [f for f in ignored if f.startswith(tuple(spec["ignored_too"])) and not junk(f)]
+    files += list(from_submodules)
     chosen = sorted({f for f in files if f and not build_leftover(f) and
                      (not under(f, spec["leave_out"]) or under(f, spec.get("keep", [])))})
 
@@ -104,7 +157,7 @@ def vendor(console: str, checkout: Path) -> None:
         shutil.rmtree(out)
     size = 0
     for name in chosen:
-        source = checkout / name
+        source = from_submodules.get(name, checkout / name)
         target = out / name
         if source.is_symlink():  # as a link, as git keeps it
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -142,6 +195,9 @@ def vendor(console: str, checkout: Path) -> None:
     if spec.get("keep"):
         lines.append("Kept from those: " + ", ".join(spec["keep"]))
     lines += notes
+    if taken_submodules:
+        lines += ["", "Its submodules, copied in at these commits:"] + taken_submodules
+        lines.append("Fetched by its build instead: " + ", ".join(spec["submodules"]["fetched_by_build"]))
     if changed:
         lines += ["", "Differs from that commit (M changed, ?? new):"] + [f"  {line}" for line in changed]
     (out / "UPSTREAM.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -150,7 +206,7 @@ def vendor(console: str, checkout: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("consoles", nargs="*", help=" or ".join(EMULATORS) + " (default: both)")
+    parser.add_argument("consoles", nargs="*", help=", ".join(EMULATORS) + " (default: all)")
     for console, spec in EMULATORS.items():
         parser.add_argument(f"--{console}", type=Path, default=spec["default"], help=f"{spec['name']} checkout")
     args = parser.parse_args()

@@ -162,7 +162,8 @@ struct Console {
 };
 std::vector<Console> Consoles() {
   std::vector<Console> found{{"", @"All"}};
-  for (const Console& console : {Console{"xbox360", @"Xbox 360"}, Console{"ps2", @"PlayStation 2"}, Console{"switch", @"Switch"},
+  for (const Console& console : {Console{"xbox360", @"Xbox 360"}, Console{"ps2", @"PlayStation 2"}, Console{"wiiu", @"Wii U"},
+                                  Console{"switch", @"Switch"},
                                   Console{"switch2", @"Switch 2"}}) {
     if (std::ranges::any_of(Entries(), [&](const Game* game) { return game->console == console.id; })) {
       found.push_back(console);
@@ -306,27 +307,20 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
                                                                        stringByAppendingFormat:@"/backdrops/%@.jpg", name]];
   UIImage* image = wide ?: (game ? Cover(*game) : nil);
   const CGFloat focus = game && wide ? game->art_focus : 0.5;
-  const BOOL soft = wide == nil;  // a disc without dashboard art: its cover, out of focus
+  // A disc without dashboard art: its cover fills the screen in the art's place.
   // Full HD pictures are unpacked off the main thread, so the covers keep scrolling smoothly.
   [image prepareForDisplayWithCompletionHandler:^(UIImage* ready) {
     dispatch_async(dispatch_get_main_queue(), ^{
       if ([name isEqualToString:self->_shown]) {
-        [self fadeTo:ready ?: image focus:focus soft:soft];
+        [self fadeTo:ready ?: image focus:focus];
       }
     });
   }];
 }
 
-- (void)fadeTo:(UIImage*)image focus:(CGFloat)focus soft:(BOOL)soft {
-  ArtView* picture = [[ArtView alloc] initWithImage:image focus:focus frame:_art.bounds];
+- (void)fadeTo:(UIImage*)image focus:(CGFloat)focus {
+  UIView* picture = [[ArtView alloc] initWithImage:image focus:focus frame:_art.bounds];
   picture.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-  if (soft) {
-    UIVisualEffectView* blur = [[UIVisualEffectView alloc]
-        initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
-    blur.frame = picture.bounds;
-    blur.autoresizingMask = picture.autoresizingMask;
-    [picture addSubview:blur];
-  }
   UIView* before = _current;
   _current = picture;
   picture.alpha = before ? 0 : 1;

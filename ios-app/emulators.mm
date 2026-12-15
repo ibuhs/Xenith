@@ -30,6 +30,7 @@ struct Known {
 const Known kKnown[] = {
     {{"xbox360", @"Xbox 360", @"XeniOS"}, @"XenithXbox360"},
     {{"ps2", @"PlayStation 2", @"ARMSX2"}, @"XenithPS2"},
+    {{"wiiu", @"Wii U", @"EspressU"}, @"XenithWiiU"},
 };
 
 // Signals an emulator or a native game may answer in its own way.
@@ -653,9 +654,11 @@ void OpenEmulatedGamePage(const Game& game, void (^closed)(void)) {
 
 const Emulator* EmulatorFor(const fs::path& file) {
   NSURL* url = [NSURL fileURLWithPath:Str(file.string())];
-  for (const Part& part : g_parts) {
-    if ([part.part takesFile:url]) {
-      return &part.emulator;
+  // The later parts first: their checks are narrower (the Xbox 360 part takes any folder, the Wii U part only one
+  // of a Wii U game's).
+  for (auto part = g_parts.rbegin(); part != g_parts.rend(); ++part) {
+    if ([part->part takesFile:url]) {
+      return &part->emulator;
     }
   }
   return nullptr;

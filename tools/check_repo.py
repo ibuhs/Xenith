@@ -39,7 +39,8 @@ LARGEST = 2 << 20
 # The emulators' source, copied as its authors publish it (tools/vendor_emulators.py): prebuilt libraries, test keys,
 # large data and Python 2 scripts are theirs. Checked only for what would be ours: this machine's home folder, tokens
 # and signing files.
-COPIED = ("emulators/xbox360/X360iOS/", "emulators/xbox360/data_repos/", "emulators/ps2/ARMSX2/")
+COPIED = ("emulators/xbox360/X360iOS/", "emulators/xbox360/data_repos/", "emulators/ps2/ARMSX2/",
+          "emulators/wiiu/EspressU/")
 HOME = str(Path.home()).encode() + b"/"
 
 

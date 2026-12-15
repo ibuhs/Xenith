@@ -10,9 +10,10 @@ a game's settings, its in-game menu).
 |---|---|---|---|
 | Xbox 360 | [`xbox360`](xbox360) | XeniOS (Xenia) | [`xbox360/X360iOS`](xbox360/X360iOS), a copy of [X360iOS](https://github.com/ibuhs/XeniOS), our build of XeniOS |
 | PlayStation 2 | [`ps2`](ps2) | ARMSX2 (PCSX2) | [`ps2/ARMSX2`](ps2/ARMSX2), a copy of [ARMSX2](https://github.com/ARMSX2/ARMSX2) |
+| Wii U | [`wiiu`](wiiu) | EspressU (Cemu) | [`wiiu/EspressU`](wiiu/EspressU), a copy of [EspressU](https://github.com/Amar-D3V/EspressU-Emu) |
 
 Xenith shows each emulator under the name of the project it comes from (`kKnown` in `ios-app/emulators.mm`), so the Xbox
-360 one is **XeniOS** in the library and in Settings, and the PlayStation 2 one **ARMSX2**.
+360 one is **XeniOS** in the library and in Settings, the PlayStation 2 one **ARMSX2** and the Wii U one **EspressU**.
 
 ## The emulators' source
 
@@ -98,18 +99,20 @@ Each part's `takesFile:` looks inside the file, not only at its name, as several
 Xbox 360 part takes an `.iso` with the Xbox disc header (`MICROSOFT*XBOX*MEDIA`), a console package (a file without
 an extension that starts with `CON `, `LIVE` or `PIRS`), `.zar`, `.xex` and extracted folders. The PlayStation 2 part
 takes an ISO 9660 image whose system is `PLAYSTATION`, compressed images (`.chd`, `.cso`, `.zso`, `.gz`) and a BIOS
-(a ROM image of 1 to 16 MB with a `RESET` entry in its ROM directory). When Xenith opens, a file in one emulator's
+(a ROM image of 1 to 16 MB with a `RESET` entry in its ROM directory). The Wii U part takes `.wua`, `.wux` (by its
+`WUX0` magic), `.wud` and `.iso` that start with `WUP-`, `.rpx` and `.elf` with the Wii U's ELF ABI, `.wuhb`, and
+folders holding an extracted game. When Xenith opens, a file in one emulator's
 folder that only another emulator takes is moved to that one (`GiveBackStrayGames` in `ios-app/emulators.mm`), which
 puts right discs imported before an emulator could tell them apart.
 
 ## JIT, shared
 
-Both emulators need JIT, which on an iPhone means a debugger attached to the app. The Xbox 360 part has the means:
+All three emulators need JIT, which on an iPhone means a debugger attached to the app. The Xbox 360 part has the means:
 the pairing, the on-device VPN and the helper extension. Rather than a second set, a part that needs JIT asks Xenith
 (`emulatorNeedsJIT:` in [`XenithEmulatorPart.h`](XenithEmulatorPart.h)), and Xenith asks the part that declares
 `providesJIT`. That part attaches the debugger and answers once it is attached; the asking emulator then prepares
 its own code region with the debugger's help and lets it go. So the pairing is made once, in XeniOS's settings, and
-serves both.
+serves all three.
 
 Two things the PlayStation 2 part changes in ARMSX2 for this:
 
@@ -118,6 +121,23 @@ Two things the PlayStation 2 part changes in ARMSX2 for this:
   available only while Xenith's helper is attached for it, or once its region is registered.
 - **Where the code region goes.** StikDebug drops the high bits of the region's address on iOS 27, so the region is
   placed below 8 GB, in room reserved when the part loads, and given back to that room when ARMSX2 frees it.
+
+The Wii U part has the same problem with more room to find. Cemu's recompiler asks for one large arena and, beside
+it, a few small regions. Below 8 GB the app's own images start at 4 GB, the system's shared cache at about 6 GB, and
+ARMSX2 keeps 320 MB of its own, so the room left changes from launch to launch. The part's changes to the core
+(`wiiu/stage.py`):
+
+- **A room of the size that fits.** When the part loads, it reserves the largest of 512, 384, 256 and 128 MB that it
+  finds below 8 GB, plus 16 MB for the small regions. The arena takes the size of that room; Cemu already tries
+  smaller arenas in turn.
+- **Prepared in pieces.** The debugger prepares the arena in 64 MB pieces, each in about 70 to 95 ms on an iPhone Duo,
+  and the small regions' room once, when the first one is asked for.
+- **Never a region the debugger places itself.** Asked to choose, StikDebug puts it above 8 GB, where on iOS 27 it
+  never answers and the game hangs on its loading screen. With no room, the part says so in the report and the
+  arena gets no JIT memory rather than an address the debugger cannot use.
+
+Every step is written to EspressU's report (`Documents/Emulators/Wii U/Logs/EspressU-Report.txt`), lines starting
+with `JIT:`, and a watchdog writes a line every 5 seconds while the debugger has not answered.
 
 ## The Xbox 360 part
 
@@ -151,6 +171,33 @@ ARMSX2's menu runs hidden behind Xenith's library, so the part keeps it out of t
 Xenith lists the games ARMSX2's library finds in `Documents/Emulators/PlayStation 2/iso`, with ARMSX2's covers. A
 game without a BIOS does not start: Xenith says to import one.
 
+## The Wii U part
+
+`wiiu/build.sh` builds EspressU's core (`Cemu.framework`, Cemu built as a library with EspressU's iOS changes) with
+CMake and vcpkg, then EspressU's app with XcodeGen and Xcode, and links the part from the app's objects without its
+`main`, plus the glue (`wiiu/XenithWiiU.mm`, `wiiu/XenithWiiUPages.swift`). It needs Xcode with its Metal toolchain,
+CMake, Ninja, XcodeGen, pkg-config, autoconf, automake and libtool. The first build fetches vcpkg at the commit
+EspressU uses and builds the libraries the core links, about 4 minutes; vcpkg's built libraries are kept in
+`local/emulators/wiiu/vcpkg-cache`. The core is carried in the app next to the part, which links it.
+
+What the part changes in EspressU, besides its settings, bundle and folders:
+
+- its JIT helper, pairing library and StikJIT are left out, as Xenith's are used;
+- its in-game Menu and pause buttons stay on screen by default (they are the way back: **Menu → Quit game**);
+- its external-display mode is off by default: iOS reports the second screen of a two-screen iPhone as an external
+  display, and the Wii U TV picture went there while the touch controls and Menu stayed on the other screen;
+- its Discord and community links are left out of its settings;
+- the core gives Xenith a file from inside a game (`XenithWiiUMetaFile`), so the library shows the game's own TV
+  picture (`meta/bootTvTex.tga`, 1280 x 720) behind its title.
+
+EspressU's own files ask that a changed copy says so: every file `stage.py` changes gets a line below its header
+naming Xenith and `stage.py`.
+
+Xenith lists the games in EspressU's library (`Documents/Emulators/Wii U/Roms`). A game imported with **+** is moved
+there, or copied when it lies outside Xenith's folder, and EspressU fetches its cover. Its cached list keeps full
+paths, which iOS renames with each install, so the part moves them to the current folder when it opens, and asks
+EspressU to read its folder again if a game is not found when Play is pressed.
+
 ## Licences
 
 The parts carry the notices of what they contain. The Xbox 360 part has `Acknowledgements.json`, XeniOS's list of
@@ -160,4 +207,7 @@ every part in `local/emulators/ios` into the app's `Licenses.json`, which Settin
 part that ships the same two files appears there without changes, as does one with a `Licenses` folder of texts: the
 PlayStation 2 part's holds ARMSX2's and PCSX2's GPL-3.0 and the licences of the 26 libraries linked into it
 (`ps2/build.sh` collects them). Publishing a build with a part means publishing under those terms; for the
-PlayStation 2 part that is the GPL-3.0 for the whole app.
+PlayStation 2 part that is the GPL-3.0 for the whole app. The Wii U part's `Licenses` folder holds the EspressU
+Licence, the Crema Licence, the MPL-2.0 of Cemu and MuffinEMU and the licences of the libraries its core links. The
+EspressU and Crema Licences allow non-commercial use only and do not let their files be relicensed, so they cannot be
+combined with the GPL-3.0: an app given to others can carry the PlayStation 2 part or the Wii U part, not both.

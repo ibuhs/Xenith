@@ -267,7 +267,8 @@ def licenses() -> list:
     # The emulators' own lists, as each part carries them; the first is the list in XeniOS's style.
     for part in sorted((ROOT / "local/emulators/ios").glob("*.framework")):
         group = {"XenithXbox360": "Xbox 360 Emulator (XeniOS)",
-                 "XenithPS2": "PlayStation 2 Emulator (ARMSX2)"}.get(part.stem, part.stem)
+                 "XenithPS2": "PlayStation 2 Emulator (ARMSX2)",
+                 "XenithWiiU": "Wii U Emulator (EspressU)"}.get(part.stem, part.stem)
         listing = part / "Acknowledgements.json"
         if listing.is_file():
             entries = json.loads(listing.read_text(encoding="utf-8"))
