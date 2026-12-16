@@ -15,7 +15,7 @@
 
 <img src="docs/library-duo.webp" alt="The All tab of the Xenith library on an open iPhone Duo, with Grand Theft Auto V selected, next to the Remote Play and Xbox tiles and native and emulated games" width="900">
 
-[Features](#features) · [Switch](#nintendo-switch) · [Emulators](#emulated-games) · [Games](#games) · [Build](#build) · [Contribute](#contribute) · [Discord](https://discord.gg/Y5zKSrMETU)
+[Download](#download-emulators-only) · [Features](#features) · [Switch](#nintendo-switch) · [Emulators](#emulated-games) · [Games](#games) · [Build](#build) · [Contribute](#contribute) · [Discord](https://discord.gg/Y5zKSrMETU)
 
 </div>
 
@@ -29,7 +29,21 @@ Xenith is one app for playing the games you own on an iPhone, whichever console 
 This product includes work by EspressU (https://espressu.dev). This product includes Crema by EspressU (https://espressu.dev).
 
 > [!IMPORTANT]
-> This repository holds the launcher's source code. It contains no games, no game code, no console keys and no ready-made app. You build it yourself and bring games you own.
+> This repository holds the launcher's source code. It contains no games, no game code and no console keys. You build the full app yourself and bring games you own.
+
+## Download: emulators only
+
+> [!WARNING]
+> **The IPAs in [Releases](https://github.com/ibuhs/Xenith/releases) are JUST THE EMULATORS.**
+> They contain **no native Xbox 360 ports, no Nintendo Switch games and no games of any kind**, and no BIOS, keys or firmware.
+> The 56 native ports and the Switch games are **never** offered as a download: they are built from your own discs and game files, only by building Xenith yourself ([Build](#build)).
+
+| IPA | What is inside | License |
+| --- | --- | --- |
+| `Xenith-Emulators-Only.ipa` | Emulators only: XeniOS (Xbox 360), ARMSX2 (PlayStation 2), DolphiniOS (GameCube and Wii), PPSSPP (PSP), MeloNX (Switch), plus Xbox Cloud Gaming and PlayStation Remote Play | GPL-3.0 as a whole |
+| `Xenith-WiiU-Emulators-Only.ipa` | Emulators only: XeniOS (Xbox 360), EspressU (Wii U), plus Xbox Cloud Gaming | Non-commercial, under the EspressU Licence |
+
+Install with a sideloading tool such as Sideloadly, AltStore or SideStore. iOS 26 or newer. Bring your own games, and the BIOS, keys and firmware the emulators need, dumped from your own consoles.
 
 ## Features
 
@@ -296,7 +310,7 @@ Everything generated lands in `local/`, which git ignores. The finished app cont
 
 ### An app with only the emulators
 
-`tools/build-edition.sh xenith` or `tools/build-edition.sh wiiu` builds an app without any port, Switch game or disc art, from the emulator parts and streaming apps built in steps 5 and 3, and packs it as an IPA in `local/editions` for sideloading tools such as AltStore, SideStore or Sideloadly, which sign it with your own Apple ID. As the emulators' licenses do not all go together, there are two: **Xenith** (`org.xenith.app`) with XeniOS, ARMSX2, DolphiniOS, PPSSPP, MeloNX, Xbox Cloud Gaming and Remote Play, and **Xenith Wii U** (`org.xenith.wiiu`) with XeniOS, EspressU and Xbox Cloud Gaming. They need iOS 26. Each uses three App IDs (the app, the VPN and the JIT helper).
+`tools/build-edition.sh xenith` or `tools/build-edition.sh wiiu` builds an app without any port, Switch game or disc art, from the emulator parts and streaming apps built in steps 5 and 3, and packs it as an IPA in `local/editions` (the ones in [Releases](https://github.com/ibuhs/Xenith/releases)) for sideloading tools such as AltStore, SideStore or Sideloadly, which sign it with your own Apple ID. As the emulators' licenses do not all go together, there are two: **Xenith** (`org.xenith.app`) with XeniOS, ARMSX2, DolphiniOS, PPSSPP, MeloNX, Xbox Cloud Gaming and Remote Play, and **Xenith Wii U** (`org.xenith.wiiu`) with XeniOS, EspressU and Xbox Cloud Gaming. They need iOS 26. Each uses three App IDs (the app, the VPN and the JIT helper).
 
 ## Contribute
 
