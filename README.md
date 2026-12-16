@@ -6,7 +6,7 @@
 
 ![Platform](https://img.shields.io/badge/platform-iOS%2026-black)
 ![Native ports](https://img.shields.io/badge/native%20Xbox%20360%20ports-56-107C10)
-![Consoles](https://img.shields.io/badge/consoles-Xbox%20360%20%C2%B7%20Switch%20%C2%B7%20PS2%20%C2%B7%20GameCube%20%C2%B7%20Wii%20%C2%B7%20Wii%20U-blue)
+![Consoles](https://img.shields.io/badge/consoles-Xbox%20360%20%C2%B7%20Switch%20%C2%B7%20PS2%20%C2%B7%20PSP%20%C2%B7%20GameCube%20%C2%B7%20Wii%20%C2%B7%20Wii%20U-blue)
 ![Graphics](https://img.shields.io/badge/graphics-Metal-orange)
 ![Status](https://img.shields.io/badge/status-experimental-yellow)
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-8BE836)](CONTRIBUTING.md)
@@ -23,7 +23,7 @@ Xenith is one app for playing the games you own on an iPhone, whichever console 
 
 - **Native Xbox 360 ports.** The 56 games of my [native iOS ports](https://github.com/ibuhs/NativeiOSPorts), each a static recompilation: its PowerPC code was translated to C++ ahead of time with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and compiled for the phone, so no CPU is emulated. Graphics go straight to Metal through the [XeniOS](https://github.com/xenios-jp/XeniOS) renderer.
 - **Nintendo Switch games**, built by you from your own files. Switch code already is ARM64, so it runs directly on the phone.
-- **Emulators** for games without a port: [XeniOS](https://github.com/xenios-jp/XeniOS) for Xbox 360, [ARMSX2](https://github.com/ARMSX2/ARMSX2) for PlayStation 2, [EspressU](https://espressu.dev) for Wii U and [DolphiniOS](https://github.com/bward-dev1/dolphin-ios-revamped) for GameCube and Wii. They share one JIT setup on the phone, and a ribbon on each cover says **Native** or **Emulated**. All four emulators' source is in this repository.
+- **Emulators** for games without a port: [XeniOS](https://github.com/xenios-jp/XeniOS) for Xbox 360, [ARMSX2](https://github.com/ARMSX2/ARMSX2) for PlayStation 2, [EspressU](https://espressu.dev) for Wii U, [DolphiniOS](https://github.com/bward-dev1/dolphin-ios-revamped) for GameCube and Wii, [PPSSPP](https://github.com/hrydgard/ppsspp) for PSP and [MeloNX](https://starforgejo.dev/projects/MeloNX) for Switch games you dumped. They share one JIT setup on the phone, and a ribbon on each cover says **Native** or **Emulated**. All six emulators' source is in this repository.
 - **Streaming**: Xbox Cloud Gaming, and PlayStation Remote Play from your own PS4 or PS5.
 
 This product includes work by EspressU (https://espressu.dev). This product includes Crema by EspressU (https://espressu.dev).
@@ -48,7 +48,7 @@ Pick an `.iso` and Xenith works out which game it is, checks the revision and pu
 Keep your images in one folder, also on a USB drive. Xenith finds every game in it and plays from there without copying.
 
 **Find your next game**<br>
-Search, favourites, filters, and sorting by recent, A–Z or most played. Any game's cover can be replaced with a picture from Photos (the photo button on its page); a game without a cover shows its title. Play time counts only while the game is on screen.
+Search, favourites, filters, and sorting by recent, A–Z or most played. A long press on a cover opens its page or deletes the game. Any game's cover can be replaced with a picture from Photos (the photo button on its page); a game without a cover shows its title. Play time counts only while the game is on screen.
 
 **Look after your saves**<br>
 Back up the saves of all games to one `.zip` and restore them from it. The storage page shows what each game takes.
@@ -91,7 +91,9 @@ You sign in with your own accounts. Xbox Cloud Gaming needs a subscription that 
 
 Xenith also runs Nintendo Switch games that you build yourself from your own files. They sit in the same library, with a tab for each console, and have their own settings, saves, touch controls and cheats.
 
-A Switch game already is ARM64 code, so it runs directly on the phone. The engine is [nxnative](https://github.com/seedds/nxnative) with the changes of [NX2Apple](https://github.com/LNPANDY/NX2Apple) and a few of our own. [switch/ports](switch/ports/README.md) explains how to build a game.
+A Switch game already is ARM64 code, so it runs directly on the phone. The engine is [nxnative](https://github.com/seedds/nxnative) with the changes of [NX2Apple](https://github.com/LNPANDY/NX2Apple) and a few of our own. [switch/ports](switch/ports/README.md) explains how to build a game. **Remove Game Data** on a game's page frees its data and compiled shaders and keeps its saves, cheats and settings.
+
+Switch games you dumped yourself can also be played with the MeloNX emulator, below; they sit in the same tab with the **Emulated** ribbon.
 
 ### Emulated games
 
@@ -101,10 +103,11 @@ A Switch game already is ARM64 code, so it runs directly on the phone. The engin
 <img src="docs/library-wiiu.webp" alt="The Wii U tab of the Xenith library on an open iPhone Duo, with New Super Mario Bros. U selected" width="900">
 </div>
 
-Import a disc with **+** like any other: Xenith looks inside the file and hands it to the emulator it belongs to. An Xbox 360 disc goes to XeniOS, a PlayStation 2 disc to ARMSX2, a Wii U game to EspressU, a GameCube or Wii disc to DolphiniOS.
+Import a disc with **+** like any other: Xenith looks inside the file and hands it to the emulator it belongs to. An Xbox 360 disc goes to XeniOS, a PlayStation 2 disc to ARMSX2, a Wii U game to EspressU, a GameCube or Wii disc to DolphiniOS, a PSP game to PPSSPP, a Switch game to MeloNX.
 
-- **JIT on the phone itself, set up once for all four.** Pair in XeniOS's settings (Developer Connection): with iOS 27 through Developer Mode on the phone, with iOS 26 from a pairing record. After that, Xenith turns JIT on through its built-in VPN each time an emulated game starts, for any of the emulators.
-- **All of each emulator's settings**, under Settings → XeniOS Settings, ARMSX2 Settings, EspressU Settings and DolphiniOS Settings, and for each game on its page.
+- **JIT on the phone itself, set up once for all of them.** Pair in XeniOS's settings (Developer Connection): with iOS 27 through Developer Mode on the phone, with iOS 26 from a pairing record. After that, Xenith turns JIT on through its built-in VPN each time an emulated game starts, for any of the emulators.
+- **All of each emulator's settings**, under Settings → XeniOS Settings, ARMSX2 Settings, EspressU Settings, DolphiniOS Settings, PPSSPP Settings and MeloNX Settings, and for each game on its page.
+- **Delete Game** on a game's page, or in the menu a long press on its cover opens, deletes the game's file and cover. Saves and settings stay.
 
 The Xbox 360 emulator XeniOS also brings conversion to ZAR, profiles, patches, downloadable content and touch controls. A disc of one of the ports can be played with it too, from the game's page; it is read where it is, never changed or copied.
 
@@ -113,6 +116,10 @@ The PlayStation 2 emulator ARMSX2 needs a BIOS dumped from your own PlayStation 
 The Wii U emulator EspressU takes `.wua`, `.wud`, `.wux`, `.iso`, `.rpx`, `.wuhb` and `.elf` files and extracted game folders. It brings its touch controls (Crema touch controls by EspressU (https://espressu.dev)), per-game settings and its in-game menu: **Menu → Quit game** returns to the library. Behind a Wii U game's title, the library shows the game's own TV picture from its files.
 
 The GameCube and Wii emulator DolphiniOS takes disc images (`.iso`, `.gcm`, `.rvz`, `.wia`, `.gcz`, `.ciso`, `.wbfs`, `.nfs`, `.tgc`), `.wad` channels and `.dol` and `.elf` programs, and its games appear under GameCube and Wii tabs. It brings its touch controls for the Wii Remote, the Wii Remote held sideways, the Classic Controller and the GameCube controller. When a controller is connected, Xenith maps it to the first player and hides the touch controls; without one, the touch controls come back. It also brings DolphiniOS's per-game settings and its in-game bar: pull down from the top, **Stop** returns to the library. Held upright, the picture is in the upper half and the controls below it. Sound plays with the silent switch on, as in the rest of Xenith; DolphiniOS's Sound settings can change that. Covers come from GameTDB, as in DolphiniOS's own app.
+
+The PSP emulator PPSSPP takes `.iso`, `.cso` and `.pbp` files. The title comes from the game itself, the art behind it is the game's own background picture, and covers come from the libretro thumbnail collection. PPSSPP's pause menu has **Exit to menu**, which returns to the library.
+
+The Switch emulator MeloNX takes `.nsp`, `.xci` and `.nro` files. It needs the keys and firmware of your own Switch: the Switch tab shows an **Import Keys** and an **Import Firmware** tile until both are in place, and takes `prod.keys` and `title.keys` or the `.zip` they came in, and the firmware as a `.zip`. New keys or firmware can be imported later from MeloNX Settings. During a game, a tab halfway down the left edge, or LB + RB + Menu held on a controller, takes you back to the library.
 
 Starting and closing a game shows Xenith's own screen, with the game's art and a Cancel button, until the picture is up or the library is back.
 
@@ -145,7 +152,7 @@ Xenith is experimental. What has been measured so far:
 | PlayStation 2 | Five discs imported on an iPhone Duo, each with its cover. Starting a game turned JIT on through the Xbox 360 emulator's pairing in about 2 seconds |
 | Wii U | New Super Mario Bros. U on an iPhone Duo with EspressU, JIT turned on through the Xbox 360 emulator's pairing. An 8.5-minute session on a cool phone, with an 8BitDo controller: 59.9 FPS on average, 100 of 103 measurements at 59.5 or more, lowest 48.3. The touch controls were also used. Ending a game by installing a new build counts for EspressU as a failed run, and after two it keeps a game on one CPU core: in a 2-minute session after that, 51.1 FPS on average, lowest 24.5 |
 | GameCube and Wii | New Super Mario Bros. Wii (Wii) and Super Smash Bros. Melee (GameCube) on an iPhone Duo with DolphiniOS, in sessions of 14 seconds to 1.5 minutes, each returning to the library. Title and menu screens at 59.3 to 60.0 FPS on Dolphin's own counter. JIT turned on through the Xbox 360 emulator's pairing; the debugger prepared the code region below 8 GB, 96 to 256 MB depending on the launch, in 66 to 144 ms per 64 MB piece |
-| Size | The app with all 56 ports, 21 Switch games and the four emulators is 8.0 GB, without discs: the ports take 3.2 GB, the Switch games 3.3 GB, the emulators 256 MB. A disc image is 7.8 to 8.7 GB |
+| Size | The app with all 56 ports, 22 Switch games and the six emulators is 8.3 GB, without discs: the ports take 3.2 GB, the Switch games 3.4 GB, the emulators 388 MB. A disc image is 7.8 to 8.7 GB |
 
 ### Known issues
 
@@ -247,16 +254,18 @@ It downloads NX2Apple at a fixed version, makes Xenith's changes in a copy and b
 
 ### 5. Add the emulators
 
-This step is optional as well. Without it the library has no emulated games. Their source is in this repository: [X360iOS](emulators/xbox360/X360iOS), our build of XeniOS, [ARMSX2](emulators/ps2/ARMSX2), [EspressU](emulators/wiiu/EspressU) and [DolphiniOS](emulators/wii/DolphiniOS). Each copy's `UPSTREAM.txt` says which commit it is.
+This step is optional as well. Without it the library has no emulated games. Their source is in this repository: [X360iOS](emulators/xbox360/X360iOS), our build of XeniOS, [ARMSX2](emulators/ps2/ARMSX2), [EspressU](emulators/wiiu/EspressU), [DolphiniOS](emulators/wii/DolphiniOS), [PPSSPP](emulators/psp/PPSSPP) and [MeloNX](emulators/switch/MeloNX). Each copy's `UPSTREAM.txt` says which commit it is.
 
 ```sh
 bash emulators/xbox360/build.sh
 bash emulators/ps2/build.sh
 bash emulators/wiiu/build.sh
 bash emulators/wii/build.sh
+bash emulators/psp/build.sh
+bash emulators/switch/build.sh
 ```
 
-Each copies its emulator's source to `local/emulators`, makes Xenith's changes there and builds the part. They need Xcode with its Metal toolchain, CMake, Ninja and Python 3, the PlayStation 2 part also [Rust](https://rustup.rs), and the Wii U part XcodeGen, pkg-config, autoconf, automake and libtool. The GameCube and Wii part needs only Xcode, CMake and Ninja; Xcode fetches two small Swift packages for it (AltKit and a collection layout). The first build of each fetches a few things the emulators' own builds fetch: X360iOS's script downloads `slangc` from Slang's releases, ARMSX2's build clones librashader and its Rust crates, and EspressU's fetches vcpkg and builds the libraries its core links (Boost, SDL, OpenSSL, curl and others). The Xbox 360 part also builds its host shader compiler from the same source the first time. Expect the first builds to take a long time.
+Each copies its emulator's source to `local/emulators`, makes Xenith's changes there and builds the part. They need Xcode with its Metal toolchain, CMake, Ninja and Python 3, the PlayStation 2 part also [Rust](https://rustup.rs), and the Wii U part XcodeGen, pkg-config, autoconf, automake and libtool. The GameCube and Wii part needs only Xcode, CMake and Ninja; Xcode fetches two small Swift packages for it (AltKit and a collection layout). The PSP part needs Xcode, CMake and Ninja, the Switch part Xcode and the [.NET 10 SDK](https://dotnet.microsoft.com), whose NuGet restore fetches the C# libraries MeloNX uses. The first build of each fetches a few things the emulators' own builds fetch: X360iOS's script downloads `slangc` from Slang's releases, ARMSX2's build clones librashader and its Rust crates, and EspressU's fetches vcpkg and builds the libraries its core links (Boost, SDL, OpenSSL, curl and others). The Xbox 360 part also builds its host shader compiler from the same source the first time. Expect the first builds to take a long time.
 
 The Xbox 360 part's JIT setup, which the other emulator parts use too, brings two app extensions, `org.xenith.ios.Tunnel` (a packet tunnel) and `org.xenith.ios.JITHelper`. Signing them needs App IDs of their own. The app then needs the extended virtual addressing, increased memory limit, increased debugging memory limit and Network Extension entitlements.
 
@@ -312,6 +321,8 @@ If you like the project, a ⭐ helps others find it.
 - [ARMSX2](https://github.com/ARMSX2/ARMSX2) and [PCSX2](https://pcsx2.net), the PlayStation 2 emulator
 - EspressU (https://espressu.dev), the Wii U emulator, with its Crema touch controls, built on [Cemu](https://cemu.info) and first based on MuffinEMU. Its source, as used here: [emulators/wiiu/EspressU](emulators/wiiu/EspressU)
 - [Dolphin](https://dolphin-emu.org) and [DolphiniOS](https://github.com/OatmealDome/dolphin-ios) by OatmealDome, in the [fork by bward-dev1](https://github.com/bward-dev1/dolphin-ios-revamped), the GameCube and Wii emulator
+- [PPSSPP](https://www.ppsspp.org) by Henrik Rydgård and contributors, the PSP emulator
+- [MeloNX](https://starforgejo.dev/projects/MeloNX) by Stossy11 and contributors, built on [Ryujinx](https://github.com/Ryujinx/Ryujinx), the Switch emulator
 - [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN) by the SideStore Team, Stossy11 and Magesh K, [StikJIT](https://github.com/StephenDev0/StikDebug) and [idevice](https://github.com/jkcoxson/idevice), which turn on JIT on the phone, with pairing code from [Lintra](https://github.com/ibuhs/Lintra)
 - [Pylux](https://github.com/ForWard-Technologies-LLC/Pylux) and Chiaki, the engine behind Remote Play
 - [SDL](https://www.libsdl.org), for windows and input
@@ -331,6 +342,10 @@ The PlayStation 2 emulator part is built from ARMSX2 and PCSX2, which are under 
 The Wii U emulator part is built from EspressU and Cemu. EspressU's own files are under the [EspressU Licence](emulators/wiiu/EspressU/LICENSES/EspressU-Licence.txt), its touch controls under the [Crema Licence](emulators/wiiu/EspressU/src/ios/App/Crema/LICENSE.txt), and the files from Cemu and MuffinEMU under the [MPL-2.0](emulators/wiiu/EspressU/LICENSE.txt); the libraries its core links keep their own licenses. Its source in [emulators/wiiu/EspressU](emulators/wiiu/EspressU) stays under those licenses, and every file Xenith's build changes says so below its header. The EspressU and Crema Licences allow non-commercial use only, ask that an app containing EspressU is published with its complete source under an open license, and ask for the credits "EspressU (https://espressu.dev)" and "Crema touch controls by EspressU (https://espressu.dev)" in the app, the README and the release notes, and for the lines "This product includes work by EspressU (https://espressu.dev)." and "This product includes Crema by EspressU (https://espressu.dev)." wherever the app's features are advertised. They do not allow those files to be relicensed, so they cannot come under the GPL-3.0: an app that contains both the Wii U part and the PlayStation 2 part cannot be passed on under both licenses. Build only one of the two into an app you give to others.
 
 The GameCube and Wii emulator part is built from Dolphin and DolphiniOS, which are under the [GPL-2.0-or-later](emulators/wii/DolphiniOS/LICENSES/GPL-2.0-or-later.txt), with some of Dolphin's own files under the BSD-3-Clause, MIT and CC0-1.0 licenses in the [same folder](emulators/wii/DolphiniOS/LICENSES), and from the libraries Dolphin links ([listed with their licenses](emulators/wii/DolphiniOS/Externals/licenses.md)) and MoltenVK under the Apache-2.0. Its source in [emulators/wii/DolphiniOS](emulators/wii/DolphiniOS) stays under those licenses, and every file Xenith's build changes says so, with the date, as the GPL asks. Anyone who passes on an app that contains the part has to follow the GPL, which covers the whole app. It goes together with the PlayStation 2 part, with the whole app under the GPL-3.0, but, like that part, not with the Wii U part.
+
+The PSP emulator part is built from PPSSPP, which is under the [GPL-2.0-or-later](emulators/psp/PPSSPP/LICENSE.TXT), and from the libraries in its `ext` folder that the part links, which keep their own licenses (FFmpeg's LGPL-2.1 among them). Its source in [emulators/psp/PPSSPP](emulators/psp/PPSSPP) stays under those licenses, and every file Xenith's build changes says so, with the date. As for the GameCube and Wii part, the GPL covers the whole app: it goes with the PlayStation 2 part but not with the Wii U part.
+
+The Switch emulator part is built from MeloNX and Ryujinx. Ryujinx's code is under the [MIT License](emulators/switch/MeloNX/LICENSE.txt); MeloNX's README says MeloNX is under the GPL-3.0. Its libraries are listed with their licenses in [THIRDPARTY.md](emulators/switch/MeloNX/distribution/legal/THIRDPARTY.md). Its source in [emulators/switch/MeloNX](emulators/switch/MeloNX) stays under those licenses, and every file Xenith's build changes says so, with the date. Taken as the GPL-3.0, it covers the whole app: it goes with the PlayStation 2 part but not with the Wii U part.
 
 PlayStation Remote Play in [apps/playstation](apps/playstation) is built on Pylux and Chiaki and is licensed under the [AGPL-3.0 with an OpenSSL exception](apps/playstation/Vendor/Chiaki/AGPL-3.0-only-OpenSSL.txt). Anyone who passes on an app that contains it has to follow that license. The engine's own dependencies have their licenses in [Vendor/Chiaki/Licenses](apps/playstation/Vendor/Chiaki/Licenses).
 

@@ -308,11 +308,11 @@ def core(source: Path) -> None:
            ("  fmt::format_to(std::back_inserter(buf), FMT_STRING(\"{:.{}f}\"),\n",
             "  fmt::format_to(std::back_inserter(buf), fmt::runtime(\"{:.{}f}\"),  // Xenith\n"))
 
-    # The core's own library (which DolphiniOS's app loads) leaves the two functions of Xenith's side to be found when
+    # The core's own library (which DolphiniOS's app loads) leaves the three functions of Xenith's side to be found when
     # it loads; the part itself is linked from the same pieces with Xenith's side in (build.sh, relink.py).
     change(source, "Source/iOS/Library/CMakeLists.txt",
            ('  LINK_FLAGS "-Wl,-all_load"\n',
-            '  LINK_FLAGS "-Wl,-all_load -Wl,-U,_XenithWiiTrace -Wl,-U,_XenithWiiJITDone"  # Xenith\n'))
+            '  LINK_FLAGS "-Wl,-all_load -Wl,-U,_XenithWiiTrace -Wl,-U,_XenithWiiJITDone -Wl,-U,_XenithWiiPictureMode"  # Xenith\n'))
 
     # MoltenVK, for its Vulkan renderer (Metal is its own), is next to the part in Xenith's Frameworks folder.
     change(source, "Source/Core/VideoBackends/Vulkan/VulkanLoader.cpp",
@@ -409,6 +409,35 @@ bool XenithWiiAsksCalibration(void);
 }
 #endif
 """
+
+
+def picture(source: Path) -> None:
+    # Xenith's Picture setting for GameCube and Wii games (Fit, Fill, Zoom), in landscape: Fill stretches the picture
+    # over the screen, Zoom keeps its shape and cuts off what does not fit. Fit is Dolphin's own placement.
+    change(source, "Source/Core/VideoCommon/Present.cpp",
+           ("void Presenter::UpdateDrawRectangle()\n{\n",
+            "}  // namespace VideoCommon\n\n"
+            "extern \"C\" int XenithWiiPictureMode(void);  // Xenith (XenithWii.mm): 0 Fit, 1 Fill, 2 Zoom\n\n"
+            "namespace VideoCommon\n{\n"
+            "void Presenter::UpdateDrawRectangle()\n{\n"),
+           ("  m_target_rectangle.left = static_cast<int>(std::round(win_width / 2.0 - int_draw_width / 2.0));\n",
+            "  // Xenith: Fill or Zoom, as Xenith's settings have it, when the screen is on its side.\n"
+            "  if (const int xenith = XenithWiiPictureMode();\n"
+            "      xenith && win_width > win_height && int_draw_width > 0 && int_draw_height > 0)\n"
+            "  {\n"
+            "    if (xenith == 1)\n"
+            "    {\n"
+            "      int_draw_width = static_cast<int>(win_width);\n"
+            "      int_draw_height = static_cast<int>(win_height);\n"
+            "    }\n"
+            "    else\n"
+            "    {\n"
+            "      const float zoom = std::max(win_width / int_draw_width, win_height / int_draw_height);\n"
+            "      int_draw_width = static_cast<int>(std::round(int_draw_width * zoom));\n"
+            "      int_draw_height = static_cast<int>(std::round(int_draw_height * zoom));\n"
+            "    }\n"
+            "  }\n\n"
+            "  m_target_rectangle.left = static_cast<int>(std::round(win_width / 2.0 - int_draw_width / 2.0));\n"))
 
 
 def app(source: Path) -> None:
@@ -581,6 +610,7 @@ def main() -> None:
         sys.exit(f"stage.py: {source} is not DolphiniOS's source")
     copy_tree(source, out)
     core(source)
+    picture(source)
     app(source)
     for name in sorted(CHANGED):
         write(out / name, noted(name, TEXTS[name]))

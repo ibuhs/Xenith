@@ -11,6 +11,8 @@
 
 #import <UIKit/UIKit.h>
 
+#include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 
@@ -265,9 +267,30 @@ NSArray<NSDictionary*>* Rebased(NSArray<NSDictionary*>* games) {
 }
 }  // namespace
 
+// In Cemu.framework, read by its picture placement (LatteRenderTarget.cpp).
+extern "C" std::atomic<int> XenithWiiUPicture;
+
+// Xenith's Picture setting for this console's games (Settings, the emulator's section, Picture): 0 Fit, 1 Fill, 2 Zoom.
+// Read when the part opens and again whenever defaults change, on the thread that changed them: never queued to the
+// main thread, which a defaults write elsewhere would then wait for.
+static void ReadPicture() {
+  NSUserDefaults* defaults = [[NSUserDefaults alloc] initWithSuiteName:@"org.xenith.emulator.wiiu"];
+  XenithWiiUPicture.store(int(std::clamp<NSInteger>([defaults integerForKey:@"XenithPicture"], 0, 2)), std::memory_order_relaxed);
+}
+
+static void WatchPicture() {
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    ReadPicture();
+    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
+                                                usingBlock:^(NSNotification*) { ReadPicture(); }];
+  });
+}
+
 @implementation XenithWiiU
 
 + (void)openWithDocuments:(NSURL*)documents library:(NSURL*)library host:(id<XenithEmulatorHost>)host {
+  WatchPicture();
   g_documents = Folder(documents.path, @"");
   g_library = Folder(library.path, @"");
   g_host = host;

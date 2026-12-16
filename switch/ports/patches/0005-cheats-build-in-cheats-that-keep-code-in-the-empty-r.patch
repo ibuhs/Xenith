@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Xenith <xenith@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 21:50:45 -0500
-Subject: [PATCH 5/8] cheats: build in cheats that keep code in the empty rest
- of the last text page
+Subject: [PATCH 05/10] cheats: build in cheats that keep code in the empty
+ rest of the last text page
 
 Their branch targets lie between the end of .text and the page end (Red Dead Redemption 1.0.4 'Infinite Health',
 Pokemon Scarlet 1.1.0 battle and item cheats): the baker refused them as out of range. The rest of the page is zero

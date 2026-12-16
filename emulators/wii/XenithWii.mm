@@ -14,6 +14,7 @@
 #include <atomic>
 #include <csignal>
 #include <cstdarg>
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <sys/ucontext.h>
@@ -288,9 +289,34 @@ uint32_t Big32(const uint8_t* p) {
 
 }  // namespace
 
+static std::atomic<int> g_picture{0};
+
+// Asked by Dolphin's presenter for every frame it places (Source/Core/VideoCommon/Present.cpp).
+extern "C" int XenithWiiPictureMode(void) {
+  return g_picture.load(std::memory_order_relaxed);
+}
+
+// Xenith's Picture setting for this console's games (Settings, the emulator's section, Picture): 0 Fit, 1 Fill, 2 Zoom.
+// Read when the part opens and again whenever defaults change, on the thread that changed them: never queued to the
+// main thread, which a defaults write elsewhere would then wait for.
+static void ReadPicture() {
+  NSUserDefaults* defaults = [[NSUserDefaults alloc] initWithSuiteName:@"org.xenith.emulator.wii"];
+  g_picture.store(int(std::clamp<NSInteger>([defaults integerForKey:@"XenithPicture"], 0, 2)), std::memory_order_relaxed);
+}
+
+static void WatchPicture() {
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    ReadPicture();
+    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
+                                                usingBlock:^(NSNotification*) { ReadPicture(); }];
+  });
+}
+
 @implementation XenithWii
 
 + (void)openWithDocuments:(NSURL*)documents library:(NSURL*)library host:(id<XenithEmulatorHost>)host {
+  WatchPicture();
   g_documents = Folder(documents.path, @"");
   g_library = Folder(library.path, @"");
   g_host = host;

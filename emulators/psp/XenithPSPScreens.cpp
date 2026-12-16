@@ -1,0 +1,24 @@
+// Xenith's PSP part: the PPSSPP screens the glue opens (XenithPSP.mm), in C++ of their own, as PPSSPP's UIScreen class
+// and UIKit's cannot be in one file. Built with PPSSPP's iOS code (stage.py).
+
+#include <string>
+
+#include "Common/File/Path.h"
+#include "Common/System/System.h"
+#include "Common/UI/ScreenManager.h"
+#include "UI/GameScreen.h"
+#include "UI/GameSettingsScreen.h"
+
+extern ScreenManager *g_screenManager;
+
+// PPSSPP's settings, or the page of one game, over its main screen; on PPSSPP's UI thread.
+extern "C" void XenithPSPOpenScreen(const char *game) {
+	const std::string path = game ? game : "";
+	System_RunOnMainThread([path]() {
+		if (path.empty()) {
+			g_screenManager->push(new GameSettingsScreen(Path()));
+		} else {
+			g_screenManager->push(new GameScreen(Path(path), false));
+		}
+	});
+}

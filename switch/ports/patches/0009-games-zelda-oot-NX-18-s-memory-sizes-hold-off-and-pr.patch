@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Xenith <xenith@localhost>
+Date: Tue, 15 Dec 2026 23:06:21 -0500
+Subject: [PATCH 09/10] games/zelda-oot: NX 18's memory sizes, hold off and
+ present snapshots
+
+From kencalx/NX18 (dm/games/0400486024DEC000), which tuned this game on an
+iPhone 18 Pro Max: a 16 GiB alias region (8 GiB ran out at the Master
+Sword's cutscene after long sessions, HookLink c03d45bd6), fps_hold off and
+present_snap on (its owner's runs felt better). Our Mac run from a new game
+to Link's house held 60 fps before the change.
+---
+ dm/games/0400486024DEC000/game.tsv | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/dm/games/0400486024DEC000/game.tsv b/dm/games/0400486024DEC000/game.tsv
+index 5fe097d..0802bd0 100644
+--- a/dm/games/0400486024DEC000/game.tsv
++++ b/dm/games/0400486024DEC000/game.tsv
+@@ -25,8 +25,10 @@ zip_store	.zs:.bwav:.webm:.metallib
+ # ---- Memory ----
+ # The Switch 2 leaves games 9 GB of its 12 GB (Donkey Kong Bananza's figure). The NPDM declares 48 MB of system resource, so virtual address memory is on.
+ # 256 MiB in front + 8 GiB heap + 256 MiB stacks + 8 GiB alias region. At 4 GiB the Chamber of Sages transition runs out of room for a 50.03 MiB address region (#3103).
+-mem_reserve	0x420000000
+-mem_alias	0x200000000
++# From NX 18 (kencalx/NX18, dm/games/0400486024DEC000): an alias region of 16 GiB. At 8 GiB, after long sessions of area
++# changes, it ran out at the Master Sword's cutscene (HookLink c03d45bd6); the reserve grows with it.
++mem_reserve	0x620000000
++mem_alias	0x400000000
+ mem_map_limit	on
+ mem_stack	0x10000000
+ app_pool	0x240000000
+@@ -40,6 +42,11 @@ shader_note	Ocarina of Time shaders
+ # The game steps its time by a frame ratio, its base rate / its frame rate, whatever the frame took: frames longer than a vsync played in slow motion. The ratio takes the host's
+ # frame step instead (MATCH_FRAME_STEP in patches.py, found by its function on any build that keeps it): 1 vsync at 60 fps, 2 when 60 does not hold, so game time = real time
+ fps_target	60
++# From NX 18: on an iPhone 18 Pro Max the game felt better with every frame shown as soon as it is ready than with the
++# hold's stays at 30 fps (its owner's runs, X1.0). DM_FPS_HOLD=on turns the hold back on
++fps_hold	off
++# From NX 18: present snapshots helped a little in two runs on that iPhone (hold off). DM_PRESENT_SNAP=0 turns them off
++present_snap	on
+ 
+ # ---- Graphics ----
+ draw_barriers	game

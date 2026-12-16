@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Xenith <xenith@localhost>
+Date: Tue, 15 Dec 2026 23:35:46 -0500
+Subject: [PATCH 10/10] games/zelda-oot: keep the 8 GiB alias region in the
+ profile
+
+On iOS with the large address space the host already makes it 16 GiB, NX 18's
+size, after probing (hle_svc.c), and falls back to 8 GiB when the probe fails.
+A 16 GiB profile value skipped that probe and its fallback.
+---
+ dm/games/0400486024DEC000/game.tsv | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/dm/games/0400486024DEC000/game.tsv b/dm/games/0400486024DEC000/game.tsv
+index 0802bd0..7ff99ad 100644
+--- a/dm/games/0400486024DEC000/game.tsv
++++ b/dm/games/0400486024DEC000/game.tsv
+@@ -25,10 +25,11 @@ zip_store	.zs:.bwav:.webm:.metallib
+ # ---- Memory ----
+ # The Switch 2 leaves games 9 GB of its 12 GB (Donkey Kong Bananza's figure). The NPDM declares 48 MB of system resource, so virtual address memory is on.
+ # 256 MiB in front + 8 GiB heap + 256 MiB stacks + 8 GiB alias region. At 4 GiB the Chamber of Sages transition runs out of room for a 50.03 MiB address region (#3103).
+-# From NX 18 (kencalx/NX18, dm/games/0400486024DEC000): an alias region of 16 GiB. At 8 GiB, after long sessions of area
+-# changes, it ran out at the Master Sword's cutscene (HookLink c03d45bd6); the reserve grows with it.
+-mem_reserve	0x620000000
+-mem_alias	0x400000000
++# 8 GiB here; on an iPhone with the large address space (Xenith's increased-memory-limit) the host makes it 16 GiB, as
++# NX 18 sets it (8 GiB ran out at the Master Sword's cutscene after long sessions there), and falls back to 8 if the
++# probe fails (hle_svc.c ios_alias_expand_allowed). 16 GiB here would skip the probe and its fallback.
++mem_reserve	0x420000000
++mem_alias	0x200000000
+ mem_map_limit	on
+ mem_stack	0x10000000
+ app_pool	0x240000000

@@ -49,6 +49,11 @@ static XenithEmulatorGameKey const XenithEmulatorGameConsole = @"console";    //
 static XenithEmulatorGameKey const XenithEmulatorGameConsoleName = @"consoleName";  // NSString, the name on the tab
                                                                             // of a console Xenith has no name for
                                                                             // ("Nintendo 64")
+// An entry with `setup` is not a game but a tile that imports something the emulator needs (keys, firmware): Xenith
+// opens the file picker for these types (NSArray of UTType identifiers) and gives what is picked to
+// addFile:forSetup:, with the entry's path. Its `note` (NSString) is shown under the title ("Not imported yet").
+static XenithEmulatorGameKey const XenithEmulatorGameSetup = @"setup";
+static XenithEmulatorGameKey const XenithEmulatorGameNote = @"note";
 
 @protocol XenithEmulatorPart <NSObject>
 // Called once, before anything else. `documents` is where the part keeps what the player sees in Files,
@@ -83,6 +88,12 @@ static XenithEmulatorGameKey const XenithEmulatorGameConsoleName = @"consoleName
 // Attaches the debugger to the app for another emulator, even when this one's JIT is already set up; `done` on the
 // main thread once a debugger is attached (or with what went wrong). The other emulator then detaches it.
 + (void)attachJIT:(void (^)(BOOL attached, NSString* _Nullable problem))done;
+// A file picked from one of the part's setup tiles (see XenithEmulatorGameSetup), taken as what the tile imports
+// whatever its name; as addFile otherwise.
++ (void)addFile:(NSURL*)file
+       forSetup:(NSString*)item
+       progress:(void (^)(double done))progress
+           done:(void (^)(NSString* _Nullable problem))done;
 @end
 
 NS_ASSUME_NONNULL_END

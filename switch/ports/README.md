@@ -124,6 +124,8 @@ The engine is a git repository of its own in `local/nx2apple/engine`. The tag `x
 | 0006 | Pokémon Shining Pearl 1.0.0 passes the check of its game data |
 | 0007 | Cheats and the 60 FPS option no longer share a memory page, which stopped a game at launch |
 | 0008 | Donkey Kong Country Returns HD 1.0.0 fits the iPhone's address space |
+| 0009 | The Legend of Zelda: Ocarina of Time (Switch 2) takes NX 18's settings for it: a memory region twice as large (NX 18 found the smaller one ran out after long sessions) and its frame presentation |
+| 0010 | Ocarina of Time leaves that region's size to the engine, which uses NX 18's size when the iPhone allows it and the smaller one when not |
 
 Every game has to match the engine version of Xenith's Switch part. Moving to a newer one means changing [upstream.txt](../upstream.txt), running `setup` again without the old `local/nx2apple`, and building both Xenith and the games again.
 

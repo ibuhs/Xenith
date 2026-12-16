@@ -20,7 +20,10 @@ extern NSNotificationName const SwitchGamesChanged;
 void OpenSwitchPart();
 bool HasSwitchPart();
 
-inline bool IsSwitch(const Game& game) { return game.console == "switch" || game.console == "switch2"; }
+// A native Switch game. An emulated one (MeloNX's) has the same console tab but an emulator: not this.
+inline bool IsSwitch(const Game& game) {
+  return game.emulator.empty() && (game.console == "switch" || game.console == "switch2");
+}
 // The addresses stay valid.
 const std::vector<const Game*>& SwitchGames();
 bool SwitchReady(const Game& game);
@@ -49,5 +52,9 @@ bool IsSwitchFolder(const std::filesystem::path& folder);
 // Copies the data, saves and cheats of the games Xenith has. What is already here is kept. Not on the main thread.
 void ImportSwitchFolder(const std::filesystem::path& folder, NSMutableArray<NSString*>* notes, const std::function<bool()>& stopped);
 void ReloadSwitchGames();
+// Whether a game's data (its RomFS image, add-on content, compiled shaders) is here, and removing it. Saves, cheats
+// and settings stay; the game can be given its data again. Main thread, then ReloadSwitchGames.
+bool HasSwitchData(const Game& game);
+void RemoveSwitchData(const Game& game);
 
 }  // namespace xenith

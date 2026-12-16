@@ -231,6 +231,15 @@ void OpenGitHub() {
           line:console == "xbox360" ? @"Graphics, controls, profiles, JIT and the on-device VPN, storage and conversion to ZAR."
                                     : @"Graphics, controls and the emulator's other options." value:nil image:nil
         action:^{ xenith::OpenEmulatorSettings(console, ^{ [weakSelf changed]; }); }];
+    if (console == "psp" || console == "wii" || console == "wiiu") {
+      // Read by the part (its Picture setting): the part of GameCube and Wii is "wii".
+      NSUserDefaults* part = [[NSUserDefaults alloc] initWithSuiteName:Str("org.xenith.emulator." + console)];
+      [self row:@"Picture"
+           help:@"On its side. Fill stretches the picture over the whole screen. Zoom keeps its shape and cuts off the "
+                @"edges, where some games have their map, score or money."
+        choices:@[ @"Fit", @"Fill", @"Zoom" ] chosen:std::clamp<NSInteger>([part integerForKey:@"XenithPicture"], 0, 2)
+         action:^(NSInteger index) { [part setInteger:index forKey:@"XenithPicture"]; }];
+    }
     [self text:[NSString stringWithFormat:@"For the games %@ plays. The native games keep their own settings.", emulator.maker]];
   }
 

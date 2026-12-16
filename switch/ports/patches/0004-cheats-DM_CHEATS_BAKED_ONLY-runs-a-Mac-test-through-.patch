@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Xenith <xenith@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 21:26:33 -0500
-Subject: [PATCH 4/8] cheats: DM_CHEATS_BAKED_ONLY runs a Mac test through the
- iPhone's cheat path
+Subject: [PATCH 04/10] cheats: DM_CHEATS_BAKED_ONLY runs a Mac test through
+ the iPhone's cheat path
 
 On the Mac a code cheat is written through the writable alias of main, which refuses the words a baked trampoline replaced, so a build with
 baked cheats could not be tested there. With the switch no alias is mapped and the trampolines are used, as on the iPhone.

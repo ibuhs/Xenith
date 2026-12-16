@@ -35,11 +35,14 @@ const Known kKnown[] = {
     {{"ps2", @"PlayStation 2", @"ARMSX2"}, @"XenithPS2"},
     {{"wiiu", @"Wii U", @"EspressU"}, @"XenithWiiU"},
     {{"wii", @"GameCube and Wii", @"DolphiniOS"}, @"XenithWii"},
+    {{"psp", @"PSP", @"PPSSPP"}, @"XenithPSP"},
+    {{"switch", @"Switch", @"MeloNX"}, @"XenithMeloNX"},
 };
 
-// One room below 8 GB for the JIT of whichever emulator's game runs (the debugger reaches no higher on iOS 27): lent
-// to the emulator while its game runs and given back when it ends, so that each has all of it. Taken once, after the
-// parts have loaded; the PlayStation 2 part keeps a room of its own, which ARMSX2 maps for the whole session.
+// One room below 8 GB for the emulators' JIT (the debugger reaches no higher on iOS 27). Taken when Xenith starts,
+// before the parts' libraries and the heap fill that range (taken after them it was 96 to 320 MB on an iPhone Duo),
+// from the top of the largest gap, so the bottom stays free for the parts' libraries and for the 320 MB the PlayStation
+// 2 part reserves for ARMSX2 when it loads.
 // Below 8 GB for the emulators' JIT (StikDebug drops the high bits of an address on iOS 27). Code the debugger has
 // prepared stays for the life of the process: it can be neither unmapped nor mapped over (Permission denied). So the
 // room is not lent in turn but shared out: each emulator that asks gets a part of its own for the session, and its
@@ -56,13 +59,21 @@ struct JITRoom {
   uintptr_t start = 0;
   size_t size = 0;
   size_t used = 0;
-  std::array<JITShare, 2> shares{{{"GameCube and Wii", size_t(96) << 20, size_t(16) << 20}, {"Wii U", size_t(128) << 20, size_t(128) << 20}}};
+  std::string taken;  // what TakeJITRoom found, for the log once it is open
+  std::array<JITShare, 4> shares{{{"GameCube and Wii", size_t(96) << 20, size_t(16) << 20},
+                                  {"Wii U", size_t(128) << 20, size_t(128) << 20},
+                                  {"PSP", size_t(32) << 20, size_t(16) << 20},
+                                  {"Switch", size_t(128) << 20, size_t(64) << 20}}};  // MeloNX's code cache
 };
 JITRoom g_jit_room;
 
 void TakeJITRoom() {
+  if (g_jit_room.start) {
+    return;
+  }
   constexpr uintptr_t kLow = uintptr_t(1) << 32, kHigh = uintptr_t(1) << 33;
-  constexpr size_t kMost = size_t(512) << 20, kLeast = size_t(96) << 20, kStep = size_t(16) << 20;
+  constexpr size_t kMost = size_t(1024) << 20, kLeast = size_t(96) << 20, kStep = size_t(16) << 20;
+  constexpr size_t kLeave = size_t(640) << 20;  // below the room: the parts' libraries and ARMSX2's 320 MB
   uintptr_t best_start = 0;
   size_t best = 0;
   for (uintptr_t cursor = kLow; cursor < kHigh;) {
@@ -83,21 +94,26 @@ void TakeJITRoom() {
     }
     cursor = address + size;
   }
-  const size_t size = std::min(best, kMost) & ~(kStep - 1);
-  void* room = size >= kLeast ? mmap(reinterpret_cast<void*>(best_start), size, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0)
-                              : MAP_FAILED;
-  if (room != MAP_FAILED && room != reinterpret_cast<void*>(best_start)) {
+  const size_t size = std::min(best > kLeave * 2 ? best - kLeave : best / 2, kMost) & ~(kStep - 1);
+  const uintptr_t start = (best_start + best - size) & ~uintptr_t(kStep - 1);  // the top of the gap
+  void* room = size >= kLeast && start >= best_start
+                   ? mmap(reinterpret_cast<void*>(start), size, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0)
+                   : MAP_FAILED;
+  if (room != MAP_FAILED && room != reinterpret_cast<void*>(start)) {  // taken meanwhile: never map over anything
     munmap(room, size);
     room = MAP_FAILED;
   }
   if (room == MAP_FAILED) {
-    xenith::Log(std::format("JIT room: none below 8 GB (largest gap {} MB)", best >> 20));
+    g_jit_room.taken = std::format("JIT room: none below 8 GB (largest gap {} MB)", best >> 20);
     return;
   }
-  g_jit_room.start = best_start;
+  g_jit_room.start = start;
   g_jit_room.size = size;
-  xenith::Log(std::format("JIT room: {} MB at {:#x}", size >> 20, best_start));
+  g_jit_room.taken = std::format("JIT room: {} MB at {:#x}, at the top of a gap of {} MB", size >> 20, start, best >> 20);
 }
+
+// As Xenith starts, before main(): only its own program and the system's libraries are there yet.
+__attribute__((constructor)) void TakeJITRoomEarly() { TakeJITRoom(); }
 
 }  // namespace
 
@@ -291,16 +307,28 @@ void ReadGames() {
       }
       game.file = path;
       game.title = Text(entry[XenithEmulatorGameTitle]);
+      game.setup.clear();
+      if (NSArray* types = entry[XenithEmulatorGameSetup]; [types isKindOfClass:NSArray.class]) {
+        for (NSString* type in types) {
+          game.setup.push_back(Text(type));
+        }
+        if (game.setup.empty()) {
+          game.setup.push_back("public.data");
+        }
+      }
       game.title_id = Upper(Text(entry[XenithEmulatorGameID]));
       game.id = std::format("emu-{}-{}", part.emulator.console,
                             game.title_id.empty() ? Short(path) : game.title_id + "-" + Short(path));
       std::ranges::transform(game.id, game.id.begin(), [](unsigned char c) { return char(std::tolower(c)); });
       game.genre = [NSString stringWithFormat:@"%@ emulator", PartOf(game) ? PartOf(game)->emulator.maker
                                                                               : part.emulator.maker].UTF8String;
+      if (NSString* note = entry[XenithEmulatorGameNote]; [note isKindOfClass:NSString.class] && note.length) {
+        game.genre = Text(note);
+      }
       if (NSData* icon = entry[XenithEmulatorGameIcon]; [icon isKindOfClass:NSData.class]) {
         part.icons[path] = [UIImage imageWithData:icon];
       }
-      if (!game.title_id.empty() && natives.count(game.title_id)) {
+      if (game.setup.empty() && !game.title_id.empty() && natives.count(game.title_id)) {
         g_copies[game.title_id] = &game;  // played natively; the emulator's copy is offered on its page
       } else {
         g_listed.push_back(&game);
@@ -668,7 +696,8 @@ void OpenEmulators() {
   for (const Known& known : kKnown) {
     load(known);
   }
-  TakeJITRoom();  // once the parts' libraries have their places
+  TakeJITRoom();  // taken as Xenith started; again here only if that found no room
+  Log(g_jit_room.taken);
   g_uncaught_before = NSGetUncaughtExceptionHandler();
   NSSetUncaughtExceptionHandler(&LogUncaught);
   ReadGames();
@@ -830,6 +859,63 @@ void OpenEmulatedGamePage(const Game& game, void (^closed)(void)) {
   }, closed);
 }
 
+std::string DeleteEmulatedGame(const Game& game) {
+  const Part* part = PartOf(game);
+  if (!part) {
+    return "No emulator in Xenith plays this game.";
+  }
+  if (EmulatedGameRunning()) {
+    return "Quit the game that is running first.";
+  }
+  std::error_code ec;
+  const fs::path file = fs::weakly_canonical(game.file, ec), root = fs::weakly_canonical(Root(part->emulator), ec);
+  const fs::path inside = file.lexically_relative(root);
+  if (game.file.empty() || inside.empty() || *inside.begin() == ".." || *inside.begin() == ".") {
+    return "This game's file is not in Xenith's own folder (it may be in your linked folder), so Xenith leaves it. "
+           "Delete it in the Files app.";
+  }
+  std::vector<fs::path> gone{file};
+  const std::string stem = file.stem().string();
+  std::string ending = file.extension().string();
+  std::ranges::transform(ending, ending.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+  if (ending == ".cue" || ending == ".bin") {  // a disc image in two files
+    for (const char* other : {".cue", ".bin", ".CUE", ".BIN"}) {
+      gone.push_back(file.parent_path() / (stem + other));
+    }
+  }
+  for (const auto& art : fs::directory_iterator(file.parent_path() / ".boxart", ec)) {  // EspressU's covers
+    if (art.path().filename().string().starts_with(stem + ".")) {
+      gone.push_back(art.path());
+    }
+  }
+  uint64_t freed = 0;
+  for (const fs::path& each : gone) {
+    std::error_code problem;
+    if (!fs::exists(each, problem)) {
+      continue;
+    }
+    if (fs::is_directory(each, problem)) {
+      for (const auto& inner : fs::recursive_directory_iterator(each, problem)) {
+        std::error_code size;
+        freed += inner.is_regular_file(size) ? inner.file_size(size) : 0;
+      }
+    } else {
+      freed += fs::file_size(each, problem);
+    }
+    fs::remove_all(each, problem);
+  }
+  if (fs::exists(file, ec)) {
+    return "The file could not be deleted.";
+  }
+  xenith::Log(std::format("deleted {} ({}, {} MB)", game.id, file.filename().string(), freed >> 20));
+  return "";
+}
+
+const Emulator* EmulatorOf(const Game& game) {
+  const Part* part = PartOf(game);
+  return part ? &part->emulator : nullptr;
+}
+
 const Emulator* EmulatorFor(const fs::path& file) {
   NSURL* url = [NSURL fileURLWithPath:Str(file.string())];
   // The later parts first: their checks are narrower (the Xbox 360 part takes any folder, the Wii U part only one
@@ -842,7 +928,8 @@ const Emulator* EmulatorFor(const fs::path& file) {
   return nullptr;
 }
 
-std::string AddToEmulator(const Emulator& emulator, const fs::path& file, const std::function<void(double)>& progress) {
+std::string AddToEmulator(const Emulator& emulator, const fs::path& file, const std::function<void(double)>& progress,
+                          const std::string& setup) {
   __block Class<XenithEmulatorPart> part = nil;
   dispatch_sync(dispatch_get_main_queue(), ^{
     for (const Part& each : g_parts) {
@@ -854,16 +941,24 @@ std::string AddToEmulator(const Emulator& emulator, const fs::path& file, const 
   if (!part) {
     return "no emulator for it";
   }
+  if (!setup.empty() && ![(id)part respondsToSelector:@selector(addFile:forSetup:progress:done:)]) {
+    return "the emulator takes no such file";
+  }
   dispatch_semaphore_t finished = dispatch_semaphore_create(0);
   __block NSString* problem = nil;
   const auto report = progress;
   NSURL* url = [NSURL fileURLWithPath:Str(file.string())];
+  NSString* item = setup.empty() ? nil : Str(setup);
   dispatch_async(dispatch_get_main_queue(), ^{
-    [part addFile:url progress:^(double share) { report(share); }
-             done:^(NSString* text) {
-               problem = text;
-               dispatch_semaphore_signal(finished);
-             }];
+    void (^finish)(NSString*) = ^(NSString* text) {
+      problem = text;
+      dispatch_semaphore_signal(finished);
+    };
+    if (item) {
+      [part addFile:url forSetup:item progress:^(double share) { report(share); } done:finish];
+    } else {
+      [part addFile:url progress:^(double share) { report(share); } done:finish];
+    }
   });
   dispatch_semaphore_wait(finished, DISPATCH_TIME_FOREVER);
   Log(std::format("add {} to the {} emulator: {}", file.filename().string(), emulator.console,

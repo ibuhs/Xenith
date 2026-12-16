@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Xenith <xenith@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 20:26:34 -0500
-Subject: [PATCH 3/8] host: free a big stack only when its thread is gone
+Subject: [PATCH 03/10] host: free a big stack only when its thread is gone
 
 A game thread that leaves from inside its big stack (pthread_exit at the teardown) stays on it while its remaining thread-specific
 destructors run. bs_drain_retired only looked at the calling thread's own sp, so another thread's exit or the teardown could unmap it:

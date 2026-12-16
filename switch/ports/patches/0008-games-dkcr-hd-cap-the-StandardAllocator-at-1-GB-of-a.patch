@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Xenith <xenith@localhost>
 Date: Sun, 13 Dec 2026 23:49:06 -0500
-Subject: [PATCH 8/8] games/dkcr-hd: cap the StandardAllocator at 1 GB of
+Subject: [PATCH 08/10] games/dkcr-hd: cap the StandardAllocator at 1 GB of
  address space
 
 Version 1.0.0 asks for 3.14 GB; with Unity's regions the first 15 s reach

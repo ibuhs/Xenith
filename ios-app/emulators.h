@@ -59,10 +59,18 @@ bool EmulatorPageIsOpen();
 // Whether an emulator takes a file the player picked, which no native port is made from.
 const Emulator* EmulatorFor(const std::filesystem::path& file);
 // Adds it to that emulator's library; waits until it is done. `progress` gets a share from 0 to 1. Returns an empty
-// text when it worked, or what went wrong. Not on the main thread.
+// text when it worked, or what went wrong. Not on the main thread. With `setup`, the file is for that setup tile of
+// the emulator's (Game::setup), whatever its name.
 std::string AddToEmulator(const Emulator& emulator, const std::filesystem::path& file,
-                          const std::function<void(double)>& progress);
+                          const std::function<void(double)>& progress, const std::string& setup = "");
+// The emulator a game or setup tile belongs to; main thread.
+const Emulator* EmulatorOf(const Game& game);
 // Reads the lists again, after an import; main thread.
 void ReloadEmulatedGames();
+// Deletes an emulated game's file (or folder) and what belongs to it (the other half of a .cue/.bin, the emulator's
+// box art for it); its saves stay with the emulator. Only inside the emulator's own folder: a file in the linked
+// folder, or a native game's disc, is never deleted. Returns an empty text when it worked; main thread, then
+// ReloadEmulatedGames.
+std::string DeleteEmulatedGame(const Game& game);
 
 }  // namespace xenith

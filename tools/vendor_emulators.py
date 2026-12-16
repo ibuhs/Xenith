@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Copies the emulators' source into this repository, so that Xenith builds without fetching them.
 
-    usage: vendor_emulators.py [xbox360|ps2|wiiu|wii ...] [--xbox360 <X360iOS checkout>] [--ps2 <ARMSX2 checkout>]
-                               [--wiiu <EspressU checkout>] [--wii <DolphiniOS checkout>]
+    usage: vendor_emulators.py [xbox360|ps2|wiiu|wii|psp|switch ...] [--xbox360 <X360iOS checkout>] [--ps2 <ARMSX2 checkout>]
+                               [--wiiu <EspressU checkout>] [--wii <DolphiniOS checkout>] [--psp <PPSSPP checkout>]
+                               [--switch <MeloNX checkout>]
 
 Takes each checkout's files as git sees them (tracked files as they are on disk, and new files git does not
 ignore), leaves out the folders its iOS build does not read (other platforms, desktop apps, tests), and writes
@@ -98,6 +99,41 @@ EMULATORS = {
         # desktop app, FFmpeg for Windows, Google Test, and Android's Adreno driver loader.
         "submodules": {"fetched_by_build": [], "not_used": ["Externals/Qt", "Externals/FFmpeg-bin", "Externals/gtest",
                                                             "Externals/libadrenotools"]},
+    },
+    "psp": {
+        "name": "PPSSPP",
+        "default": ROOT.parent.parent.parent / "ppsspp",
+        "url": "https://github.com/hrydgard/ppsspp",
+        # Its shared code includes headers of the Android, Windows and UWP apps on every platform, so those stay.
+        "leave_out": [
+            "Qt",                             # the Qt desktop app
+        ],
+        # Its libraries are submodules, copied in at their commits; these its iOS build never reads: the PSP and
+        # frame tests, the libretro core's library, Android's Adreno driver loader and audio, Discord's desktop library
+        # and the macOS SDL. (OpenXR stays: its headers are read on every platform.)
+        "submodules": {"fetched_by_build": [], "not_used": ["pspautotests", "frametests", "libretro/libretro-common",
+                                                            "ext/libadrenotools", "ext/oboe",
+                                                            "ext/discord-rpc", "SDL/macOS"]},
+    },
+    "switch": {
+        "name": "MeloNX",
+        "default": ROOT.parent.parent.parent / "MeloNX",
+        "url": "https://starforgejo.dev/projects/MeloNX",
+        # The iOS app (src/MeloNX) links one library made from the C# projects (src/Ryujinx.Library). Left out: Ryujinx's
+        # desktop app, the tests, the desktop packaging and the forge's workflows.
+        "leave_out": [
+            "src/Ryujinx",                    # the Avalonia desktop app
+            "src/Ryujinx.Tests",
+            "src/Ryujinx.Tests.Memory",
+            "src/Ryujinx.Tests.Unicorn",
+            "distribution/linux",
+            "distribution/windows",
+            "distribution/macos",
+            ".forgejo",
+            "build",                          # a local build's output
+        ],
+        "keep": ["src/Ryujinx/Ryujinx.ico"],    # every C# project's icon
+        "submodules": {"fetched_by_build": [], "not_used": []},
     },
 }
 
@@ -222,6 +258,7 @@ def vendor(console: str, checkout: Path) -> None:
     lines = [
         f"{spec['name']}: {spec['url']}",
         f"Commit: {commit}",
+        f"Describe: {git(checkout, 'describe', '--always', '--tags').strip()}",
         f"Copied: {datetime.date.today().isoformat()}, by tools/vendor_emulators.py",
         "",
         "Left out (not read by the iOS build): " + ", ".join(spec["leave_out"]),

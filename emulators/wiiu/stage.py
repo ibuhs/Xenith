@@ -247,6 +247,37 @@ def main() -> None:
 
     # --- the core (Cemu.framework) ---
 
+    # Xenith's Picture setting for Wii U games (Fit, Fill, Zoom), set by the part (XenithWiiU.mm), in landscape: Fill
+    # stretches the TV picture over the screen, Zoom keeps its shape and cuts off what does not fit (EspressU's Metal
+    # renderer cuts its scissor to the drawable). Fit is Cemu's own placement.
+    change(source, out, "src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp",
+           ("void LatteRenderTarget_getScreenImageArea(sint32* x, sint32* y, sint32* width, sint32* height, sint32* fullWidth, sint32* fullHeight, bool padView)\n{\n",
+            "// Xenith: 0 Fit, 1 Fill, 2 Zoom, as Xenith's settings have it.\n"
+            "extern \"C\" __attribute__((visibility(\"default\"))) std::atomic<int> XenithWiiUPicture{0};\n\n"
+            "void LatteRenderTarget_getScreenImageArea(sint32* x, sint32* y, sint32* width, sint32* height, sint32* fullWidth, sint32* fullHeight, bool padView)\n{\n"),
+           ("\t*x = (w - scaledOutputX) / 2;\n\t*y = (h - scaledOutputY) / 2;\n",
+            "\t// Xenith: Fill or Zoom when the screen is on its side, for the TV picture (not the GamePad's own window).\n"
+            "\tif (const int xenith = XenithWiiUPicture.load(std::memory_order_relaxed); xenith && w > h && !(padView && WindowSystem::IsPadWindowOpen()))\n"
+            "\t{\n"
+            "\t\tconst sint64 iw = std::max(_currentOutputImageWidth, 1), ih = std::max(_currentOutputImageHeight, 1);\n"
+            "\t\tif (xenith == 1)\n"
+            "\t\t{\n"
+            "\t\t\tscaledOutputX = w;\n"
+            "\t\t\tscaledOutputY = h;\n"
+            "\t\t}\n"
+            "\t\telse if (iw * h > ih * w)\n"
+            "\t\t{\n"
+            "\t\t\tscaledOutputX = (sint32)(iw * h / ih);\n"
+            "\t\t\tscaledOutputY = h;\n"
+            "\t\t}\n"
+            "\t\telse\n"
+            "\t\t{\n"
+            "\t\t\tscaledOutputX = w;\n"
+            "\t\t\tscaledOutputY = (sint32)(ih * w / iw);\n"
+            "\t\t}\n"
+            "\t}\n\n"
+            "\t*x = (w - scaledOutputX) / 2;\n\t*y = (h - scaledOutputY) / 2;\n"))
+
     # JIT: the debugger Xenith attaches prepares a region the core keeps below 8 GB (StikDebug on iOS 27 loses the
     # high bits of a larger address), as StikJIT's universal script does for any region it is handed.
     change(source, out, "src/Cafe/HW/Espresso/Recompiler/PPCRecompiler.cpp",

@@ -222,6 +222,37 @@ UIImage* SwitchPicture(const Game& game, bool wide) {
 
 fs::path SwitchFolder(const Game& game) { return Root() / "games" / game.title_id; }
 
+namespace {
+// What NX2Apple counts as a game's data, not its saves (its BackupExclusion): romfs*, aoc, msl, temp.
+std::vector<fs::path> SwitchData(const Game& game) {
+  std::vector<fs::path> found;
+  std::error_code ec;
+  for (const auto& entry : fs::directory_iterator(SwitchFolder(game), ec)) {
+    std::string name = entry.path().filename().string();
+    std::ranges::transform(name, name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    if (name.starts_with("romfs") || name == "aoc" || name == "msl" || name == "temp") {
+      found.push_back(entry.path());
+    }
+  }
+  return found;
+}
+}  // namespace
+
+bool HasSwitchData(const Game& game) {
+  return std::ranges::any_of(SwitchData(game), [](const fs::path& path) {
+    std::string name = path.filename().string();
+    std::ranges::transform(name, name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    return name.starts_with("romfs");
+  });
+}
+
+void RemoveSwitchData(const Game& game) {
+  for (const fs::path& path : SwitchData(game)) {
+    std::error_code ec;
+    fs::remove_all(path, ec);
+  }
+}
+
 NSURL* SwitchLog() { return [NSURL fileURLWithPath:Str((Root() / "log.txt").string())]; }
 
 void SetSwitchEvents(SwitchEvents events) { g_events = std::move(events); }

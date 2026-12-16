@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Xenith <xenith@localhost>
 Date: Sun, 13 Dec 2026 23:00:05 -0500
-Subject: [PATCH 7/8] cheats: a page of their own beside fps_60 cuts
+Subject: [PATCH 07/10] cheats: a page of their own beside fps_60 cuts
 
 A build with both a runtime 60 fps cut (FPS_CUT_MODE) and built-in cheats put the cheat state page on the
 timing page, and the loader stopped at start: 'cheat state page 0x2804000 out of range' (Pokemon Sword on

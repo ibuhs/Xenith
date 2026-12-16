@@ -222,7 +222,8 @@ struct Console {
 };
 std::vector<Console> Consoles() {
   std::vector<Console> found{{"", @"All"}};
-  for (const Console& console : {Console{"xbox360", @"Xbox 360"}, Console{"ps2", @"PlayStation 2"}, Console{"wiiu", @"Wii U"},
+  for (const Console& console : {Console{"xbox360", @"Xbox 360"}, Console{"ps2", @"PlayStation 2"}, Console{"psp", @"PSP"},
+                                  Console{"wiiu", @"Wii U"},
                                   Console{"gamecube", @"GameCube"}, Console{"wii", @"Wii"},
                                   Console{"switch", @"Switch"},
                                   Console{"switch2", @"Switch 2"}}) {
@@ -541,7 +542,7 @@ static const CGFloat kRibbonNotch = 5;
   _badge.image = [UIImage systemImageNamed:!ready && Offline(game) ? @"externaldrive.badge.questionmark" : @"arrow.down.to.line"];
   _star.hidden = !IsFavourite(game);
   const bool emulated = xenith::IsEmulated(game);
-  _ribbon.hidden = !game.app.empty();  // the streaming apps are neither
+  _ribbon.hidden = !game.app.empty() || !game.setup.empty();  // the streaming apps and import tiles are neither
   [_ribbon showEmulated:emulated];
   [self setNeedsLayout];
   self.accessibilityLabel = [NSString stringWithFormat:@"%@, %@%@", Str(game.title), game.app.empty() ? (emulated ? @"emulated, " : @"native, ") : @"",
@@ -747,6 +748,7 @@ static const CGFloat kRibbonNotch = 5;
 @interface LibraryController : UIViewController <UICollectionViewDataSource, UICollectionViewDelegate, UITextFieldDelegate>
 - (void)importFolder:(BOOL)folder;
 - (void)importURLs:(NSArray<NSURL*>*)urls;
+- (void)importSetup:(const Game&)tile;
 - (void)play:(const Game&)game;
 - (void)refresh;
 @end
@@ -756,6 +758,26 @@ static const CGFloat kRibbonNotch = 5;
 @interface DetailController : UIViewController <ControllerPage, PHPickerViewControllerDelegate>
 - (instancetype)initWithGame:(const Game&)game library:(LibraryController*)library;
 @end
+
+// Deleting an emulated game, from its page or the menu of its cover: asks, deletes its file (saves stay with the
+// emulator), then `done`.
+void AskToDeleteEmulated(UIViewController* from, const Game* game, void (^done)(void)) {
+  NSString* file = Str(fs::path(game->file).filename().string());
+  NSString* text = [NSString stringWithFormat:@"%@ is deleted from this iPhone. Its saves stay with %@ and are there "
+                                              @"again if you import the game again.", file, xenith::EmulatorName(*game)];
+  __weak UIViewController* page = from;
+  Ask(from, [NSString stringWithFormat:@"Delete %@?", Str(game->title)], WithControllerHint(text, @"Delete", @"Keep"),
+      @"Delete", @"Keep", true, ^{
+        const std::string error = xenith::DeleteEmulatedGame(*game);
+        if (!error.empty()) {
+          ShowText(page, @"Not deleted", Str(error));
+          return;
+        }
+        [NSFileManager.defaultManager removeItemAtPath:CustomCoverFile(game->id) error:nil];
+        xenith::ReloadEmulatedGames();
+        done();
+      });
+}
 
 @implementation DetailController {
   const Game* _game;
@@ -908,6 +930,8 @@ static const CGFloat kRibbonNotch = 5;
   };
   UIButton* main = ofSwitch && !ready
       ? style::Button(@"Choose Game Data", @"folder", true, ^{ menu(XenithSwitchMenuGame); })
+      : !game.setup.empty()
+      ? style::Button(@"Import", @"square.and.arrow.down", true, ^{ leave(^{ [library play:*played]; }); })
       : missing.empty()
       ? style::Button(game.app.empty() ? @"Play" : @"Open", @"play.fill", true, ^{ leave(^{ [library play:*played]; }); })
       : missing.front().offline
@@ -922,6 +946,12 @@ static const CGFloat kRibbonNotch = 5;
   star.accessibilityLabel = favourite ? @"Remove from favourites" : @"Add to favourites";
   UIButton* cover = style::Button(nil, @"photo", false, ^{ [weakSelf changeCover]; });
   cover.accessibilityLabel = @"Change cover";
+  if (!game.setup.empty()) {
+    [self addButtons:@[ main ]];
+    _focus = 0;
+    [self showFocus];
+    return;
+  }
   [self addButtons:game.app.empty() ? @[ main, star, cover ] : @[ main, star ]];
   [_rows setCustomSpacing:20 afterView:_rows.arrangedSubviews.lastObject];
 
@@ -1029,7 +1059,9 @@ static const CGFloat kRibbonNotch = 5;
 // A Switch game's settings, cheats and saves are on NX2Apple's own pages.
 - (void)addSwitchRows:(void (^)(XenithSwitchMenu))menu {
   const Game& game = *_game;
+  const Game* played = _game;
   __weak LibraryController* library = _library;
+  __weak __typeof(self) weakSelf = self;
   const bool ready = Ready(game);
   [_rows addArrangedSubview:[self rowWithSymbol:ready ? @"checkmark.circle.fill" : @"circle.dashed"
                                           color:ready ? style::Accent() : style::Quiet() title:@"Game data"
@@ -1059,6 +1091,16 @@ static const CGFloat kRibbonNotch = 5;
     [self gap];
     [_rows addArrangedSubview:[self rowWithSymbol:@"internaldrive" color:style::Quiet() title:ByteText(size) line:@"Game data, saves and cheats"]];
   }
+  if (xenith::HasSwitchData(game)) {
+    [self addButtons:@[ style::Button(@"Remove Game Data", @"trash", false, ^{
+      [weakSelf confirm:@"Remove the game data of %@?"
+                   text:@"Its data and compiled shaders are deleted. Saves, cheats and settings stay. Copy the data again to play."
+                    yes:@"Remove Data" action:^{
+                      xenith::RemoveSwitchData(*played);
+                      xenith::ReloadSwitchGames();
+                    }];
+    }) ]];
+  }
 }
 
 // An emulated game's settings, patches, content and conversion are on the emulator's own page for it.
@@ -1077,6 +1119,9 @@ static const CGFloat kRibbonNotch = 5;
     style::Button(@"Emulator Settings", @"gearshape", false,
                   ^{ xenith::OpenEmulatorSettings(console, ^{ [library refresh]; }); }),
   ]];
+  [self gap];
+  __weak __typeof(self) weakSelf = self;
+  [self addButtons:@[ style::Button(@"Delete Game", @"trash", false, ^{ [weakSelf deleteEmulatedGame]; }) ]];
   if (console == "xbox360") {
     UILabel* note = style::Label(style::Text(13), style::Quiet(), 0);
     note.text = @"Patches, downloadable content, touch controls, compatibility and conversion to ZAR are in the game's "
@@ -1157,6 +1202,13 @@ static const CGFloat kRibbonNotch = 5;
 - (void)addButtons:(NSArray<UIButton*>*)buttons {
   [_rows addArrangedSubview:[[ButtonRow alloc] initWithButtons:buttons]];
   [_actions addObjectsFromArray:buttons];
+}
+
+// An emulated game: its file goes, its saves stay with the emulator; the page closes after.
+- (void)deleteEmulatedGame {
+  __weak LibraryController* library = _library;
+  __weak __typeof(self) page = self;
+  AskToDeleteEmulated(self, _game, ^{ [page dismissViewControllerAnimated:YES completion:^{ [library refresh]; }]; });
 }
 
 - (void)confirm:(NSString*)question text:(NSString*)text yes:(NSString*)yes action:(void (^)(void))action {
@@ -1767,15 +1819,31 @@ static const CGFloat kGap = 12, kFade = 14;
       return [name(a) localizedStandardCompare:name(b)] == NSOrderedAscending;
     });
   }
+  std::ranges::stable_partition(places, [](const Place& place) { return !place.game->setup.empty(); });  // import tiles first
   _games.clear();
   for (const Place& place : places) {
     _games.push_back(place.game);
   }
   const auto at = std::find(_games.begin(), _games.end(), before);
+  const NSInteger was = _selected;
   _selected = at == _games.end() ? 0 : at - _games.begin();
   [_shelf reloadData];
   [_shelf layoutIfNeeded];
-  [_shelf setContentOffset:[self offsetFor:_selected] animated:NO];
+  // A refresh with the selected game where it was (a cover that came late, which happens while the
+  // grid is scrolled to covers not seen before) leaves the shelf where the player has it: the grid
+  // may be scrolled away from the selected game, and a fling is not stopped.
+  const bool moving = _shelf.tracking || _shelf.dragging || _shelf.decelerating;
+  if ((_grid || moving) && _selected == was && at != _games.end()) {
+    const CGSize content = _shelf.collectionViewLayout.collectionViewContentSize, room = _shelf.bounds.size;
+    const CGPoint kept = _shelf.contentOffset;
+    const CGPoint fits = CGPointMake(std::clamp(kept.x, 0.0, std::max(0.0, content.width - room.width)),
+                                     std::clamp(kept.y, 0.0, std::max(0.0, content.height - room.height)));
+    if (!moving && !CGPointEqualToPoint(fits, kept)) {
+      [_shelf setContentOffset:fits animated:NO];
+    }
+  } else {
+    [_shelf setContentOffset:[self offsetFor:_selected] animated:NO];
+  }
   [self updateFocus];
   [self showSelected];
   [self showFilter];
@@ -1956,7 +2024,9 @@ static const CGFloat kGap = 12, kFade = 14;
   const bool ready = Ready(*game), offline = !ready && Offline(*game);
   _title.text = Str(game->title);
   _line.text = ready ? Meta(*game) : NeedText(*game);
-  UIButton* main = ready ? style::Button(game->app.empty() ? @"Play" : @"Open", [ControllerInput symbolFor:PadA] ?: @"play.fill", true, ^{ [weakSelf play:*game]; })
+  UIButton* main = ready ? style::Button(!game->setup.empty() ? @"Import" : game->app.empty() ? @"Play" : @"Open",
+                                         [ControllerInput symbolFor:PadA] ?: (game->setup.empty() ? @"play.fill" : @"square.and.arrow.down"), true,
+                                         ^{ [weakSelf play:*game]; })
       : xenith::IsSwitch(*game) ? style::Button(@"Set Up", @"arrow.down.to.line", true, ^{ [weakSelf showDetails:*game]; })
       : offline ? style::Button(@"Look Again", @"arrow.clockwise", true, ^{ xenith::ScanLinkedFolder(nil); })
                 : style::Button(@"Import", @"arrow.down.to.line", true, ^{ [weakSelf importFolder:NO]; });
@@ -2043,6 +2113,65 @@ static const CGFloat kGap = 12, kFade = 14;
   }
 }
 
+// Holding a cover: its page, and deleting it (an emulated game), its data (a Switch game) or its discs (a port).
+- (UIContextMenuConfiguration*)collectionView:(UICollectionView*)view
+    contextMenuConfigurationForItemAtIndexPath:(NSIndexPath*)path
+                                         point:(CGPoint)point {
+  if (_next || size_t(path.item) >= _games.size()) {
+    return nil;
+  }
+  const Game* game = _games[size_t(path.item)];
+  if (!game->app.empty() || !game->setup.empty()) {
+    return nil;
+  }
+  __weak LibraryController* weakSelf = self;
+  NSMutableArray<UIMenuElement*>* items = [NSMutableArray array];
+  [items addObject:[UIAction actionWithTitle:@"Details" image:[UIImage systemImageNamed:@"ellipsis.circle"] identifier:nil
+                                     handler:^(UIAction*) { [weakSelf showDetails:*game]; }]];
+  UIAction* remove = nil;
+  UIImage* trash = [UIImage systemImageNamed:@"trash"];
+  if (xenith::IsEmulated(*game)) {
+    remove = [UIAction actionWithTitle:@"Delete Game" image:trash identifier:nil handler:^(UIAction*) {
+      LibraryController* library = weakSelf;
+      if (library) {
+        AskToDeleteEmulated(library, game, ^{ [weakSelf refresh]; });
+      }
+    }];
+  } else if (xenith::IsSwitch(*game) && xenith::HasSwitchData(*game)) {
+    remove = [UIAction actionWithTitle:@"Remove Game Data" image:trash identifier:nil handler:^(UIAction*) {
+      LibraryController* library = weakSelf;
+      Ask(library, [NSString stringWithFormat:@"Remove the game data of %@?", Str(game->title)],
+          WithControllerHint(@"Its data and compiled shaders are deleted. Saves, cheats and settings stay. Copy the data again to play.",
+                             @"Remove Data", @"Keep"),
+          @"Remove Data", @"Keep", true, ^{
+            xenith::RemoveSwitchData(*game);
+            xenith::Log("Remove Data: " + game->id);
+            xenith::ReloadSwitchGames();
+            [weakSelf refresh];
+          });
+    }];
+  } else if (!game->image.empty() && fs::exists(xenith::GameFolder(xenith::GamesFolder(), *game) / game->image)) {
+    remove = [UIAction actionWithTitle:@"Remove Discs" image:trash identifier:nil handler:^(UIAction*) {
+      LibraryController* library = weakSelf;
+      Ask(library, [NSString stringWithFormat:@"Remove the discs of %@?", Str(game->title)],
+          WithControllerHint(@"Your saves and settings stay. Import the discs again to play.", @"Remove Discs", @"Keep"),
+          @"Remove Discs", @"Keep", true, ^{
+            xenith::RemoveDiscs(xenith::GamesFolder(), *game);
+            xenith::Log("Remove Discs: " + game->id);
+            [weakSelf refresh];
+          });
+    }];
+  }
+  if (remove) {
+    remove.attributes = UIMenuElementAttributesDestructive;
+    [items addObject:remove];
+  }
+  return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil
+                                                  actionProvider:^UIMenu*(NSArray<UIMenuElement*>*) {
+                                                    return [UIMenu menuWithChildren:items];
+                                                  }];
+}
+
 - (void)showDetails:(const Game&)game {
   [_searchField resignFirstResponder];
   [TopPage(self) presentViewController:[[DetailController alloc] initWithGame:game library:self] animated:YES completion:nil];
@@ -2058,6 +2187,10 @@ static const CGFloat kGap = 12, kFade = 14;
 #pragma mark Playing
 
 - (void)play:(const Game&)game {
+  if (!game.setup.empty()) {
+    [self importSetup:game];
+    return;
+  }
   if (!game.app.empty()) {
     __weak LibraryController* weakSelf = self;
     OpenApp(self, game, ^{ [weakSelf refresh]; });
@@ -2223,6 +2356,65 @@ static const CGFloat kGap = 12, kFade = 14;
   Ask(self, found.count == 1 ? @"Import this file?" : [NSString stringWithFormat:@"Import these %tu files?", found.count],
       [[found valueForKey:@"lastPathComponent"] componentsJoinedByString:@"\n"], @"Import", @"Not Now", false,
       ^{ [self importURLs:found]; });
+}
+
+// An emulator's import tile (keys, firmware): the picker for its types, then each file to the emulator as that.
+- (void)importSetup:(const Game&)tile {
+  if (_importing) {
+    ShowText(self, @"Still importing", @"Wait until the current import has finished.");
+    return;
+  }
+  const xenith::Emulator* emulator = xenith::EmulatorOf(tile);
+  if (!emulator) {
+    return;
+  }
+  NSMutableArray<UTType*>* types = [NSMutableArray array];
+  for (const std::string& name : tile.setup) {
+    if (UTType* type = [UTType typeWithIdentifier:Str(name)]) {
+      [types addObject:type];
+    }
+  }
+  const xenith::Emulator owner = *emulator;
+  const std::string item = tile.file;
+  NSString* title = Str(tile.title);
+  __weak LibraryController* weakSelf = self;
+  PickFiles(self, types.count ? types : @[ UTTypeData ], true, ^(NSArray<NSURL*>* urls) {
+    LibraryController* library = weakSelf;
+    if (!library || urls.count == 0 || library->_importing) {
+      return;
+    }
+    library->_importing = YES;
+    [library->_card showTitle:title done:0 total:0];
+    library->_card.hidden = NO;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      NSMutableArray<NSString*>* lines = [NSMutableArray array];
+      for (NSURL* url in urls) {
+        const BOOL scoped = [url startAccessingSecurityScopedResource];
+        NSError* problem = nil;
+        [[NSFileCoordinator new] coordinateReadingItemAtURL:url options:0 error:&problem byAccessor:^(NSURL* ready) {
+          NSString* name = ready.lastPathComponent;
+          const std::string error = xenith::AddToEmulator(owner, ready.fileSystemRepresentation, [library, name](double share) {
+            dispatch_async(dispatch_get_main_queue(), ^{ [library->_card showTitle:name done:uint64_t(share * 1000) total:1000]; });
+          }, item);
+          [lines addObject:error.empty() ? [NSString stringWithFormat:@"%@ was imported.", name]
+                                         : [NSString stringWithFormat:@"%@: %@", name, Str(error)]];
+        }];
+        if (problem) {
+          [lines addObject:[NSString stringWithFormat:@"%@ could not be read: %@", url.lastPathComponent, problem.localizedDescription]];
+        }
+        if (scoped) {
+          [url stopAccessingSecurityScopedResource];
+        }
+      }
+      dispatch_async(dispatch_get_main_queue(), ^{
+        library->_importing = NO;
+        library->_card.hidden = YES;
+        xenith::ReloadEmulatedGames();
+        [library refresh];
+        ShowText(library, title, [lines componentsJoinedByString:@"\n\n"]);
+      });
+    });
+  });
 }
 
 - (void)stopImport {

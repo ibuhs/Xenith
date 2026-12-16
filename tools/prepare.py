@@ -269,7 +269,9 @@ def licenses() -> list:
         group = {"XenithXbox360": "Xbox 360 Emulator (XeniOS)",
                  "XenithPS2": "PlayStation 2 Emulator (ARMSX2)",
                  "XenithWiiU": "Wii U Emulator (EspressU)",
-                 "XenithWii": "GameCube and Wii Emulator (DolphiniOS)"}.get(part.stem, part.stem)
+                 "XenithWii": "GameCube and Wii Emulator (DolphiniOS)",
+                 "XenithPSP": "PSP Emulator (PPSSPP)",
+                 "XenithMeloNX": "Switch Emulator (MeloNX)"}.get(part.stem, part.stem)
         listing = part / "Acknowledgements.json"
         if listing.is_file():
             entries = json.loads(listing.read_text(encoding="utf-8"))

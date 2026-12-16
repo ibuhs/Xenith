@@ -12,10 +12,13 @@ a game's settings, its in-game menu).
 | PlayStation 2 | [`ps2`](ps2) | ARMSX2 (PCSX2) | [`ps2/ARMSX2`](ps2/ARMSX2), a copy of [ARMSX2](https://github.com/ARMSX2/ARMSX2) |
 | Wii U | [`wiiu`](wiiu) | EspressU (Cemu) | [`wiiu/EspressU`](wiiu/EspressU), a copy of [EspressU](https://github.com/Amar-D3V/EspressU-Emu) |
 | GameCube and Wii | [`wii`](wii) | DolphiniOS (Dolphin) | [`wii/DolphiniOS`](wii/DolphiniOS), a copy of [dolphin-ios-revamped](https://github.com/bward-dev1/dolphin-ios-revamped), a fork of DolphiniOS |
+| PSP | [`psp`](psp) | PPSSPP | [`psp/PPSSPP`](psp/PPSSPP), a copy of [PPSSPP](https://github.com/hrydgard/ppsspp) |
+| Nintendo Switch | [`switch`](switch) | MeloNX (Ryujinx) | [`switch/MeloNX`](switch/MeloNX), a copy of [MeloNX](https://starforgejo.dev/projects/MeloNX) |
 
 Xenith shows each emulator under the name of the project it comes from (`kKnown` in `ios-app/emulators.mm`), so the Xbox
 360 one is **XeniOS** in the library and in Settings, the PlayStation 2 one **ARMSX2**, the Wii U one **EspressU** and
-the GameCube and Wii one **DolphiniOS**. A part that plays more than one console names each game's console
+the GameCube and Wii one **DolphiniOS**, the PSP one **PPSSPP** and the Switch one **MeloNX**. MeloNX's games share the
+Switch tab with the Switch games built for Xenith (`switch/`), and carry the **Emulated** ribbon. A part that plays more than one console names each game's console
 (`XenithEmulatorGameConsole`), so DolphiniOS's games are under two tabs, GameCube and Wii.
 
 ## The emulators' source
@@ -110,16 +113,33 @@ folders holding an extracted game. The GameCube and Wii part takes `.iso`, `.gcm
 disc's magic word, the compressed and packed images Dolphin reads (`.rvz`, `.wia`, `.gcz`, `.ciso`, `.wbfs`, `.nfs`,
 `.tgc`, each by its own magic), `.wad` channels, `.dol` and PowerPC `.elf` programs. When Xenith opens, a file in one emulator's
 folder that only another emulator takes is moved to that one (`GiveBackStrayGames` in `ios-app/emulators.mm`), which
-puts right discs imported before an emulator could tell them apart.
+puts right discs imported before an emulator could tell them apart. The Switch part takes `.nsp`, `.xci`, `.nro`, `.nca`
+and `.pfs0`, a `.keys` file or a `.zip` with "key" in its name as keys, and a `.zip` with "firmware" in its name, or
+starting with "fw", as firmware.
+
+## Files a part needs first
+
+A part can list tiles of its own among its games (`XenithEmulatorGameSetup`, with the file types it asks for, and
+`XenithEmulatorGameNote` for the line under the title). Xenith shows them first, without a ribbon, and their button
+reads **Import**: it opens the file picker for those types and hands each file to `addFile:forSetup:progress:done:`.
+The part leaves a tile out once its file is in place. The Switch part has two, Keys and Firmware; new keys or firmware
+can still be imported later from its settings page.
+
+## Deleting a game
+
+**Delete Game**, on a game's page or in the menu a long press on its cover opens, deletes the emulated game's file or
+folder, the matching `.cue` or `.bin`, and its cover (`DeleteEmulatedGame` in `ios-app/emulators.mm`). Xenith deletes
+only what lies inside the part's own `Documents` folder, and nothing while a game runs. Saves, settings and the
+emulator's caches stay.
 
 ## JIT, shared
 
-All four emulators need JIT, which on an iPhone means a debugger attached to the app. The Xbox 360 part has the means:
+All the emulators use JIT, which on an iPhone means a debugger attached to the app. The Xbox 360 part has the means:
 the pairing, the on-device VPN and the helper extension. Rather than a second set, a part that needs JIT asks Xenith
 (`emulatorNeedsJIT:` in [`XenithEmulatorPart.h`](XenithEmulatorPart.h)), and Xenith asks the part that declares
 `providesJIT`. That part attaches the debugger and answers once it is attached; the asking emulator then prepares
 its own code region with the debugger's help and lets it go. So the pairing is made once, in XeniOS's settings, and
-serves all four.
+serves all of them.
 
 Two things the PlayStation 2 part changes in ARMSX2 for this:
 
@@ -146,11 +166,13 @@ ARMSX2 keeps 320 MB of its own, so the room left changes from launch to launch. 
 **One room, shared out.** GameCube and Wii and Wii U both need their code below 8 GB, and the room there is used up
 quickly: the app's images, the system's shared cache, ARMSX2's 320 MB. Code the debugger has prepared can be
 neither unmapped nor mapped over again on iOS 27 (the kernel answers "Permission denied"), so a room cannot be lent
-to one emulator and then to the next. Xenith therefore takes one room, once all parts have loaded: the largest free
-gap between 4 and 8 GB, at most 512 MB and at least 96 MB (`TakeJITRoom` in `ios-app/emulators.mm`). It hands out
-shares of it (`XenithJITRoomBorrow`): GameCube and Wii up to 288 MB in 16 MB steps, Wii U up to 256 MB in 128 MB
-steps, each keeping back the smallest share the other needs (96 and 128 MB) until that one has asked. A part asks on
-its first game and keeps its share for the session, so both consoles can be played in one session.
+to one emulator and then to the next. Xenith therefore takes one room, as it starts, before the parts load and
+fill the space: the top of the largest free gap between 4 and 8 GB, at most 1024 MB, leaving 640 MB below it for the
+parts' libraries and ARMSX2's region (`TakeJITRoom` in `ios-app/emulators.mm`). On an iPhone Duo that gave rooms of 608
+to 912 MB. It hands out shares of it (`XenithJITRoomBorrow`): GameCube and Wii up to 288 MB in 16 MB steps, Wii U up
+to 256 MB in 128 MB steps, PSP 64 MB in 16 MB steps, Switch up to 512 MB in 64 MB steps, each keeping back the
+smallest share the others need (96, 128, 32 and 128 MB) until they have asked. A part asks on its first game and
+keeps its share for the session, so all of them can be played in one session.
 
 Every step is written to EspressU's report (`Documents/Emulators/Wii U/Logs/EspressU-Report.txt`), lines starting
 with `JIT:`, and a watchdog writes a line every 5 seconds while the debugger has not answered.
@@ -258,6 +280,58 @@ console's tab, with the cover DolphiniOS fetches from GameTDB. A game imported w
 when it lies outside Xenith's folder. DolphiniOS's own screens are used for its settings, a game's properties and its
 in-game bar (pull down from the top: **Stop** ends the game and returns to the library).
 
+## The PSP part
+
+`psp/build.sh` builds PPSSPP's own iOS app with its CMake project and Ninja, as PPSSPP's README gives it, then links
+the part from the same objects; the glue (`psp/XenithPSP.mm`, and `psp/XenithPSPScreens.cpp` for the two PPSSPP screens
+it opens, as PPSSPP's C++ `UIScreen` and UIKit's cannot meet in one file) is compiled into that build by `stage.py`.
+It needs Xcode, CMake and Ninja, and nothing fetched. PPSSPP's `main`, app delegate and scene delegate stay in the
+part, hidden and never used: the glue does what they did (`NativeInit` once, PPSSPP's view controller in a window of
+the part's, its sound and focus when Xenith goes to the background and back). Its Objective-C classes are renamed by a
+header included before every file (`xenith/prefix.h`), its defaults are the suite `org.xenith.emulator.psp`, its
+memory stick is `Documents/Emulators/PSP`, and it registers no external display scene (a Duo's second screen counts
+as one).
+
+JIT is all Xenith's. PPSSPP's own tricks for it (a ptrace child, the "debugged" flag) never run. On its first game of
+a session the part takes its 64 MB share of the room, asks Xenith for the debugger, has it prepare the share, maps it a
+second time as writable memory and lets the debugger go. All of PPSSPP's executable memory then comes from that
+region: its two MIPS JITs (24 MB each, the PSP's CPU and its media engine) and its vertex decoder JIT, which write
+through the writable address and run at the other (PPSSPP's Switch build works the same way). No memory protection
+ever changes. Without the region (no room, or no debugger this time) a game starts on PPSSPP's IR interpreter, and
+the JIT setting stays as it is for the next game.
+
+Xenith lists the games in `Documents/Emulators/PSP/ISO`: `.iso` (ISO 9660 with `PSP GAME` as its system), `.cso`
+(read through its compression to the same check) and `.pbp` (an EBOOT with a `PARAM.SFO`). The title and disc ID
+come from the game's `PARAM.SFO`; the wide art behind it is the game's own `PIC1.PNG`; the cover comes from the
+libretro thumbnail collection's GitHub copy, looked up by the file's name and then by the title with the region its
+disc ID gives. PPSSPP's own screens are used for its settings, a game's page and its pause menu (**Exit to menu**
+ends the game and returns to the library); a game started from its page is reported to Xenith as one Xenith started.
+
+## The Switch part
+
+`switch/build.sh` builds MeloNX as its own build does: its C# core (`src/Ryujinx.Library`) ahead of time for iOS with
+the .NET 10 SDK, as one library, `Ryujinx.Library.dylib`, then its Swift app with Xcode, unsigned. `relink.py` takes
+the app's link command and makes the part from the same objects, exporting only the class. The glue
+(`XenithMeloNX.swift`, `XenithMeloNXStorage.swift`, `XenithMeloNXJIT.c`) is compiled into the app target by
+`stage.py`. MeloNX's libraries (its core, MoltenVK, SDL3, FFmpeg) go next to the part in the app's `Frameworks`; its
+StikDebug library does not, as the debugger is Xenith's. It needs Xcode and the .NET 10 SDK, and nothing else fetched.
+
+MeloNX's `main` and app delegate stay in the part, unused; the glue does what they did (SDL ready, the core
+initialised, its settings and controllers loaded). Its defaults are the suite `org.xenith.emulator.switch`, its games,
+keys, firmware, saves and logs are in `Documents/Emulators/Switch`, its caches in `Library/Emulators/Switch`. On iOS the
+core had ignored the folder it was given and used the app's `Documents`; `stage.py` changes `AppDataManager.cs` to use
+it. Keys come as `prod.keys` and `title.keys` or in the `.zip` they came in; the part reads each and refuses a file
+that is neither. Firmware is installed by MeloNX from a `.zip`, a folder or an `.xci`.
+
+JIT is Xenith's. On its first game the part asks for its share of the room (up to 512 MB), has the debugger prepare it
+in 64 MB pieces, maps it a second time as writable memory and lets the debugger go. MeloNX's code cache
+(`DualMappedJitAllocator`) then takes its blocks from that region (`XenithMeloNXJITTake`), 16 MB less than the share
+for its other small regions. `stage.py` stops the core from asking StikDebug to detach, which Xenith has already done.
+
+A game is left with a tab halfway down the left edge (the first tap opens it, the second returns to the library) or
+LB + RB + Menu held for 1.5 seconds; MeloNX's own menu, a button in the top-left corner shown for 5 seconds after a
+tap on the picture, also has **Exit**.
+
 ## Licences
 
 The parts carry the notices of what they contain. The Xbox 360 part has `Acknowledgements.json`, XeniOS's list of
@@ -274,3 +348,8 @@ combined with the GPL-3.0: an app given to others can carry the PlayStation 2 pa
 GameCube and Wii part's `Licenses` folder holds Dolphin's licences (GPL-2.0-or-later for Dolphin and DolphiniOS, and
 the BSD, MIT and CC0 texts of its own files), the list of libraries Dolphin links and MoltenVK's Apache-2.0. It goes
 with the PlayStation 2 part (the whole app under the GPL-3.0) but, like that part, not with the Wii U part.
+The PSP part's `Licenses` folder holds PPSSPP's GPL-2.0-or-later and the licences of the libraries in its `ext`
+folder that the part links (FFmpeg's LGPL-2.1 among them); the same holds for it as for the GameCube and Wii part.
+The Switch part's `Licenses` folder holds Ryujinx's MIT licence, MeloNX's notice and the list of libraries MeloNX
+uses. MeloNX's README says it is under the GPL-3.0, while its `LICENSE.txt` is Ryujinx's MIT text; taken as the
+GPL-3.0, it goes with the PlayStation 2 part but not with the Wii U part.

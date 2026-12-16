@@ -47,6 +47,7 @@ struct Game {
   int play_disc = 1;
   std::vector<Disc> discs;
   std::vector<Package> packages;
+  std::vector<std::string> setup;  // an emulator's import tile (keys, firmware), not a game: the file types it picks
 };
 
 struct Missing {
