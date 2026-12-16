@@ -42,8 +42,9 @@ if [ "$EDITION" = xenith ]; then                                            # Me
 fi
 for app in $STREAMING; do cp -p "$APPS/libapp_$app.dylib" "$W/apps/"; done
 
-# The catalog: the streaming tiles only.
-XENITH_STAGE_DIR=$W/stage XENITH_EMULATORS_DIR=$W/parts XENITH_SWITCH_DIR=$W/switch XENITH_APPS_DIR=$W/apps \
+# The catalog: the streaming tiles only. Their icons come from TILE_ICONS (xbox.png and playstation.png, a white mark
+# on a coloured ground, drawn without the consoles' logos), or else are a system symbol. Never the services' own logos.
+XENITH_APP_ICONS_DIR=${TILE_ICONS:-$T/local/edition-tiles} XENITH_STAGE_DIR=$W/stage XENITH_EMULATORS_DIR=$W/parts XENITH_SWITCH_DIR=$W/switch XENITH_APPS_DIR=$W/apps \
   XENITH_NO_PORTS=1 python3 "$T/tools/prepare.py"
 
 # A fresh build folder: the app bundle is only ever added to.

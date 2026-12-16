@@ -37,6 +37,7 @@ EMULATORS = Path(os.environ.get("XENITH_EMULATORS_DIR", ROOT / "local" / "emulat
 SWITCH = Path(os.environ.get("XENITH_SWITCH_DIR", ROOT / "local" / "switch" / "ios"))
 APPS = Path(os.environ.get("XENITH_APPS_DIR", ROOT / "local" / "build-apps" / "ios"))
 NO_PORTS = os.environ.get("XENITH_NO_PORTS") == "1"
+ICONS = Path(os.environ.get("XENITH_APP_ICONS_DIR", ROOT / "local" / "app-icons"))  # the streaming tiles' icons
 
 
 def write(path: Path, text: str) -> None:
@@ -245,8 +246,8 @@ def cut_out(icon: Path, target: Path, side: int = 256) -> None:
 
 
 def app_art(game: dict, bundle: Path) -> None:
-    """Cover and backdrop of a streaming app, from local/app-icons/<app>.png or else from a symbol."""
-    icon = ROOT / f"local/app-icons/{game['app']}.png"
+    """Cover and backdrop of a streaming app, from <icons folder>/<app>.png or else from a symbol."""
+    icon = ICONS / f"{game['app']}.png"
     if not icon.exists():
         icon = {"xbox": "cloud.fill:107C10", "playstation": "gamecontroller.fill:0070D1"}[game["app"]]
     cover, wide = bundle / "covers" / f"{game['id']}.jpg", bundle / "backdrops" / f"{game['id']}.jpg"
