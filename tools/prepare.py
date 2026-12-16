@@ -16,6 +16,7 @@ the copy tools/convert_port.py makes. For every other game in games.json this wr
 """
 
 import json
+import os
 import re
 import shutil
 import struct
@@ -30,7 +31,12 @@ import disc_art
 
 ROOT = Path(__file__).resolve().parents[1]
 PORTS = ROOT.parent
-STAGE = ROOT / "local" / "stage"
+# tools/build-edition.sh points these elsewhere to build an app with only the emulators and streaming tiles.
+STAGE = Path(os.environ.get("XENITH_STAGE_DIR", ROOT / "local" / "stage"))
+EMULATORS = Path(os.environ.get("XENITH_EMULATORS_DIR", ROOT / "local" / "emulators" / "ios"))
+SWITCH = Path(os.environ.get("XENITH_SWITCH_DIR", ROOT / "local" / "switch" / "ios"))
+APPS = Path(os.environ.get("XENITH_APPS_DIR", ROOT / "local" / "build-apps" / "ios"))
+NO_PORTS = os.environ.get("XENITH_NO_PORTS") == "1"
 
 
 def write(path: Path, text: str) -> None:
@@ -246,6 +252,8 @@ def app_art(game: dict, bundle: Path) -> None:
     cover, wide = bundle / "covers" / f"{game['id']}.jpg", bundle / "backdrops" / f"{game['id']}.jpg"
     if cover.exists() and wide.exists():
         return
+    cover.parent.mkdir(parents=True, exist_ok=True)
+    wide.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["swift", str(ROOT / "tools/app_art.swift"), str(icon), str(cover), str(wide),
                     str(game["artFocus"])], check=True)
 
@@ -265,7 +273,7 @@ def licenses() -> list:
     add("Xbox 360 Games", "ReXGlue SDK", "Runs the translated games", "https://github.com/rexglue/rexglue-sdk",
         third / "ReXGlue-LICENSE")
     # The emulators' own lists, as each part carries them; the first is the list in XeniOS's style.
-    for part in sorted((ROOT / "local/emulators/ios").glob("*.framework")):
+    for part in sorted(EMULATORS.glob("*.framework")):
         group = {"XenithXbox360": "Xbox 360 Emulator (XeniOS)",
                  "XenithPS2": "PlayStation 2 Emulator (ARMSX2)",
                  "XenithWiiU": "Wii U Emulator (EspressU)",
@@ -284,16 +292,20 @@ def licenses() -> list:
                 add(group, notice.stem.replace("-LICENSE", "").replace("-", " "), "JIT on the device", "", notice)
         for notice in sorted((part / "Licenses").glob("*.txt")):
             add(group, notice.stem, "", "", notice)
-    switch = ROOT / "local/switch/ios"
-    add("Nintendo Switch Games", "NX2Apple", "MIT License", "https://github.com/LNPANDY/NX2Apple",
-        third / "NX2Apple-LICENSE")
-    add("Nintendo Switch Games", "nxnative", "MIT License", "", ROOT / "local/switch/nxnative/LICENSE")
+    # The Switch part's notices, when it is in the app.
+    switch = SWITCH if (SWITCH / "XenithSwitch.framework").is_dir() else None
+    if switch:
+        add("Nintendo Switch Games", "NX2Apple", "MIT License", "https://github.com/LNPANDY/NX2Apple",
+            third / "NX2Apple-LICENSE")
+        add("Nintendo Switch Games", "nxnative", "MIT License", "", ROOT / "local/switch/nxnative/LICENSE")
     seen = {"NX2Apple-LICENSE.txt"}
-    for notice in sorted(switch.glob("*.framework/*LICENSE*.txt")):
+    for notice in sorted(switch.glob("*.framework/*LICENSE*.txt") if switch else []):
         if notice.name not in seen:
             seen.add(notice.name)
             add("Nintendo Switch Games", notice.name.split("-LICENSE")[0], "", "", notice)
     chiaki = ROOT / "apps/playstation/Vendor/Chiaki"
+    if not (APPS / "libapp_playstation.dylib").exists():
+        return found
     add("PlayStation Remote Play", "Chiaki (through Pylux)", "AGPL-3.0 with an OpenSSL exception",
         "https://github.com/ForWard-Technologies-LLC/Pylux", chiaki / "AGPL-3.0-only-OpenSSL.txt")
     for notice in sorted((chiaki / "Licenses").glob("*.txt")):
@@ -307,11 +319,13 @@ def main() -> int:
     catalog, cmake = [], ["set(XENITH_GAMES)"]
     for game in games:
         if "app" in game:
-            if not (ROOT / f"local/build-apps/ios/libapp_{game['app']}.dylib").exists():
+            if not (APPS / f"libapp_{game['app']}.dylib").exists():
                 print(f"{game['id']}: left out, it is not built")
                 continue
             app_art(game, bundle)
             catalog.append(game)
+            continue
+        if NO_PORTS:
             continue
         port = PORTS / game.get("port", game["id"])
         if not port.is_dir():
@@ -360,7 +374,7 @@ def main() -> int:
                   # Black Ops II's second program is linked, the other games' modules are loaded by name.
                   f'set(XENITH_{key}_LINKED "{";".join(modules) if game.get("linkModules") else ""}")']
         print(f"{key}: {len(sources)} sources, {len(objects)} translated files, {len(modules)} modules")
-    if not any("app" not in game for game in catalog):
+    if not NO_PORTS and not any("app" not in game for game in catalog):
         raise SystemExit("None of the ports was found next to this folder")
     icon = next((ROOT / "local/AppIcon.xcassets/AppIcon.appiconset").glob("*.png"), None)
     if icon:

@@ -11,6 +11,7 @@ set(REXGLUE_IOS_LIB_DIR "${REXGLUE_IOS_SOURCE}/out/ios-arm64"
 set(XENITH_STAGE "${CMAKE_CURRENT_SOURCE_DIR}/../local/stage" CACHE PATH "Output of tools/prepare.py")
 set(XENITH_METAL_DRIVER "" CACHE FILEPATH "librexgpu-xenos-metal.dylib built by metal-driver/build-ios.sh")
 set(XENITH_BUNDLE_IDENTIFIER "org.xenith.ios" CACHE STRING "Bundle identifier of the local build")
+set(XENITH_DISPLAY_NAME "Xenith" CACHE STRING "Name under the app's icon")
 set(XENITH_APP_ICON_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/../local/AppIcon.xcassets"
     CACHE PATH "Optional local asset catalog containing AppIcon")
 
@@ -119,7 +120,8 @@ foreach (id IN LISTS XENITH_GAMES)
 endforeach ()
 
 # The streaming apps, built by tools/build-apps.sh.
-file(GLOB apps "${CMAKE_CURRENT_SOURCE_DIR}/../local/build-apps/ios/libapp_*.dylib")
+set(XENITH_APPS "${CMAKE_CURRENT_SOURCE_DIR}/../local/build-apps/ios" CACHE PATH "Folder with the streaming apps' libraries")
+file(GLOB apps "${XENITH_APPS}/libapp_*.dylib")
 list(APPEND bundled ${apps})
 
 # Nintendo Switch: the part built by switch/build.sh and the games NX2Apple built, each a framework of its own.

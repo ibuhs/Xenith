@@ -294,6 +294,10 @@ For an app icon, put an asset catalog with an `AppIcon.appiconset` at `local/App
 
 Everything generated lands in `local/`, which git ignores. The finished app contains compiled game code, so keep it to yourself.
 
+### An app with only the emulators
+
+`tools/build-edition.sh xenith` or `tools/build-edition.sh wiiu` builds an app without any port, Switch game or disc art, from the emulator parts and streaming apps built in steps 5 and 3, and packs it as an IPA in `local/editions` for sideloading tools such as AltStore, SideStore or Sideloadly, which sign it with your own Apple ID. As the emulators' licenses do not all go together, there are two: **Xenith** (`org.xenith.app`) with XeniOS, ARMSX2, DolphiniOS, PPSSPP, MeloNX, Xbox Cloud Gaming and Remote Play, and **Xenith Wii U** (`org.xenith.wiiu`) with XeniOS, EspressU and Xbox Cloud Gaming. They need iOS 26. Each uses three App IDs (the app, the VPN and the JIT helper).
+
 ## Contribute
 
 **Xenith is a big library and a small project, and help is very welcome.** You do not have to write code.

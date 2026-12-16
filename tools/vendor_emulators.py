@@ -107,6 +107,7 @@ EMULATORS = {
         # Its shared code includes headers of the Android, Windows and UWP apps on every platform, so those stay.
         "leave_out": [
             "Qt",                             # the Qt desktop app
+            "UWP/PPSSPP_UWP_TemporaryKey.pfx",  # the Windows Store app's test signing key
         ],
         # Its libraries are submodules, copied in at their commits; these its iOS build never reads: the PSP and
         # frame tests, the libretro core's library, Android's Adreno driver loader and audio, Discord's desktop library
@@ -153,7 +154,8 @@ def build_leftover(path: str) -> bool:
 
 def junk(path: str) -> bool:
     parts = path.split("/")
-    return "__pycache__" in parts or parts[-1] == ".DS_Store" or path.endswith(".pyc")
+    # Xcode's per-user window state names the user who saved it.
+    return "__pycache__" in parts or "xcuserdata" in parts or parts[-1] == ".DS_Store" or path.endswith(".pyc")
 
 
 def under(path: str, folders: list[str]) -> bool:
@@ -220,7 +222,7 @@ def vendor(console: str, checkout: Path) -> None:
         ignored = git(checkout, "ls-files", "-z", "--others", "--ignored", "--exclude-standard").split("\0")
         files += [f for f in ignored if f.startswith(tuple(spec["ignored_too"])) and not junk(f)]
     files += list(from_submodules)
-    chosen = sorted({f for f in files if f and not build_leftover(f) and
+    chosen = sorted({f for f in files if f and not build_leftover(f) and not junk(f) and
                      (not under(f, spec["leave_out"]) or under(f, spec.get("keep", [])))})
 
     if out.exists():

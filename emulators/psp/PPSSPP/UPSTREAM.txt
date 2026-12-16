@@ -1,9 +1,9 @@
 PPSSPP: https://github.com/hrydgard/ppsspp
 Commit: cc3cfdcbf64a019a3784bf4dbd5fd36872fe1da1
 Describe: v2.0-343-gcc3cfdcbf6
-Copied: 2026-12-15, by tools/vendor_emulators.py
+Copied: 2026-12-16, by tools/vendor_emulators.py
 
-Left out (not read by the iOS build): Qt
+Left out (not read by the iOS build): Qt, UWP/PPSSPP_UWP_TemporaryKey.pfx
 
 Its submodules, copied in at these commits:
   assets/debugger: https://github.com/unknownbrackets/ppsspp-debugger.git at 9776332f720c854ef26f325a0cf9e32c02115a9c

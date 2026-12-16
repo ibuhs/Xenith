@@ -40,7 +40,8 @@ LARGEST = 2 << 20
 # large data and Python 2 scripts are theirs. Checked only for what would be ours: this machine's home folder, tokens
 # and signing files.
 COPIED = ("emulators/xbox360/X360iOS/", "emulators/xbox360/data_repos/", "emulators/ps2/ARMSX2/",
-          "emulators/wiiu/EspressU/", "emulators/wii/DolphiniOS/", "emulators/psp/PPSSPP/")
+          "emulators/wiiu/EspressU/", "emulators/wii/DolphiniOS/", "emulators/psp/PPSSPP/",
+          "emulators/switch/MeloNX/")
 HOME = str(Path.home()).encode() + b"/"
 
 

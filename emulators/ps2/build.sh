@@ -49,6 +49,7 @@ cp "$GLUE/XenithPS2" "$FW/XenithPS2"
 for item in "$APP"/*; do
   case $(basename "$item") in
     ARMSX2iOS|Info.plist|_CodeSignature|embedded.mobileprovision|PlugIns|Extensions|Metadata.appintents|AppIcon*|PkgInfo) ;;
+    *.dat) ;;  # the Metal compiler's dependency lists, with the build's paths
     *) cp -cRp "$item" "$FW/";;
   esac
 done
