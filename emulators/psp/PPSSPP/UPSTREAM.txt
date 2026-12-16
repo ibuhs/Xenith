@@ -1,0 +1,27 @@
+PPSSPP: https://github.com/hrydgard/ppsspp
+Commit: cc3cfdcbf64a019a3784bf4dbd5fd36872fe1da1
+Describe: v2.0-343-gcc3cfdcbf6
+Copied: 2026-12-15, by tools/vendor_emulators.py
+
+Left out (not read by the iOS build): Qt
+
+Its submodules, copied in at these commits:
+  assets/debugger: https://github.com/unknownbrackets/ppsspp-debugger.git at 9776332f720c854ef26f325a0cf9e32c02115a9c
+  ext/OpenXR-SDK: https://github.com/KhronosGroup/OpenXR-SDK.git at be392bf6949adeeabad5082aa79d12aacbda781f
+  ext/SPIRV-Cross: https://github.com/KhronosGroup/SPIRV-Cross.git at f11ba9f0b21ba8fc15153d50a2a1ae31ab1cf8f7
+  ext/aemu_postoffice: https://github.com/Kethen/aemu_postoffice.git at f9ac614f2962b7096beaf6d86bd00c727ce895a0
+  ext/armips: https://github.com/Kingcom/armips.git at 62adab4ef30da765f5cf22a451eb08a59c54dc8b
+  ext/armips/ext/filesystem: https://github.com/Kingcom/filesystem.git at 3f1c185ab414e764c694b8171d1c4d8c5c437517
+  ext/cpu_features: https://github.com/google/cpu_features.git at fd4ffc1632db7b4e763bd28ffa6fc9d761cf3587
+  ext/freetype: https://github.com/hrydgard/freetype.git at 063ed27f481f0bcd3962fd468e1546739d7d285a
+  ext/freetype/subprojects/dlg: https://github.com/nyorain/dlg.git at 395ccad2c1e0daae535c4d20bb0a3f2424648e17
+  ext/glslang: https://github.com/hrydgard/glslang.git at 50e0708ec3a5c16020c4f845c654b80b8edb80bd
+  ext/libchdr: https://github.com/rtissera/libchdr.git at 47d794151b2b64f6aba60304e6480f4f5a2bc24b
+  ext/lua: https://github.com/hrydgard/ppsspp-lua.git at 7648485f14e8e5ee45e8e39b1eb4d3206dbd405a
+  ext/miniupnp: https://github.com/miniupnp/miniupnp.git at 27d13ca9beeb5541f5fbf11959dced03dac39972
+  ext/nanosvg: https://github.com/hrydgard/nanosvg.git at 478dbb8f7ed11c3d9b20b3986a8ee2283f483ef7
+  ext/rapidjson: https://github.com/Tencent/rapidjson.git at 73063f5002612c6bf64fe24f851cd5cc0d83eef9
+  ext/rapidjson/thirdparty/gtest: https://github.com/google/googletest.git at 0a439623f75c029912728d80cb7f1b8b48739ca4
+  ext/rcheevos: https://github.com/RetroAchievements/rcheevos.git at eea6461f172d37d36b0d56568f13a505e0a9fd86
+  ext/zstd: https://github.com/facebook/zstd.git at 916e8e70b33317d469a41ee837e47317807815c8
+Not copied, as its iOS build does not read them: pspautotests, frametests, libretro/libretro-common, ext/libadrenotools, ext/oboe, ext/discord-rpc, SDL/macOS
