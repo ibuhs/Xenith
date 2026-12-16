@@ -1,0 +1,7 @@
+MeloNX: https://starforgejo.dev/projects/MeloNX
+Commit: 13700519f3abc4e6d7ed8a065b118b2cc59bcd67
+Describe: 2.7
+Copied: 2026-12-16, by tools/vendor_emulators.py
+
+Left out (not read by the iOS build): src/Ryujinx, src/Ryujinx.Tests, src/Ryujinx.Tests.Memory, src/Ryujinx.Tests.Unicorn, distribution/linux, distribution/windows, distribution/macos, .forgejo, build
+Kept from those: src/Ryujinx/Ryujinx.ico
