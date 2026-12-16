@@ -76,18 +76,36 @@ UIImage* TitleCard(const Game& game) {
     NSMutableParagraphStyle* centred = [NSMutableParagraphStyle new];
     centred.alignment = NSTextAlignmentCenter;
     centred.lineBreakMode = NSLineBreakByWordWrapping;
+    // The library shows the middle square (y 50 to 350) with a Native or Emulated ribbon over its top quarter: the title
+    // stays below the ribbon and inside the square, smaller where a word or the whole would not fit.
+    const CGRect box = CGRectMake(24, 132, size.width - 48, 196);
+    NSArray<NSString*>* words = [Str(game.title) componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    CGFloat points = 30;
+    for (; points > 16; points -= 2) {
+      CGFloat widest = 0;
+      for (NSString* word in words) {
+        widest = MAX(widest, [word sizeWithAttributes:@{NSFontAttributeName : style::Display(points)}].width);
+      }
+      const CGFloat tall = [Str(game.title) boundingRectWithSize:CGSizeMake(box.size.width, CGFLOAT_MAX)
+                                                         options:NSStringDrawingUsesLineFragmentOrigin
+                                                      attributes:@{NSFontAttributeName : style::Display(points),
+                                                                   NSParagraphStyleAttributeName : centred}
+                                                         context:nil].size.height;
+      if (widest <= box.size.width && tall <= box.size.height) {
+        break;
+      }
+    }
     NSDictionary* title = @{
-      NSFontAttributeName : style::Display(34),
+      NSFontAttributeName : style::Display(points),
       NSForegroundColorAttributeName : UIColor.whiteColor,
       NSParagraphStyleAttributeName : centred,
     };
-    const CGRect box = CGRectMake(24, 0, size.width - 48, size.height - 80);
-    const CGRect fits = [Str(game.title) boundingRectWithSize:box.size
+    const CGRect fits = [Str(game.title) boundingRectWithSize:CGSizeMake(box.size.width, CGFLOAT_MAX)
                                                       options:NSStringDrawingUsesLineFragmentOrigin
                                                    attributes:title
                                                       context:nil];
     const CGFloat height = std::min(fits.size.height, box.size.height);
-    [Str(game.title) drawWithRect:CGRectMake(box.origin.x, (size.height - 40 - height) / 2, box.size.width, height)
+    [Str(game.title) drawWithRect:CGRectMake(box.origin.x, box.origin.y + (box.size.height - height) / 2, box.size.width, height)
                           options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingTruncatesLastVisibleLine
                        attributes:title
                           context:nil];
@@ -638,6 +656,7 @@ static const CGFloat kRibbonNotch = 5;
   UIButton* _selected;     // brought into view after the next layout
   bool _reveal;
   bool _shown;             // the tabs have been on screen: later moves are animated
+  CGFloat _width;          // at the last layout: a turned screen or a new neighbour brings the chosen tab back too
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -666,6 +685,10 @@ static const CGFloat kRibbonNotch = 5;
 
 - (void)layoutSubviews {
   [super layoutSubviews];
+  if (self.bounds.size.width != _width) {
+    _width = self.bounds.size.width;
+    _reveal = true;
+  }
   if (_reveal && _selected && self.bounds.size.width > 0) {
     _reveal = false;
     // The tabs were just made again: placed first, or the chosen one would be looked for where nothing is yet.
@@ -1441,6 +1464,7 @@ static const CGFloat kGap = 12, kFade = 14;
     [_tabs.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-15],
     [_tabs.bottomAnchor constraintEqualToAnchor:_shelfFrame.topAnchor constant:-22],
     [_tabs.widthAnchor constraintLessThanOrEqualToAnchor:safe.widthAnchor multiplier:0.5],  // beside the game's title
+    [_tabs.leadingAnchor constraintGreaterThanOrEqualToAnchor:_buttons.trailingAnchor constant:16],  // and its buttons: it scrolls
   ];
   _filterAbove = @[
     [_filterButton.leadingAnchor constraintEqualToAnchor:_info.leadingAnchor],

@@ -13,7 +13,7 @@
 [![Check](https://github.com/ibuhs/Xenith/actions/workflows/check.yml/badge.svg)](https://github.com/ibuhs/Xenith/actions/workflows/check.yml)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/Y5zKSrMETU)
 
-<img src="docs/library-duo.webp" alt="The All tab of the Xenith library on an open iPhone Duo, with Grand Theft Auto V selected, next to the Remote Play and Xbox tiles and native and emulated games" width="900">
+<img src="docs/library-duo.webp" alt="The All tab of the Xenith library on an open iPhone Duo, with Grand Theft Auto V selected, next to the Remote Play and Xbox Cloud Gaming tiles and native and emulated games, all shown as title cards" width="900">
 
 [Download](#download-emulators-only) · [Features](#features) · [Switch](#nintendo-switch) · [Emulators](#emulated-games) · [Games](#games) · [Build](#build) · [Contribute](#contribute) · [Discord](https://discord.gg/Y5zKSrMETU)
 
@@ -49,7 +49,7 @@ Install with a sideloading tool such as Sideloadly, AltStore or SideStore. iOS 2
 
 <table>
 <tr>
-<td width="300"><img src="docs/library-iphone.webp" alt="The library on an upright iPhone 16 Pro" width="280"></td>
+<td width="300"><img src="docs/library-iphone.webp" alt="The library on an upright iPhone 16 Pro, with games shown as title cards" width="280"></td>
 <td>
 
 **A library that looks like one**<br>
@@ -77,7 +77,7 @@ Already using one of the ports as its own app? Xenith takes over its discs and s
 ### In a game
 
 <div align="center">
-<img src="docs/in-game.webp" alt="The Amazing Spider-Man's title screen with touch controls and the performance panel" width="900">
+<img src="docs/in-game.webp" alt="The touch controls of an Xbox 360 game, over a plain background" width="900">
 </div>
 
 - **Touch controls** you can rearrange for each game. They disappear when a controller connects.
@@ -100,7 +100,7 @@ You sign in with your own accounts. Xbox Cloud Gaming needs a subscription that 
 ### Nintendo Switch
 
 <div align="center">
-<img src="docs/library-switch.webp" alt="The Switch tab of the Xenith library on an open iPhone Duo, with Super Mario Bros. Wonder selected" width="900">
+<img src="docs/library-switch.webp" alt="The Switch tab of the Xenith library on an open iPhone Duo, with Metroid Dread selected" width="900">
 </div>
 
 Xenith also runs Nintendo Switch games that you build yourself from your own files. They sit in the same library, with a tab for each console, and have their own settings, saves, touch controls and cheats.
@@ -367,4 +367,4 @@ The Switch emulator part is built from MeloNX and Ryujinx. Ryujinx's code is und
 
 PlayStation Remote Play in [apps/playstation](apps/playstation) is built on Pylux and Chiaki and is licensed under the [AGPL-3.0 with an OpenSSL exception](apps/playstation/Vendor/Chiaki/AGPL-3.0-only-OpenSSL.txt). Anyone who passes on an app that contains it has to follow that license. The engine's own dependencies have their licenses in [Vendor/Chiaki/Licenses](apps/playstation/Vendor/Chiaki/Licenses).
 
-All games, names, logos and artwork, including those in the screenshots, are the property of their respective owners. This project is not affiliated with or endorsed by them or by Microsoft, Sony or Nintendo. It ships none of the games' code and requires games you own.
+All games, names, logos and artwork are the property of their respective owners. This project is not affiliated with or endorsed by them or by Microsoft, Sony or Nintendo. Neither this repository nor its release files contain game art: the screenshots show games as title cards, a build takes its covers from the builder's own discs, and the emulators fetch theirs from the sources named above. It ships none of the games' code and requires games you own.
