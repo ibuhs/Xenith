@@ -33,6 +33,9 @@ struct Package {
 struct Game {
   std::string id;
   std::string app;  // not a game: the page libapp_<app>.dylib opens
+  std::string launch;    // another app on the phone, by its bundle ID, that the tile opens (the PC and Apps tabs)
+  std::string shortcut;  // or the shortcut in the Shortcuts app that opens it (Apps tab)
+  std::string art;       // where its cover is fetched from (an app added from the App Store)
   std::string console;  // "xbox360", "switch" or "switch2"; empty for an app
   std::string console_name;  // the name on the console's tab, for one of an emulator's that Xenith has no name for
   std::string emulator;  // the console of the emulator that plays it; empty for a native game

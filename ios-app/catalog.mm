@@ -11,7 +11,7 @@ std::vector<Game> LoadCatalog(NSString* path) {
   NSData* data = [NSData dataWithContentsOfFile:path];
   NSArray* entries = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
   for (NSDictionary* entry in entries) {
-    Game game{.id = Text(entry[@"id"]), .app = Text(entry[@"app"]), .console = entry[@"app"] ? "" : "xbox360", .title = Text(entry[@"title"]), .genre = Text(entry[@"genre"]),
+    Game game{.id = Text(entry[@"id"]), .app = Text(entry[@"app"]), .launch = Text(entry[@"launch"]), .console = entry[@"app"] ? Text(entry[@"console"]) : "xbox360", .title = Text(entry[@"title"]), .genre = Text(entry[@"genre"]),
               .year = [entry[@"year"] intValue],
               .art_focus = entry[@"artFocus"] ? [entry[@"artFocus"] doubleValue] : 0.5, .image = Text(entry[@"image"]),
               .title_id = Text(entry[@"titleId"]), .version = Text(entry[@"version"]),

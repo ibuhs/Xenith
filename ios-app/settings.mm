@@ -266,6 +266,16 @@ void OpenGitHub() {
       choices:@[ @"Auto", @"Off", @"On" ] chosen:SharedOrOwn(kBackgroundShaders)
        action:^(NSInteger index) { ShareOrOwn(kBackgroundShaders, index); }];
 
+  if (std::ranges::any_of(xenith::Games(), [](const xenith::Game& game) { return game.console == "cloud"; })) {
+    // Read by the cloud gaming pages (apps/cloud/CloudPicture.swift), which follow it while they are open.
+    [self section:@"Cloud Gaming" note:nil];
+    [self row:@"Picture"
+         help:@"The services send a 16:9 picture. Fit shows all of it with black bars, Fill stretches it over the whole "
+              @"screen, Zoom keeps its shape and cuts off its edges. Also beside the Library tab during play."
+      choices:@[ @"Fit", @"Fill", @"Zoom" ] chosen:std::clamp<NSInteger>([NSUserDefaults.standardUserDefaults integerForKey:@"XenithCloudPicture"], 0, 2)
+       action:^(NSInteger index) { [NSUserDefaults.standardUserDefaults setInteger:index forKey:@"XenithCloudPicture"]; }];
+  }
+
   [self section:@"Library" note:nil];
   [self row:@"Covers per Row" help:@"When the phone is upright." choices:@[ @"2", @"3", @"4" ]
       chosen:xenith::CoversPerRow() - 2 action:^(NSInteger index) {

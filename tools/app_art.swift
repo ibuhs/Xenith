@@ -1,6 +1,6 @@
 // app_art.swift <icon, or a system symbol and a colour such as cloud.fill:107C10> <cover.jpg> <backdrop.jpg> <where the mark stands, 0 to 1>
 // The backdrop is the icon's ground, its left edge stretched over a wide picture, with the mark faintly on
-// it: the library writes in white over it. Both icons are white on a ground without red.
+// it: the library writes in white over it. Each icon is a white mark on a coloured ground.
 import AppKit
 
 let arguments = CommandLine.arguments
@@ -9,7 +9,8 @@ func drawn(_ symbol: String, on ground: Int) -> CGImage {
     let side = 1024, canvas = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
                                         space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                         bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
-    canvas.setFillColor(red: 0, green: CGFloat(ground >> 8 & 255) / 255, blue: CGFloat(ground & 255) / 255, alpha: 1)
+    canvas.setFillColor(red: CGFloat(ground >> 16 & 255) / 255, green: CGFloat(ground >> 8 & 255) / 255,
+                        blue: CGFloat(ground & 255) / 255, alpha: 1)
     canvas.fill(CGRect(x: 0, y: 0, width: side, height: side))
     let look = NSImage.SymbolConfiguration(pointSize: 400, weight: .regular).applying(.init(paletteColors: [.white]))
     let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)!.withSymbolConfiguration(look)!
@@ -39,7 +40,12 @@ let colours = CGContext(data: nil, width: side, height: side, bitsPerComponent: 
 colours.interpolationQuality = .high
 colours.draw(icon, in: CGRect(x: 0, y: 0, width: side, height: side))
 let pixels = colours.data!.assumingMemoryBound(to: UInt8.self)
-let red = (0..<side * side).map { UInt8(max(0, min(255, (Int(pixels[$0 * 4]) - 40) * 255 / 190))) }
+// The mark is what is lighter than the ground (the colour at the left edge), whatever colour the ground is.
+let ground = (0..<3).map { Int(pixels[(side / 2 * side + 2) * 4 + $0]) }
+let red = (0..<side * side).map { at -> UInt8 in
+    let lighter = (0..<3).map { c in Double(Int(pixels[at * 4 + c]) - ground[c]) / Double(max(1, 255 - ground[c])) }.max()!
+    return UInt8(max(0, min(255, (lighter - 0.16) / 0.75 * 255)))
+}
 let mark = CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: side,
                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: 0),
                    provider: CGDataProvider(data: Data(red) as CFData)!, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!

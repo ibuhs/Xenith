@@ -23,9 +23,9 @@ PARTS=${XENITH_EMULATORS:-$T/local/emulators/ios}
 APPS=${XENITH_APPS:-$T/local/build-apps/ios}
 case $EDITION in
   xenith) ID=org.xenith.app;  NAME=Xenith;        FILE=Xenith
-          FRAMEWORKS="XenithXbox360 XenithPS2 XenithWii MoltenVK XenithPSP XenithMeloNX"; STREAMING="xbox playstation";;
+          FRAMEWORKS="XenithXbox360 XenithPS2 XenithWii MoltenVK XenithPSP XenithMeloNX"; STREAMING="xbox geforce luna playstation";;
   wiiu)   ID=org.xenith.wiiu; NAME="Xenith Wii U"; FILE=Xenith-WiiU
-          FRAMEWORKS="XenithXbox360 XenithWiiU Cemu"; STREAMING="xbox";;
+          FRAMEWORKS="XenithXbox360 XenithWiiU Cemu"; STREAMING="xbox geforce luna";;
   *) echo "unknown edition $EDITION: xenith or wiiu" >&2; exit 1;;
 esac
 W=$OUT/$EDITION; rm -rf "$W/parts" "$W/apps" "$W/switch" "$W/stage" "$W/Payload"; mkdir -p "$W/parts/bundle" "$W/apps" "$W/switch"
@@ -42,7 +42,7 @@ if [ "$EDITION" = xenith ]; then                                            # Me
 fi
 for app in $STREAMING; do cp -p "$APPS/libapp_$app.dylib" "$W/apps/"; done
 
-# The catalog: the streaming tiles only. Their icons come from TILE_ICONS (xbox.png and playstation.png, a white mark
+# The catalog: the streaming tiles only. Their icons come from TILE_ICONS (xbox.png, geforce.png, luna.png and playstation.png, a white mark
 # on a coloured ground, drawn without the consoles' logos), or else are a system symbol. Never the services' own logos.
 XENITH_APP_ICONS_DIR=${TILE_ICONS:-$T/local/edition-tiles} XENITH_STAGE_DIR=$W/stage XENITH_EMULATORS_DIR=$W/parts XENITH_SWITCH_DIR=$W/switch XENITH_APPS_DIR=$W/apps \
   XENITH_NO_PORTS=1 python3 "$T/tools/prepare.py"

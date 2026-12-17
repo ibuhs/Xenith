@@ -11,8 +11,20 @@ OPTIONS=(-sdk "$SDK" -swift-version 5 -parse-as-library -O -wmo -emit-library)
 P=$X/apps/xbox
 xcrun swiftc "${OPTIONS[@]}" -target "arm64-apple-ios26.0$SUFFIX" -module-name XenithXbox -default-isolation MainActor \
   -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-upcoming-feature InferIsolatedConformances \
-  "$P"/*.swift \
+  "$P"/*.swift "$X"/apps/cloud/*.swift \
   -Xlinker -install_name -Xlinker @rpath/libapp_xbox.dylib -o "$OUT/libapp_xbox.dylib"
+
+P=$X/apps/geforce
+xcrun swiftc "${OPTIONS[@]}" -target "arm64-apple-ios26.0$SUFFIX" -module-name XenithGeforce -default-isolation MainActor \
+  -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-upcoming-feature InferIsolatedConformances \
+  "$P"/*.swift "$X"/apps/cloud/*.swift \
+  -Xlinker -install_name -Xlinker @rpath/libapp_geforce.dylib -o "$OUT/libapp_geforce.dylib"
+
+P=$X/apps/luna
+xcrun swiftc "${OPTIONS[@]}" -target "arm64-apple-ios26.0$SUFFIX" -module-name XenithLuna -default-isolation MainActor \
+  -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-upcoming-feature InferIsolatedConformances \
+  "$P"/*.swift "$X"/apps/cloud/*.swift \
+  -Xlinker -install_name -Xlinker @rpath/libapp_luna.dylib -o "$OUT/libapp_luna.dylib"
 
 P=$X/apps/playstation
 if [ ! -f "$P/Vendor/Chiaki/$1/libchiaki_complete.a" ]; then

@@ -696,13 +696,31 @@
   {
     "id": "app-xbox",
     "app": "xbox",
+    "console": "cloud",
     "title": "Xbox Game Pass",
+    "genre": "Cloud gaming",
+    "artFocus": 0.68
+  },
+  {
+    "id": "app-geforce",
+    "app": "geforce",
+    "console": "cloud",
+    "title": "GeForce NOW",
+    "genre": "Cloud gaming",
+    "artFocus": 0.68
+  },
+  {
+    "id": "app-luna",
+    "app": "luna",
+    "console": "cloud",
+    "title": "Amazon Luna",
     "genre": "Cloud gaming",
     "artFocus": 0.68
   },
   {
     "id": "app-playstation",
     "app": "playstation",
+    "console": "remoteplay",
     "title": "PlayStation Remote Play",
     "genre": "Play from your own console",
     "artFocus": 0.68

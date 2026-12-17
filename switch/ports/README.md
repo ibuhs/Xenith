@@ -66,7 +66,7 @@ tools/pad.sh <ID> title A~0.4 "sleep 5"
 tools/build.sh ios <ID> "/path/to/the game's folder"
 ```
 
-The result is `local/frameworks/DmGame<ID>.framework`. A picture at `local/art/<ID>.jpg` becomes the game's background in the library.
+The result is `local/frameworks/DmGame<ID>.framework`. A picture at `local/art/<ID>.jpg` becomes the game's background in the library. A square `local/art/<ID>-icon.png` becomes its cover, for a game whose own icon was not extracted.
 
 **3. Copy it to the phone.** Close Xenith first.
 
@@ -101,7 +101,7 @@ To put a game into the app itself, copy its framework to `local/switch/ios/` in 
 | [engine.sh](tools/engine.sh) | `setup` makes the engine's source tree, `save` writes your commits there to `patches/`, `status` lists them |
 | [build.sh](tools/build.sh) | Builds one game for `mac` or `ios`. Further options go to the engine's own build script |
 | [run-mac.sh](tools/run-mac.sh), [pad.sh](tools/pad.sh) | Run the Mac build silently, press buttons, take pictures |
-| [push.py](tools/push.py) | Signs a game and copies it into the installed Xenith. `--device=<UDID>` picks another phone |
+| [push.py](tools/push.py) | Signs a game and copies it into the installed Xenith. `--device=<UDID>` picks another phone; `--no-shaders` sends the framework alone (a new icon), when the phone has this build's shaders already |
 | [phone-log.py](tools/phone-log.py) | Copies the logs of the last Switch session from the phone |
 | [finish.sh](tools/finish.sh) | Deletes a game's work folder |
 | [il2cpp_names.py](tools/il2cpp_names.py) | Lists the function names and addresses of a Unity game, to find the place a patch has to change |

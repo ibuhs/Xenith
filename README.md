@@ -24,7 +24,8 @@ Xenith is one app for playing the games you own on an iPhone, whichever console 
 - **Native Xbox 360 ports.** The 56 games of my [native iOS ports](https://github.com/ibuhs/NativeiOSPorts), each a static recompilation: its PowerPC code was translated to C++ ahead of time with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and compiled for the phone, so no CPU is emulated. Graphics go straight to Metal through the [XeniOS](https://github.com/xenios-jp/XeniOS) renderer.
 - **Nintendo Switch games**, built by you from your own files. Switch code already is ARM64, so it runs directly on the phone.
 - **Emulators** for games without a port: [XeniOS](https://github.com/xenios-jp/XeniOS) for Xbox 360, [ARMSX2](https://github.com/ARMSX2/ARMSX2) for PlayStation 2, [EspressU](https://espressu.dev) for Wii U, [DolphiniOS](https://github.com/bward-dev1/dolphin-ios-revamped) for GameCube and Wii, [PPSSPP](https://github.com/hrydgard/ppsspp) for PSP and [MeloNX](https://starforgejo.dev/projects/MeloNX) for Switch games you dumped. They share one JIT setup on the phone, and a ribbon on each cover says **Native** or **Emulated**. All six emulators' source is in this repository.
-- **Streaming**: Xbox Cloud Gaming, and PlayStation Remote Play from your own PS4 or PS5.
+- **Streaming**: Xbox Cloud Gaming, GeForce NOW and Amazon Luna, and PlayStation Remote Play from your own PS4 or PS5.
+- **Your other games**: games and apps installed from the App Store get a tile of their own and open from Xenith.
 
 This product includes work by EspressU (https://espressu.dev). This product includes Crema by EspressU (https://espressu.dev).
 
@@ -40,8 +41,8 @@ This product includes work by EspressU (https://espressu.dev). This product incl
 
 | IPA | What is inside | License |
 | --- | --- | --- |
-| `Xenith-Emulators-Only.ipa` | Emulators only: XeniOS (Xbox 360), ARMSX2 (PlayStation 2), DolphiniOS (GameCube and Wii), PPSSPP (PSP), MeloNX (Switch), plus Xbox Cloud Gaming and PlayStation Remote Play | GPL-3.0 as a whole |
-| `Xenith-WiiU-Emulators-Only.ipa` | Emulators only: XeniOS (Xbox 360), EspressU (Wii U), plus Xbox Cloud Gaming | Non-commercial, under the EspressU Licence |
+| `Xenith-Emulators-Only.ipa` | Emulators only: XeniOS (Xbox 360), ARMSX2 (PlayStation 2), DolphiniOS (GameCube and Wii), PPSSPP (PSP), MeloNX (Switch), plus Xbox Cloud Gaming, GeForce NOW, Amazon Luna and PlayStation Remote Play | GPL-3.0 as a whole |
+| `Xenith-WiiU-Emulators-Only.ipa` | Emulators only: XeniOS (Xbox 360), EspressU (Wii U), plus Xbox Cloud Gaming, GeForce NOW and Amazon Luna | Non-commercial, under the EspressU Licence |
 
 Install with a sideloading tool such as Sideloadly, AltStore or SideStore. iOS 26 or newer. Bring your own games, and the BIOS, keys and firmware the emulators need, dumped from your own consoles.
 
@@ -90,12 +91,25 @@ Already using one of the ports as its own app? Xenith takes over its discs and s
 
 ### Streaming
 
-Two more tiles sit next to the games:
+More tiles sit next to the games, under their own tabs: the cloud services under **Cloud Gaming**, PlayStation under **Remote Play**.
 
 - **Xbox Game Pass** opens Xbox Cloud Gaming. A tab on the left edge, or LB + RB + Menu held on a controller, takes you back to the library.
+- **GeForce NOW** opens NVIDIA's cloud gaming service, which streams games you own on PC stores such as Steam and Epic Games. The way back to the library is the same as for Xbox.
+- **Amazon Luna** opens Amazon's cloud gaming service, with the same way back.
+- **Picture**: the services send a 16:9 picture, which leaves black bars on a taller screen. **Fit** shows all of it, **Fill** stretches it over the whole screen and **Zoom** keeps its shape and cuts off its edges. Choose in Settings → Cloud Gaming, or during play with the button under the opened Library tab.
 - **PlayStation Remote Play** streams from your own PS4 or PS5, at home or over the internet, with touch controls or a controller. Pair the console once with the code it shows. The streaming engine is [Pylux](https://github.com/ForWard-Technologies-LLC/Pylux), based on Chiaki. This tile needs iOS 27.
 
-You sign in with your own accounts. Xbox Cloud Gaming needs a subscription that includes it.
+You sign in with your own accounts. Xbox Cloud Gaming needs a subscription that includes it, GeForce NOW an NVIDIA account, Amazon Luna an Amazon account.
+
+### App Store games
+
+The **App Store** tab holds games and apps you installed from the App Store, such as Assassin's Creed Mirage, Resident Evil or Death Stranding. iOS does not let an app see what else is installed, so you add them yourself:
+
+1. Tap the **+** tile. A page lists well-known console and PC games on the App Store, and finds any other app as you type its name.
+2. Tap the ones you have. Each gets a tile with its App Store icon. Tap again to take one off; **Done** closes the page.
+3. **Open** on a tile starts the app.
+
+An app that is not in the App Store can be added with **Add by Shortcut**: make a shortcut in the Shortcuts app whose only action is Open App, then give its name. Holding a tile, or the minus button on its page, removes it from Xenith; the app itself stays on the phone. The icons come from Apple's public App Store listings when you add a game, so this repository holds none.
 
 ### Nintendo Switch
 
@@ -204,7 +218,7 @@ Every game is its own library inside the app, linked from the code its port has 
 | [game-host](game-host) | What Xenith adds to each game: the way back, upright play, its own settings |
 | [metal-driver](metal-driver) | The Metal driver all games share, with its renderer patches |
 | [mac-app](mac-app) | A macOS host that runs several games in one process, for testing |
-| [apps](apps) | Xbox Cloud Gaming and PlayStation Remote Play |
+| [apps](apps) | Xbox Cloud Gaming, GeForce NOW, Amazon Luna and PlayStation Remote Play |
 | [switch](switch) | Nintendo Switch: the part Xenith loads, and the tools that build games for it |
 | [emulators](emulators) | Emulators as parts of Xenith: the interface, and the Xbox 360, PlayStation 2, Wii U and GameCube and Wii parts with their source |
 | [tools](tools) | Staging, disc artwork and tests |
@@ -254,7 +268,7 @@ bash apps/playstation/Vendor/Chiaki/rebuild.sh
 bash tools/build-apps.sh iphoneos local/build-apps/ios
 ```
 
-The first line downloads and builds the Remote Play engine. It needs `protoc` and Python's `protobuf` module. Leave it out to build Xbox Cloud Gaming alone.
+The first line downloads and builds the Remote Play engine. It needs `protoc` and Python's `protobuf` module. Leave it out to build the cloud services alone.
 
 ### 4. Add Nintendo Switch
 
@@ -298,7 +312,9 @@ cmake --build local/build-ios --parallel 8
 
 `prepare.py` lists the games it found and the ones it left out. Run it again after adding or rebuilding a port.
 
-For an app icon, put an asset catalog with an `AppIcon.appiconset` at `local/AppIcon.xcassets`. The library also shows it in its top corner. The streaming tiles take theirs from `local/app-icons/xbox.png` and `playstation.png`, or get a plain symbol.
+For a **PC** tab with apps of your own that are not in the App Store (your own ports, for example), list them in `local/pc-apps.json`, one entry each: `id`, `title`, `year`, `launch` (the bundle ID) and optionally `cover` and `backdrop`, file names in `local/pc-art`. That list stays out of git and out of the IPAs.
+
+For an app icon, put an asset catalog with an `AppIcon.appiconset` at `local/AppIcon.xcassets`. The library also shows it in its top corner. The streaming tiles take theirs from `local/app-icons/xbox.png`, `geforce.png`, `luna.png` and `playstation.png`, or get a plain symbol.
 
 ### 7. Install and play
 
@@ -310,7 +326,7 @@ Everything generated lands in `local/`, which git ignores. The finished app cont
 
 ### An app with only the emulators
 
-`tools/build-edition.sh xenith` or `tools/build-edition.sh wiiu` builds an app without any port, Switch game or disc art, from the emulator parts and streaming apps built in steps 5 and 3, and packs it as an IPA in `local/editions` (the ones in [Releases](https://github.com/ibuhs/Xenith/releases)) for sideloading tools such as AltStore, SideStore or Sideloadly, which sign it with your own Apple ID. As the emulators' licenses do not all go together, there are two: **Xenith** (`org.xenith.app`) with XeniOS, ARMSX2, DolphiniOS, PPSSPP, MeloNX, Xbox Cloud Gaming and Remote Play, and **Xenith Wii U** (`org.xenith.wiiu`) with XeniOS, EspressU and Xbox Cloud Gaming. They need iOS 26. Each uses three App IDs (the app, the VPN and the JIT helper).
+`tools/build-edition.sh xenith` or `tools/build-edition.sh wiiu` builds an app without any port, Switch game or disc art, from the emulator parts and streaming apps built in steps 5 and 3, and packs it as an IPA in `local/editions` (the ones in [Releases](https://github.com/ibuhs/Xenith/releases)) for sideloading tools such as AltStore, SideStore or Sideloadly, which sign it with your own Apple ID. As the emulators' licenses do not all go together, there are two: **Xenith** (`org.xenith.app`) with XeniOS, ARMSX2, DolphiniOS, PPSSPP, MeloNX, Xbox Cloud Gaming, GeForce NOW, Amazon Luna and Remote Play, and **Xenith Wii U** (`org.xenith.wiiu`) with XeniOS, EspressU, Xbox Cloud Gaming, GeForce NOW and Amazon Luna. They need iOS 26. Each uses three App IDs (the app, the VPN and the JIT helper).
 
 ## Contribute
 

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Copy one built Switch game into the installed Xenith, without reinstalling Xenith.
 
-  push.py <title id> [--data] [--device=<id>]
+  push.py <title id> [--data] [--no-shaders] [--device=<id>]
 
 The game's framework is signed with Xenith's identity and put into Documents/Switch/Frameworks through a staging folder that Xenith
 swaps in by itself; the newer build of a game wins over the one inside the app. Its compiled shaders go to the game's msl folder:
 the data images made by the NX2Apple Mac app carry the shaders of their own build on their end, which another build cannot use, and
-without fitting shaders Xenith says that the game needs its data. --data also copies the game's data image.
+without fitting shaders Xenith says that the game needs its data. --data also copies the game's data image; --no-shaders leaves out
+the shaders, for a change to the framework alone (its art) when the phone has this build's shaders already.
 Nothing is opened on the phone. Signing details are read from local/signing.json in Xenith's folder (see README.md)."""
 import json, shutil, subprocess, sys, tempfile, uuid
 from pathlib import Path
@@ -36,10 +37,13 @@ compiled = root / "local/builds" / f"{title}_build/shader/ios"
 if not compiled.exists():   # after tools/finish.sh
     compiled = root / "local/shaders" / title
 shaders = {"nvn": compiled / f"{manifest['chain']}.img", "vulkan": compiled / "vk", "gl": compiled / "gl"}[manifest["gfx_api"]]
-if not shaders.exists():
+if "--no-shaders" in flags:
+    print("shaders: left as they are on the phone")
+elif not shaders.exists():
     sys.exit(f"no shaders for this build at {shaders}")
-to_phone(shaders, f"Documents/Switch/games/{title}/msl/{shaders.name}", 3600)
-print(f"shaders: {shaders.name}")
+else:
+    to_phone(shaders, f"Documents/Switch/games/{title}/msl/{shaders.name}", 3600)
+    print(f"shaders: {shaders.name}")
 
 with tempfile.TemporaryDirectory(dir=root / "local") as work:
     framework = Path(work) / name

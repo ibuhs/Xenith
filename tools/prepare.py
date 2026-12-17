@@ -249,7 +249,8 @@ def app_art(game: dict, bundle: Path) -> None:
     """Cover and backdrop of a streaming app, from <icons folder>/<app>.png or else from a symbol."""
     icon = ICONS / f"{game['app']}.png"
     if not icon.exists():
-        icon = {"xbox": "cloud.fill:107C10", "playstation": "gamecontroller.fill:0070D1"}[game["app"]]
+        icon = {"xbox": "cloud.fill:107C10", "playstation": "gamecontroller.fill:0070D1",
+                "geforce": "bolt.fill:00A050", "luna": "moon.stars.fill:7B3FE4"}[game["app"]]
     cover, wide = bundle / "covers" / f"{game['id']}.jpg", bundle / "backdrops" / f"{game['id']}.jpg"
     if cover.exists() and wide.exists():
         return
@@ -375,12 +376,28 @@ def main() -> int:
                   # Black Ops II's second program is linked, the other games' modules are loaded by name.
                   f'set(XENITH_{key}_LINKED "{";".join(modules) if game.get("linkModules") else ""}")']
         print(f"{key}: {len(sources)} sources, {len(objects)} translated files, {len(modules)} modules")
+    # The owner's own apps on the phone, opened by their tiles in the PC tab. Kept in local/: the list holds
+    # bundle IDs and the art is the games', so it is in no public build.
+    pc_list = ROOT / "local" / "pc-apps.json"
+    if not NO_PORTS and pc_list.exists():
+        for game in json.loads(pc_list.read_text(encoding="utf-8")):
+            game = {"app": "launch", "console": "pc", "artFocus": 0.5, **game}
+            for kind, folder, side in (("cover", "covers", "800"), ("backdrop", "backdrops", "1920")):
+                art = ROOT / "local" / "pc-art" / game.pop(kind, "-")
+                out = bundle / folder / f"{game['id']}.jpg"
+                if art.is_file() and (not out.exists() or out.stat().st_mtime < art.stat().st_mtime):
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "85", "-Z", side,
+                                    str(art), "--out", str(out)], check=True, capture_output=True)
+            catalog.append(game)
+            print(f"{game['id']}: opens {game['launch']}")
     if not NO_PORTS and not any("app" not in game for game in catalog):
         raise SystemExit("None of the ports was found next to this folder")
     icon = next((ROOT / "local/AppIcon.xcassets/AppIcon.appiconset").glob("*.png"), None)
     if icon:
         cut_out(icon, bundle / "mark.png")
     copy(ROOT / "ios-app" / "discord.png", bundle / "discord.png")
+    copy(ROOT / "ios-app" / "suggested_apps.json", bundle / "suggested_apps.json")  # the Add App page's list
     copy(ROOT / "ios-app" / "github.png", bundle / "github.png")
     write(bundle / "Licenses.json", json.dumps(licenses(), indent=1))
     write(bundle / "games.json", json.dumps(catalog, indent=1))

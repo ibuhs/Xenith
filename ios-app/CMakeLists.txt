@@ -74,7 +74,7 @@ endif ()
 
 # The runtime has its own operator new and delete. The system's C++ library only uses them too when
 # the main program defines them; a port gets that from the game's code in it, this app has none.
-add_executable(xenith MACOSX_BUNDLE main.mm host.mm library.mm app_page.mm play_time.mm page.mm settings.mm storage.mm dialogs.mm
+add_executable(xenith MACOSX_BUNDLE main.mm host.mm library.mm app_page.mm added_apps.mm play_time.mm page.mm settings.mm storage.mm dialogs.mm
   linked_folder.mm save_backup.mm controller_input.mm catalog.mm switch_games.mm emulators.mm importer.cpp game_files.cpp save_archive.cpp
   "${REXGLUE_SDK}/lib/cmake/rexglue/rexglue_host_alloc_stub.cpp")
 set_target_properties(xenith PROPERTIES

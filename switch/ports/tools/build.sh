@@ -24,3 +24,5 @@ xcrun --kill-cache -sdk iphoneos metal --version >/dev/null
 local/venv/bin/python local/nx2apple/engine/scripts/build_ipa_from_nsp.py "${args[@]}" "$@" 2>&1 | tee "local/logs/$id-$kind.log"
 # The picture Xenith shows behind a game: local/art/<ID>.jpg
 if [ "$kind" = ios ] && [ -f "local/art/$id.jpg" ]; then cp "local/art/$id.jpg" "local/frameworks/DmGame$id.framework/banner.jpg"; fi
+# A square cover for the tile, for a game whose own icon was not extracted.
+if [ "$kind" = ios ] && [ -f "local/art/$id-icon.png" ]; then cp "local/art/$id-icon.png" "local/frameworks/DmGame$id.framework/icon.png"; fi

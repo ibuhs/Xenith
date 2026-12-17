@@ -12,6 +12,7 @@
 #include <format>
 #include <memory>
 
+#import "added_apps.h"
 #import "app_page.h"
 #import "controller_input.h"
 #import "dialogs.h"
@@ -54,6 +55,9 @@ NSString* CustomCoverFile(const std::string& id) {
 UIImage* OwnCover(const Game& game) {
   if (UIImage* custom = [UIImage imageWithContentsOfFile:CustomCoverFile(game.id)]) {
     return custom;
+  }
+  if (game.console == "apps") {
+    return xenith::AddedAppCover(game);
   }
   return xenith::IsSwitch(game)     ? xenith::SwitchPicture(game, false)
          : xenith::IsEmulated(game) ? xenith::EmulatedPicture(game, false)
@@ -201,6 +205,7 @@ std::vector<const Game*> Entries() {
   }
   all.insert(all.end(), xenith::SwitchGames().begin(), xenith::SwitchGames().end());
   all.insert(all.end(), xenith::EmulatedGames().begin(), xenith::EmulatedGames().end());
+  all.insert(all.end(), xenith::AddedApps().begin(), xenith::AddedApps().end());
   return all;
 }
 
@@ -244,7 +249,8 @@ std::vector<Console> Consoles() {
                                   Console{"wiiu", @"Wii U"},
                                   Console{"gamecube", @"GameCube"}, Console{"wii", @"Wii"},
                                   Console{"switch", @"Switch"},
-                                  Console{"switch2", @"Switch 2"}}) {
+                                  Console{"switch2", @"Switch 2"},
+                                  Console{"pc", @"PC"}, Console{"apps", @"App Store"}, Console{"cloud", @"Cloud Gaming"}, Console{"remoteplay", @"Remote Play"}}) {
 #if XENITH_PREVIEW
     if ([NSProcessInfo.processInfo.arguments containsObject:@"--all-tabs"]) {  // every tab, for a test of them
       found.push_back(console);
@@ -406,7 +412,7 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
   if (custom && (xenith::IsEmulated(*game) || !wide)) {
     wide = nil;
   }
-  UIImage* image = wide ?: custom ?: (game ? OwnCover(*game) : nil);
+  UIImage* image = wide ?: custom ?: (game && !xenith::IsAddAppTile(*game) ? OwnCover(*game) : nil);  // Add App: dark
   const CGFloat focus = game && wide ? game->art_focus : 0.5;
   if (!image) {  // nothing to show: dark, not the art of the game before
     [self fadeTo:nil focus:focus];
@@ -975,7 +981,23 @@ void AskToDeleteEmulated(UIViewController* from, const Game* game, void (^done)(
     [self showFocus];
     return;
   }
-  [self addButtons:game.app.empty() ? @[ main, star, cover ] : @[ main, star ]];
+  if (xenith::IsAddAppTile(game)) {
+    [self addButtons:@[ style::Button(@"Add App", @"plus", true, ^{ leave(^{ [library play:*played]; }); }) ]];
+    _focus = 0;
+    [self showFocus];
+    return;
+  }
+  if (xenith::IsAddedApp(game)) {
+    UIButton* remove = style::Button(nil, @"minus.circle", false, ^{
+      if (UIViewController* page = weakSelf) {
+        xenith::AskToRemoveAddedApp(page, game, ^{ [page dismissViewControllerAnimated:YES completion:^{ [library refresh]; }]; });
+      }
+    });
+    remove.accessibilityLabel = @"Remove from Xenith";
+    [self addButtons:@[ main, star, remove ]];
+  } else {
+    [self addButtons:game.app.empty() ? @[ main, star, cover ] : @[ main, star ]];
+  }
   [_rows setCustomSpacing:20 afterView:_rows.arrangedSubviews.lastObject];
 
   if (ofSwitch || emulated) {
@@ -1825,7 +1847,7 @@ static const CGFloat kGap = 12, kFade = 14;
     const bool ready = Ready(game);
     const bool shown = !_searchField.hidden
         ? wanted.length == 0 || [Str(game.title) rangeOfString:wanted options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch].location != NSNotFound
-        : (_console.empty() || game.console == _console) &&
+        : (_console.empty() ? !xenith::IsAddAppTile(game) : game.console == _console) &&
               (_filter == ShelfAll || (_filter == ShelfInstalled ? ready || Offline(game) : IsFavourite(game)));
     if (shown) {
       places.push_back({&game, ready, xenith::LastPlayed(game).timeIntervalSince1970});
@@ -1843,7 +1865,9 @@ static const CGFloat kGap = 12, kFade = 14;
       return [name(a) localizedStandardCompare:name(b)] == NSOrderedAscending;
     });
   }
-  std::ranges::stable_partition(places, [](const Place& place) { return !place.game->setup.empty(); });  // import tiles first
+  std::ranges::stable_partition(places, [](const Place& place) {  // import tiles and Add App first
+    return !place.game->setup.empty() || xenith::IsAddAppTile(*place.game);
+  });
   _games.clear();
   for (const Place& place : places) {
     _games.push_back(place.game);
@@ -2048,8 +2072,8 @@ static const CGFloat kGap = 12, kFade = 14;
   const bool ready = Ready(*game), offline = !ready && Offline(*game);
   _title.text = Str(game->title);
   _line.text = ready ? Meta(*game) : NeedText(*game);
-  UIButton* main = ready ? style::Button(!game->setup.empty() ? @"Import" : game->app.empty() ? @"Play" : @"Open",
-                                         [ControllerInput symbolFor:PadA] ?: (game->setup.empty() ? @"play.fill" : @"square.and.arrow.down"), true,
+  UIButton* main = ready ? style::Button(!game->setup.empty() ? @"Import" : xenith::IsAddAppTile(*game) ? @"Add App" : game->app.empty() ? @"Play" : @"Open",
+                                         [ControllerInput symbolFor:PadA] ?: (xenith::IsAddAppTile(*game) ? @"plus" : game->setup.empty() ? @"play.fill" : @"square.and.arrow.down"), true,
                                          ^{ [weakSelf play:*game]; })
       : xenith::IsSwitch(*game) ? style::Button(@"Set Up", @"arrow.down.to.line", true, ^{ [weakSelf showDetails:*game]; })
       : offline ? style::Button(@"Look Again", @"arrow.clockwise", true, ^{ xenith::ScanLinkedFolder(nil); })
@@ -2145,6 +2169,19 @@ static const CGFloat kGap = 12, kFade = 14;
     return nil;
   }
   const Game* game = _games[size_t(path.item)];
+  __weak LibraryController* weakLibrary = self;
+  if (xenith::IsAddedApp(*game)) {
+    return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu*(NSArray*) {
+      UIAction* remove = [UIAction actionWithTitle:@"Remove from Xenith" image:[UIImage systemImageNamed:@"minus.circle"]
+                                        identifier:nil handler:^(UIAction*) {
+                                          if (LibraryController* library = weakLibrary) {
+                                            xenith::AskToRemoveAddedApp(library, *game, ^{ [weakLibrary refresh]; });
+                                          }
+                                        }];
+      remove.attributes = UIMenuElementAttributesDestructive;
+      return [UIMenu menuWithChildren:@[ remove ]];
+    }];
+  }
   if (!game->app.empty() || !game->setup.empty()) {
     return nil;
   }
@@ -2211,6 +2248,11 @@ static const CGFloat kGap = 12, kFade = 14;
 #pragma mark Playing
 
 - (void)play:(const Game&)game {
+  if (xenith::IsAddAppTile(game)) {
+    __weak LibraryController* weakSelf = self;
+    xenith::AddApp(self, ^{ [weakSelf refresh]; });
+    return;
+  }
   if (!game.setup.empty()) {
     [self importSetup:game];
     return;

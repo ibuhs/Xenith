@@ -54,6 +54,7 @@ final class CloudPage {
     }
 
     let webView: WKWebView
+    @ObservationIgnored private var pictureWatch: NSObjectProtocol?
     var state: LoadState = .loading
     var requestedURL: URL?
     @ObservationIgnored var pendingHomeURL: URL?
@@ -63,6 +64,11 @@ final class CloudPage {
         webView.underPageBackgroundColor = .black
         webView.allowsBackForwardNavigationGestures = true
         webView.scrollView.contentInsetAdjustmentBehavior = .never
+        pictureWatch = CloudPicture.follow(webView)
+    }
+
+    deinit {
+        if let pictureWatch { NotificationCenter.default.removeObserver(pictureWatch) }
     }
 
     func focus() {
@@ -99,6 +105,7 @@ final class CloudBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         configuration.websiteDataStore = .default()
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
+        CloudPicture.install(in: configuration)  // Fit or Fill (apps/cloud)
         // Xbox uses this iOS hint to show the player in a Home Screen web app.
         // This view is already running in its own app, without browser chrome.
         configuration.userContentController.addUserScript(WKUserScript(
