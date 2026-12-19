@@ -197,6 +197,41 @@
     ]
   },
   {
+    "id": "call-of-duty-advanced-warfare",
+    "program": "codaw",
+    "title": "Call of Duty: Advanced Warfare",
+    "genre": "Shooter",
+    "year": 2014,
+    "artFocus": 0.55,
+    "image": "Call of Duty Advanced Warfare.iso",
+    "playDisc": 1,
+    "packages": [
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/41560914/00000002/4156091407406280",
+        "saveAs": "4156091407406280",
+        "size": 1981456384,
+        "installed": "user/0000000000000000/41560914/00000002/4156091407406280"
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/41560914/00000002/41560914051bf3c0",
+        "saveAs": "41560914051BF3C0",
+        "size": 2133819392,
+        "installed": "user/0000000000000000/41560914/00000002/41560914051BF3C0"
+      }
+    ],
+    "moreDiscs": {
+      "2": {
+        "media_id": "4469A909",
+        "version": "0.0.0.7",
+        "executables": {
+          "default.xex": "740982a86be39bda897dc22a1f8d0706e877b3568d6d7912a9115fac82741eb2"
+        }
+      }
+    }
+  },
+  {
     "id": "call-of-duty-black-ops-2",
     "program": "codbo2",
     "title": "Call of Duty: Black Ops II",
