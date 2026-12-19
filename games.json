@@ -749,6 +749,16 @@
     "playDisc": 1
   },
   {
+    "id": "x-men-official-game",
+    "program": "xmen",
+    "title": "X-Men: The Official Game",
+    "genre": "Action",
+    "year": 2006,
+    "artFocus": 0.5,
+    "image": "X-Men The Official Game.iso",
+    "playDisc": 1
+  },
+  {
     "id": "x-men-origins-wolverine",
     "program": "wolverine",
     "title": "X-Men Origins: Wolverine",
