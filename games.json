@@ -246,6 +246,16 @@
     "playDisc": 1
   },
   {
+    "id": "captain-america",
+    "program": "cass",
+    "title": "Captain America: Super Soldier",
+    "genre": "Action",
+    "year": 2011,
+    "artFocus": 0.75,
+    "image": "Captain America Super Soldier.iso",
+    "playDisc": 1
+  },
+  {
     "id": "crysis-2",
     "program": "crysis2",
     "title": "Crysis 2",
