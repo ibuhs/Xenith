@@ -31,6 +31,22 @@ import disc_art
 
 ROOT = Path(__file__).resolve().parents[1]
 PORTS = ROOT.parent
+# More folders holding ports, searched after the one next to Xenith: XENITH_PORTS_DIRS=/path/one:/path/two. They are
+# only read: Xenith's build writes nothing there.
+PORT_FOLDERS = [PORTS] + [Path(folder) for folder in os.environ.get("XENITH_PORTS_DIRS", "").split(os.pathsep) if folder]
+
+
+def port_folder(name):
+    return next((folder / name for folder in PORT_FOLDERS if (folder / name / "local").is_dir()), PORTS / name)
+
+
+# A port on a drive formatted ExFAT has a "._" file (macOS's extended attributes) next to each of its files: never one of
+# its sources, objects or modules.
+_glob, _rglob = Path.glob, Path.rglob
+Path.glob = lambda self, pattern, *args, **kwargs: (path for path in _glob(self, pattern, *args, **kwargs)
+                                                    if not path.name.startswith("._"))
+Path.rglob = lambda self, pattern, *args, **kwargs: (path for path in _rglob(self, pattern, *args, **kwargs)
+                                                     if not path.name.startswith("._"))
 # tools/build-edition.sh points these elsewhere to build an app with only the emulators and streaming tiles.
 STAGE = Path(os.environ.get("XENITH_STAGE_DIR", ROOT / "local" / "stage"))
 EMULATORS = Path(os.environ.get("XENITH_EMULATORS_DIR", ROOT / "local" / "emulators" / "ios"))
@@ -140,7 +156,7 @@ def stage_sources(game: dict, port: Path) -> list[Path]:
     if game.get("sharedOverlay"):
         files = {file: relative for file, relative in files.items() if "touch_" not in file.name}
         for name in ("game_overlay.h", "game_overlay.mm"):
-            files[PORTS / game["sharedOverlay"] / "ios-app" / name] = app.relative_to(port) / name
+            files[port_folder(game["sharedOverlay"]) / "ios-app" / name] = app.relative_to(port) / name
     wanted = set()
     for file, relative in files.items():
         if relative.name == "remoteio.mm":
@@ -329,7 +345,7 @@ def main() -> int:
             continue
         if NO_PORTS:
             continue
-        port = PORTS / game.get("port", game["id"])
+        port = port_folder(game.get("port", game["id"]))
         if not port.is_dir():
             print(f"{game['id']}: left out, there is no folder {port.name} next to this one")
             continue

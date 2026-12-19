@@ -224,6 +224,37 @@ def main() -> None:
             "// Xenith: attaches the debugger for another emulator in Xenith.\n"
             "+ (void)attachForOtherEmulator:(void (^ _Nonnull)(BOOL attached, NSString* _Nullable problem))completion;\n"))
 
+    # The JIT code region (512 MB, below 8 GB) comes from the room Xenith takes as it starts, as the other emulators'
+    # do. X360iOS's own reservation at load came after that room and found no 512 MB left below it when the gap was
+    # small (Far Cry 2 on an iPhone Duo: a gap of 907 MB, a room of 448, 459 MB below it).
+    change(source, out, "src/xenia/cpu/backend/jit_memory_ios.cc",
+           ("#include <dirent.h>\n", "#include <dirent.h>\n#include <dlfcn.h>\n"),
+           ("uint8_t* execute_region_reservation =\n"
+            "    MapBelowExecuteRegionLimit(kExecuteRegionReserveSize, PROT_NONE);\n",
+            "// Xenith: inside Xenith the region is a share of the JIT room it takes as it starts.\n"
+            "using XenithJITRoomBorrowFunction = void* (*)(size_t*, const char*);\n"
+            "XenithJITRoomBorrowFunction XenithJITRoom() {\n"
+            "  return reinterpret_cast<XenithJITRoomBorrowFunction>(\n"
+            "      dlsym(RTLD_DEFAULT, \"XenithJITRoomBorrow\"));\n"
+            "}\n"
+            "uint8_t* execute_region_reservation =\n"
+            "    XenithJITRoom() ? nullptr\n"
+            "                    : MapBelowExecuteRegionLimit(kExecuteRegionReserveSize,\n"
+            "                                                 PROT_NONE);\n"),
+           ("  static uint8_t* MapExecuteRegionLow(size_t size) {\n",
+            "  static uint8_t* MapExecuteRegionLow(size_t size) {\n"
+            "    if (XenithJITRoomBorrowFunction borrow = XenithJITRoom()) {\n"
+            "      const size_t wanted = (size + 0xFFFFFF) & ~size_t(0xFFFFFF);\n"
+            "      size_t granted = wanted;\n"
+            "      void* share = borrow(&granted, \"Xbox 360\");\n"
+            "      if (share && granted >= wanted &&\n"
+            "          mmap(share, size, PROT_READ | PROT_EXEC,\n"
+            "               MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == share) {\n"
+            "        return static_cast<uint8_t*>(share);\n"
+            "      }\n"
+            "      XELOGW(\"iOS JIT: Xenith's JIT room has no share of 0x{:X} left\", wanted);\n"
+            "    }\n"))
+
     # The scene delegate and main() belong to the app X360iOS builds on its own; Xenith has its own.
     print(f"staged X360iOS in {out}")
 

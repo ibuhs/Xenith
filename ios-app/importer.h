@@ -35,6 +35,7 @@ struct Game {
   std::string app;  // not a game: the page libapp_<app>.dylib opens
   std::string launch;    // another app on the phone, by its bundle ID, that the tile opens (the PC and Apps tabs)
   std::string shortcut;  // or the shortcut in the Shortcuts app that opens it (Apps tab)
+  bool native = false;    // a tile that opens another app which is itself a native port: shows the Native ribbon
   std::string art;       // where its cover is fetched from (an app added from the App Store)
   std::string console;  // "xbox360", "switch" or "switch2"; empty for an app
   std::string console_name;  // the name on the console's tab, for one of an emulator's that Xenith has no name for

@@ -20,9 +20,10 @@ extern NSNotificationName const SwitchGamesChanged;
 void OpenSwitchPart();
 bool HasSwitchPart();
 
-// A native Switch game. An emulated one (MeloNX's) has the same console tab but an emulator: not this.
+// A native Switch game. An emulated one (MeloNX's) has the same console tab but an emulator, and a port that is an
+// app of its own has a tile there that opens it (`app`): neither is this.
 inline bool IsSwitch(const Game& game) {
-  return game.emulator.empty() && (game.console == "switch" || game.console == "switch2");
+  return game.emulator.empty() && game.app.empty() && (game.console == "switch" || game.console == "switch2");
 }
 // The addresses stay valid.
 const std::vector<const Game*>& SwitchGames();

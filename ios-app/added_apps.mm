@@ -435,6 +435,47 @@ void AskToRemoveAddedApp(UIViewController* from, const Game& game, void (^remove
       });
 }
 
+namespace {
+NSString* const kHiddenAppTiles = @"XenithHiddenAppTiles";  // ids of built-in app tiles the player removed
+
+NSArray<NSString*>* HiddenAppTiles() {
+  NSArray* hidden = [NSUserDefaults.standardUserDefaults arrayForKey:kHiddenAppTiles];
+  return hidden ? hidden : @[];
+}
+}  // namespace
+
+bool IsAppTile(const Game& game) { return game.app == "launch"; }
+
+bool IsHiddenAppTile(const Game& game) {
+  return IsAppTile(game) && [HiddenAppTiles() containsObject:Str(game.id)];
+}
+
+size_t HiddenAppTileCount() { return HiddenAppTiles().count; }
+
+void RestoreAppTiles() {
+  [NSUserDefaults.standardUserDefaults removeObjectForKey:kHiddenAppTiles];
+  Log("removed app tiles restored");
+}
+
+bool IsRemovableApp(const Game& game) { return IsAddedApp(game) || IsAppTile(game); }
+
+void AskToRemoveApp(UIViewController* from, const Game& game, void (^removed)(void)) {
+  if (IsAddedApp(game)) {
+    AskToRemoveAddedApp(from, game, removed);
+    return;
+  }
+  NSString* id = Str(game.id);
+  Ask(from, [NSString stringWithFormat:@"Remove %@?", Str(game.title)],
+      @"It is taken off the library. The app itself stays on this iPhone. Settings → Library → Removed Apps brings it back.",
+      @"Remove", @"Keep", true, ^{
+        NSMutableArray* hidden = [NSMutableArray arrayWithArray:HiddenAppTiles()];
+        if (![hidden containsObject:id]) [hidden addObject:id];
+        [NSUserDefaults.standardUserDefaults setObject:hidden forKey:kHiddenAppTiles];
+        Log("removed app tile " + std::string(id.UTF8String));
+        removed();
+      });
+}
+
 UIImage* AddedAppCover(const Game& game) {
   if (IsAddAppTile(game)) {
     static UIImage* const plus = AddPicture();

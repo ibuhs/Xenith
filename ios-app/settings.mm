@@ -4,6 +4,7 @@
 #include <functional>
 #include <vector>
 
+#import "added_apps.h"
 #import "dialogs.h"
 #import "emulators.h"
 #import "host.h"
@@ -286,6 +287,16 @@ void OpenGitHub() {
     [NSUserDefaults.standardUserDefaults setInteger:index forKey:kMovingArt];
     [weakSelf changed];
   }];
+  if (const size_t hidden = xenith::HiddenAppTileCount()) {
+    [self item:@"Removed Apps"
+          line:[NSString stringWithFormat:@"%zu app tile%s taken off the library. Tap to bring them back.", hidden,
+                                          hidden == 1 ? "" : "s"]
+         value:nil image:nil action:^{
+           xenith::RestoreAppTiles();
+           [weakSelf changed];
+           [weakSelf reload];
+         }];
+  }
 
   [self section:@"Help" note:nil];
   UIButton* discord = style::Button(@"Discord", nil, false, ^{ xenith::OpenDiscord(); });

@@ -133,7 +133,7 @@ Switch games you dumped yourself can also be played with the MeloNX emulator, be
 
 Import a disc with **+** like any other: Xenith looks inside the file and hands it to the emulator it belongs to. An Xbox 360 disc goes to XeniOS, a PlayStation 2 disc to ARMSX2, a Wii U game to EspressU, a GameCube or Wii disc to DolphiniOS, a PSP game to PPSSPP, a Switch game to MeloNX.
 
-- **JIT on the phone itself, set up once for all of them.** Pair in XeniOS's settings (Developer Connection): with iOS 27 through Developer Mode on the phone, with iOS 26 from a pairing record. After that, Xenith turns JIT on through its built-in VPN each time an emulated game starts, for any of the emulators.
+- **JIT on the phone itself, set up once for all of them.** Pair in XeniOS's settings (Developer Connection): with iOS 27 through Developer Mode on the phone, with iOS 26 from a pairing record. After that, Xenith turns JIT on through its built-in VPN each time an emulated game starts, for any of the emulators. The debugger can only prepare memory below 8 GB, so Xenith reserves one room there as it starts and gives each emulator its share.
 - **All of each emulator's settings**, under Settings → XeniOS Settings, ARMSX2 Settings, EspressU Settings, DolphiniOS Settings, PPSSPP Settings and MeloNX Settings, and for each game on its page.
 - **Delete Game** on a game's page, or in the menu a long press on its cover opens, deletes the game's file and cover. Saves and settings stay.
 
@@ -217,6 +217,7 @@ Every game is its own library inside the app, linked from the code its port has 
 | [ios-app](ios-app) | The library, importer, storage, saves and settings |
 | [game-host](game-host) | What Xenith adds to each game: the way back, upright play, its own settings |
 | [metal-driver](metal-driver) | The Metal driver all games share, with its renderer patches |
+| [runtime-patches](runtime-patches) | Patches to Xenith's own copy of the ReXGlue runtime |
 | [mac-app](mac-app) | A macOS host that runs several games in one process, for testing |
 | [apps](apps) | Xbox Cloud Gaming, GeForce NOW, Amazon Luna and PlayStation Remote Play |
 | [switch](switch) | Nintendo Switch: the part Xenith loads, and the tools that build games for it |
@@ -258,6 +259,8 @@ XENIOS_SOURCE='/path/to/XeniOS' \
 XENIOS_BUILD='/path/to/XeniOS/ios-release-build' \
   metal-driver/build-ios.sh
 ```
+
+For renderer work, `REX_METAL_PASS_TIMES=1` makes the driver time and label every render pass ([pass_timer.h](metal-driver/pass_timer.h)); it does nothing otherwise.
 
 ### 3. Build the streaming apps
 
@@ -310,9 +313,11 @@ cmake -S ios-app -B local/build-ios -G Ninja \
 cmake --build local/build-ios --parallel 8
 ```
 
-`prepare.py` lists the games it found and the ones it left out. Run it again after adding or rebuilding a port.
+Xenith can link its own copy of the runtime libraries with the patches in [runtime-patches](runtime-patches/README.md) (GTA V's sound decoder speed-up needs 0018): build them as that page says and add `-DREXGLUE_IOS_LIB_DIR=<folder with the libraries>` to the `cmake` line.
 
-For a **PC** tab with apps of your own that are not in the App Store (your own ports, for example), list them in `local/pc-apps.json`, one entry each: `id`, `title`, `year`, `launch` (the bundle ID) and optionally `cover` and `backdrop`, file names in `local/pc-art`. That list stays out of git and out of the IPAs.
+`prepare.py` lists the games it found and the ones it left out. It looks for the ports next to this folder, then in the folders listed in `XENITH_PORTS_DIRS` (separated by `:`), which it only reads. Run it again after adding or rebuilding a port.
+
+For a **PC** tab with apps of your own that are not in the App Store (your own ports, for example), list them in `local/pc-apps.json`, one entry each: `id`, `title`, `year`, `launch` (the bundle ID) and optionally `cover` and `backdrop`, file names in `local/pc-art`. An entry with `"console": "switch"` or `"switch2"` shows in that tab instead, for a Switch port built as an app of its own, and `"native": true` gives its tile the Native ribbon. That list stays out of git and out of the IPAs. A long press on such a tile, or the minus button on its page, takes it off the library; Settings → Library → Removed Apps brings them back.
 
 For an app icon, put an asset catalog with an `AppIcon.appiconset` at `local/AppIcon.xcassets`. The library also shows it in its top corner. The streaming tiles take theirs from `local/app-icons/xbox.png`, `geforce.png`, `luna.png` and `playstation.png`, or get a plain symbol.
 

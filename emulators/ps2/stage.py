@@ -299,6 +299,7 @@ def main() -> None:
            # its games and the other emulators may have left none there.
            ("void* DarwinMisc::MmapCodeDualMap(size_t size)\n{\n",
             "#if TARGET_OS_IPHONE && !TARGET_OS_SIMULATOR\n"
+            "extern \"C\" __attribute__((weak)) void XenithPS2Trace(const char*, ...) {}\n"
             "namespace {\n"
             "constexpr uintptr_t kXenithLowLimit = uintptr_t(1) << 33;\n"
             "constexpr size_t kXenithLowSize = size_t(320) << 20;\n"
@@ -310,25 +311,93 @@ def main() -> None:
             "\t\tmunmap(p, size);\n\t}\n\treturn nullptr;\n}\n"
             "void* s_xenith_low = XenithMapLow(kXenithLowSize, PROT_NONE);\n"
             "void* const s_xenith_low_start = s_xenith_low;  // given back to s_xenith_low when the region is freed\n"
+            # The region comes from Xenith's JIT room, as the other emulators' do (XenithJITRoomBorrow): the room is
+            # taken before main(), and the 320 MB this part tried to reserve for itself as it loaded was gone by then
+            # on the Duo, so the region landed above 8 GB, where the debugger cannot prepare it (2026-12-19). Once
+            # prepared it stays this part's for the session, and later games use it as it is.
+            "void* s_xenith_room = nullptr;\n"
+            "size_t s_xenith_room_size = 0;\n"
+            "bool s_xenith_room_prepared = false;  // the debugger prepared it for an earlier game\n"
+            "bool s_xenith_reuse = false;  // this game's region is that one\n"
             "void* XenithMapCode(size_t size)\n{\n"
+            "\ts_xenith_reuse = false;\n"
+            "\tif (s_xenith_room && s_xenith_room_prepared && size <= s_xenith_room_size)\n\t{\n"
+            "\t\ts_xenith_reuse = true;\n"
+            "\t\tstd::fprintf(stderr, \"@@JIT_ALLOC@@ xenith_room_again rx=%p\\n\", s_xenith_room);\n"
+            "\t\treturn s_xenith_room;\n\t}\n"
+            "\tif (s_xenith_room && size <= s_xenith_room_size)  // not prepared last time: mapped again, never over anything\n\t{\n"
+            "\t\tvoid* p = mmap(s_xenith_room, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);\n"
+            "\t\tif (p == s_xenith_room)\n\t\t\treturn p;\n"
+            "\t\tif (p != MAP_FAILED)\n\t\t\tmunmap(p, size);\n\t}\n"
+            "\tif (!s_xenith_room)\n\t{\n"
+            "\t\tusing Borrow = void* (*)(size_t*, const char*);\n"
+            "\t\tstatic const auto borrow = reinterpret_cast<Borrow>(dlsym(RTLD_DEFAULT, \"XenithJITRoomBorrow\"));\n"
+            "\t\tsize_t granted = size;\n"
+            "\t\tvoid* start = borrow ? borrow(&granted, \"PlayStation 2\") : nullptr;\n"
+            "\t\tif (start && granted >= size)\n\t\t{\n"
+            "\t\t\tvoid* p = mmap(start, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);\n"
+            "\t\t\tif (p == start)\n\t\t\t{\n"
+            "\t\t\t\ts_xenith_room = p;\n\t\t\t\ts_xenith_room_size = size;\n"
+            "\t\t\t\tstd::fprintf(stderr, \"@@JIT_ALLOC@@ xenith_room rx=%p\\n\", p);\n"
+            "\t\t\t\treturn p;\n\t\t\t}\n\t\t}\n"
+            "\t\tXenithPS2Trace(\"ps2: JIT: no share of Xenith's room (%zu MB granted)\", start ? granted >> 20 : size_t(0));\n"
+            "\t}\n"
             "\tif (s_xenith_low && size <= kXenithLowSize)\n\t{\n"
             "\t\tvoid* p = mmap(s_xenith_low, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);\n"
             "\t\tif (p != MAP_FAILED)\n\t\t{\n\t\t\ts_xenith_low = nullptr;\n"
             "\t\t\tstd::fprintf(stderr, \"@@JIT_ALLOC@@ xenith_low rx=%p\\n\", p);\n\t\t\treturn p;\n\t\t}\n\t}\n"
             "\treturn mmap(nullptr, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);\n}\n"
+            # The debugger prepares the region in 64 MB pieces, each answered with its own address, as Xenith's
+            # GameCube and Wii part does. Asked for all 304 MB at once, it answered, but the self-test then found
+            # the region's last page would not execute, and every game fell back to the interpreter (2026-12-18).
+            "constexpr size_t kXenithPiece = size_t(64) << 20;\n"
+            "__attribute__((noinline, optnone, naked)) void* XenithPrepare(void* address, size_t size)\n{\n"
+            "\tasm(\"mov x16, #1\\n\"\n\t    \"brk #0xf00d\\n\"\n\t    \"ret\");\n}\n"
+            "bool XenithPrepareInPieces(void* region, size_t size)\n{\n"
+            "\tfor (size_t done = 0; done < size; done += kXenithPiece)\n\t{\n"
+            "\t\tu8* piece = static_cast<u8*>(region) + done;\n"
+            "\t\tconst size_t length = std::min(kXenithPiece, size - done);\n"
+            "\t\tconst auto asked = std::chrono::steady_clock::now();\n"
+            "\t\tvoid* answer = XenithPrepare(piece, length);\n"
+            "\t\tconst long long took = std::chrono::duration_cast<std::chrono::milliseconds>(\n"
+            "\t\t\tstd::chrono::steady_clock::now() - asked).count();\n"
+            "\t\tXenithPS2Trace(\"ps2: JIT: %zu MB at %p prepared, debugger answered %p after %lld ms\", length >> 20,\n"
+            "\t\t\tstatic_cast<void*>(piece), answer, took);\n"
+            "\t\tif (answer != piece)\n\t\t\treturn false;\n\t}\n\treturn true;\n}\n"
             "} // namespace\n#endif\n\n"
             "void* DarwinMisc::MmapCodeDualMap(size_t size)\n{\n"),
            ("\t\treturn ptr;\n\t}\n\n\tvoid* rx_ptr = mmap(nullptr, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);\n",
             "\t\treturn ptr;\n\t}\n\n\tvoid* rx_ptr = XenithMapCode(size);\n"),
            ("\t\t\t\t\tJIT26PrepareRegion(rx_ptr, size);\n"
             "\t\t\t\t\tstd::fprintf(stderr, \"@@JIT_ALLOC@@ txm_register_universal_ok\\n\");\n",
-            "\t\t\t\t\tJIT26PrepareRegion(rx_ptr, size);\n"
-            "\t\t\t\t\ts_xenith_registered = true;  // Xenith\n"
+            "\t\t\t\t\tconst bool xenith_prepared = XenithPrepareInPieces(rx_ptr, size);  // Xenith\n"
+            "\t\t\t\t\ts_xenith_registered = xenith_prepared;\n"
             "\t\t\t\t\tstd::fprintf(stderr, \"@@JIT_ALLOC@@ txm_register_universal_ok\\n\");\n"),
+           # The region prepared for an earlier game is used as it is; a debugger attached meanwhile is let go.
+           ("\t\tbool brk_ok = false;\n\t\tif (useLegacy)\n",
+            "\t\tbool brk_ok = false;\n"
+            "\t\tif (s_xenith_reuse)  // Xenith\n\t\t{\n"
+            "\t\t\tbrk_ok = true;\n"
+            "\t\t\tXenithPS2Trace(\"ps2: JIT: the region prepared for an earlier game is used again\");\n"
+            "\t\t\tif (XenithPS2MayPrepareJIT() && sigsetjmp(s_alloc_brk_jmp, 1) == 0)\n\t\t\t\tJIT26Detach();\n"
+            "\t\t}\n"
+            "\t\telse if (useLegacy)\n"),
+           # A region the debugger did not prepare is not used: the game falls back to the interpreter at once.
+           ("\t\t\t\t\t\tJIT26Detach();\n\t\t\t\t\t\tuniversal_ok.store(true);\n",
+            "\t\t\t\t\t\tJIT26Detach();\n\t\t\t\t\t\tuniversal_ok.store(xenith_prepared);\n"),
+           # The self-test's answer also in Xenith's log.
+           ("\tconst bool ok = value == 42;\n",
+            "\tconst bool ok = value == 42;\n"
+            "\tXenithPS2Trace(\"ps2: JIT: self-test %s (value %d, signal %d)\", ok ? \"passed\" : \"failed\", value,\n"
+            "\t\tstatic_cast<int>(s_selftest_signal));\n"),
            # A freed region's low room is reserved again for the next one, which the helper must register anew.
            ("\tif (rx_ptr)\n\t\tmunmap(rx_ptr, size);\n#if TARGET_OS_IPHONE\n\ts_legacy_code_base = nullptr;",
             "#if TARGET_OS_IPHONE && !TARGET_OS_SIMULATOR\n"
-            "\ts_xenith_registered = false;\n"
+            "\tif (rx_ptr && rx_ptr == s_xenith_room)\n\t{\n"
+            "\t\t// Prepared code can be neither unmapped nor mapped over: kept, prepared, for the next game.\n"
+            "\t\ts_xenith_room_prepared = s_xenith_registered.load();\n"
+            "\t\trx_ptr = nullptr;\n\t}\n"
+            "\telse\n\t\ts_xenith_registered = false;\n"
             "\tif (rx_ptr && rx_ptr == s_xenith_low_start &&\n"
             "\t\tmmap(rx_ptr, kXenithLowSize, PROT_NONE, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0) != MAP_FAILED)\n"
             "\t{\n\t\ts_xenith_low = rx_ptr;\n\t\trx_ptr = nullptr;\n\t}\n#endif\n"

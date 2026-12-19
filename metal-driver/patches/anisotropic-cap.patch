@@ -1,0 +1,16 @@
+--- a/src/xenia/gpu/metal/metal_texture_cache.cc	2026-12-18 21:31:12
++++ b/src/xenia/gpu/metal/metal_texture_cache.cc	2026-12-18 21:31:12
+@@ -3362,6 +3362,13 @@
+       req_aniso_filter == xenos::AnisoFilter::kUseFetchConst
+           ? fetch.aniso_filter
+           : req_aniso_filter;
++  // anisotropic_override caps the game's own anisotropic filtering here (0 turns it off), for
++  // speed on phone GPUs; it never raises it. -1 keeps the game's choice.
++  if (cvars::anisotropic_override > -1 && cvars::anisotropic_override < 6 &&
++      aniso_filter != xenos::AnisoFilter::kUseFetchConst &&
++      uint32_t(aniso_filter) > uint32_t(cvars::anisotropic_override)) {
++    aniso_filter = xenos::AnisoFilter(cvars::anisotropic_override);
++  }
+   aniso_filter = std::min(aniso_filter, xenos::AnisoFilter::kMax_16_1);
+   parameters.aniso_filter = aniso_filter;
+ 

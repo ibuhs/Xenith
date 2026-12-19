@@ -200,7 +200,9 @@ std::vector<const Game*> Entries() {
   std::vector<const Game*> all;
   for (const auto* list : {&xenith::Apps(), &xenith::Games()}) {
     for (const Game& game : *list) {
-      all.push_back(&game);
+      if (!xenith::IsHiddenAppTile(game)) {
+        all.push_back(&game);
+      }
     }
   }
   all.insert(all.end(), xenith::SwitchGames().begin(), xenith::SwitchGames().end());
@@ -566,10 +568,11 @@ static const CGFloat kRibbonNotch = 5;
   _badge.image = [UIImage systemImageNamed:!ready && Offline(game) ? @"externaldrive.badge.questionmark" : @"arrow.down.to.line"];
   _star.hidden = !IsFavourite(game);
   const bool emulated = xenith::IsEmulated(game);
-  _ribbon.hidden = !game.app.empty() || !game.setup.empty();  // the streaming apps and import tiles are neither
+  // The streaming apps and import tiles are neither; another app that is a native port (the NX 18 ports) is native.
+  _ribbon.hidden = (!game.app.empty() && !game.native) || !game.setup.empty();
   [_ribbon showEmulated:emulated];
   [self setNeedsLayout];
-  self.accessibilityLabel = [NSString stringWithFormat:@"%@, %@%@", Str(game.title), game.app.empty() ? (emulated ? @"emulated, " : @"native, ") : @"",
+  self.accessibilityLabel = [NSString stringWithFormat:@"%@, %@%@", Str(game.title), game.app.empty() || game.native ? (emulated ? @"emulated, " : @"native, ") : @"",
                                                        NeedText(game)];
 }
 
@@ -987,10 +990,10 @@ void AskToDeleteEmulated(UIViewController* from, const Game* game, void (^done)(
     [self showFocus];
     return;
   }
-  if (xenith::IsAddedApp(game)) {
+  if (xenith::IsRemovableApp(game)) {
     UIButton* remove = style::Button(nil, @"minus.circle", false, ^{
       if (UIViewController* page = weakSelf) {
-        xenith::AskToRemoveAddedApp(page, game, ^{ [page dismissViewControllerAnimated:YES completion:^{ [library refresh]; }]; });
+        xenith::AskToRemoveApp(page, game, ^{ [page dismissViewControllerAnimated:YES completion:^{ [library refresh]; }]; });
       }
     });
     remove.accessibilityLabel = @"Remove from Xenith";
@@ -2170,12 +2173,12 @@ static const CGFloat kGap = 12, kFade = 14;
   }
   const Game* game = _games[size_t(path.item)];
   __weak LibraryController* weakLibrary = self;
-  if (xenith::IsAddedApp(*game)) {
+  if (xenith::IsRemovableApp(*game)) {
     return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu*(NSArray*) {
       UIAction* remove = [UIAction actionWithTitle:@"Remove from Xenith" image:[UIImage systemImageNamed:@"minus.circle"]
                                         identifier:nil handler:^(UIAction*) {
                                           if (LibraryController* library = weakLibrary) {
-                                            xenith::AskToRemoveAddedApp(library, *game, ^{ [weakLibrary refresh]; });
+                                            xenith::AskToRemoveApp(library, *game, ^{ [weakLibrary refresh]; });
                                           }
                                         }];
       remove.attributes = UIMenuElementAttributesDestructive;

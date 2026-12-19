@@ -34,6 +34,7 @@
 #include <vector>
 
 #include <rex/driver.h>
+#include "pass_timer.h"
 #include <rex/driver_context.h>
 #include <rex/driver_module.h>
 #include <rex/driver_registration.h>
@@ -491,6 +492,18 @@ void OnGuestOutputRefreshed() {
                 double(busy_ns - last_busy_ns) * 1e-9 * scale, wait_seconds * scale,
                 compiled - last_compiled, int(NSProcessInfo.processInfo.thermalState));
     ReportThreadTime(seconds);
+    if (pass_timer::Wanted()) {
+      for (const std::string& line : pass_timer::Report(frames)) REXGPU_INFO("Metal: {}", line);
+    }
+    // REX_METAL_AB_ANISO=<n>: the anisotropic cap is n in every other report period and the
+    // game's own otherwise, so both are measured on the same frames (Mac tests).
+    if (const char* ab = std::getenv("REX_METAL_AB_ANISO")) {
+      static int ab_period = 0;
+      const bool capped = (++ab_period & 1) != 0;
+      REXGPU_INFO("Metal: A/B period above had anisotropic_override {}",
+                  cvars::anisotropic_override);
+      cvars::anisotropic_override = capped ? std::atoi(ab) : -1;
+    }
     // Shaders saved by earlier runs are rebuilt in the background after launch; until that is
     // done, a draw can still wait on one of them.
     const auto stored = xe::gpu::metal::SampleCompileActivity();
@@ -568,6 +581,9 @@ void ApplyRendererOptions() {
     }
   }
   REXGPU_INFO("Metal: renderer options {}", text ? text : "");
+  if (const std::string timer = pass_timer::Install(); !timer.empty()) {
+    REXGPU_INFO("Metal: {}", timer);
+  }
 }
 
 // Up-front shader build. When the app asks for it (RexMetalSetShaderPrebuild) or the environment

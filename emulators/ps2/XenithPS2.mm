@@ -17,6 +17,7 @@
 #include <unistd.h>
 
 #include <atomic>
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
@@ -680,6 +681,16 @@ extern "C" void XenithPS2AttachJIT(void (^done)(BOOL attached, NSString* problem
     }
     done(attached, problem);
   }];
+}
+
+// A line in Xenith's log from ARMSX2's JIT code (DarwinMisc.cpp, stage.py), which writes its own only to stderr.
+extern "C" void XenithPS2Trace(const char* format, ...) {
+  char line[256];
+  va_list args;
+  va_start(args, format);
+  vsnprintf(line, sizeof(line), format, args);
+  va_end(args);
+  [g_host emulatorLog:@(line)];
 }
 
 // Whether ARMSX2 may prepare its code region now: only while the debugger Xenith attached for it is there.

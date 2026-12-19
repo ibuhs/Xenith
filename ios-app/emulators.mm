@@ -51,6 +51,7 @@ struct JITShare {
   const char* who;
   size_t least;      // below this the emulator cannot run with JIT
   size_t unit;       // what it can use comes in steps of this (EspressU's arena: 128, 256, 384 or 512 MB)
+  bool kept = true;  // kept back for while others are served; Xenia's 512 MB is not: first come, first served
   uintptr_t start = 0;
   size_t size = 0;
 };
@@ -60,10 +61,12 @@ struct JITRoom {
   size_t size = 0;
   size_t used = 0;
   std::string taken;  // what TakeJITRoom found, for the log once it is open
-  std::array<JITShare, 4> shares{{{"GameCube and Wii", size_t(96) << 20, size_t(16) << 20},
+  std::array<JITShare, 6> shares{{{"GameCube and Wii", size_t(96) << 20, size_t(16) << 20},
                                   {"Wii U", size_t(128) << 20, size_t(128) << 20},
                                   {"PSP", size_t(32) << 20, size_t(16) << 20},
-                                  {"Switch", size_t(128) << 20, size_t(64) << 20}}};  // MeloNX's code cache
+                                  {"Switch", size_t(128) << 20, size_t(64) << 20},  // MeloNX's code cache
+                                  {"PlayStation 2", size_t(304) << 20, size_t(16) << 20},  // ARMSX2's code area
+                                  {"Xbox 360", size_t(512) << 20, size_t(16) << 20, false}}};  // Xenia's, a fixed size
 };
 JITRoom g_jit_room;
 
@@ -73,7 +76,9 @@ void TakeJITRoom() {
   }
   constexpr uintptr_t kLow = uintptr_t(1) << 32, kHigh = uintptr_t(1) << 33;
   constexpr size_t kMost = size_t(1024) << 20, kLeast = size_t(96) << 20, kStep = size_t(16) << 20;
-  constexpr size_t kLeave = size_t(640) << 20;  // below the room: the parts' libraries and ARMSX2's 320 MB
+  // Every emulator takes a share of the room now, ARMSX2 too since 2026-12-19: the 320 MB it was left below the room
+  // to reserve as its part loaded were gone by then on the Duo. A little is left below for anything else.
+  constexpr size_t kLeave = size_t(64) << 20;
   uintptr_t best_start = 0;
   size_t best = 0;
   for (uintptr_t cursor = kLow; cursor < kHigh;) {
@@ -129,7 +134,7 @@ extern "C" __attribute__((visibility("default"), used)) void* XenithJITRoomBorro
   for (JITShare& each : g_jit_room.shares) {
     if (name == each.who) {
       share = &each;
-    } else if (!each.start) {
+    } else if (!each.start && each.kept) {
       kept_back += each.least;
     }
   }
@@ -145,6 +150,11 @@ extern "C" __attribute__((visibility("default"), used)) void* XenithJITRoomBorro
   const size_t unit = share ? share->unit : kStep;
   grant -= grant % unit;
   const size_t least = share ? share->least : kStep;
+  if (grant < least && left >= least) {  // what is kept back would stop this one: it is served, a later one may not be
+    grant = *size ? std::min(left, *size) : least;
+    grant -= grant % unit;
+    xenith::Log(std::format("JIT room: {} served before the {} MB kept for the others", name, kept_back >> 20));
+  }
   if (!g_jit_room.start || grant < least) {
     xenith::Log(std::format("JIT room: {} asked, {} MB left of {} ({} MB kept for the others)", name, left >> 20,
                             g_jit_room.size >> 20, kept_back >> 20));

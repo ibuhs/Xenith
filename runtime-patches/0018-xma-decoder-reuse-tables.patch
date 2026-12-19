@@ -1,0 +1,275 @@
+--- a/thirdparty/FFmpeg/libavcodec/fft_template.c
++++ b/thirdparty/FFmpeg/libavcodec/fft_template.c
+@@ -205,8 +205,69 @@
+                 j = (j & ~7) | ((j >> 1) & 3) | ((j << 2) & 4);
+                 s->revtab[-split_radix_permutation(i + k, n, s->inverse) & (n - 1)] = j;
+             }
++        }
++    }
++}
++
++
++/* Changed for Xenith (2026-12-18): ReXGlue reopens its XMA decoder for every new sound, and each
++ * open rebuilt these tables. A table depends only on the arguments in its key, so the first one
++ * built is kept and copied into later contexts. REX_XMA_REUSE_TABLES=0 turns this off. */
++#include <pthread.h>
++#include <stdlib.h>
++#include <string.h>
++
++typedef struct XenithTable {
++    int key[4];
++    double scale;
++    size_t bytes;
++    void *data;
++} XenithTable;
++
++static pthread_mutex_t xenith_table_lock = PTHREAD_MUTEX_INITIALIZER;
++static XenithTable xenith_tables[64];
++static int xenith_table_count;
++
++static int xenith_reuse_tables(void)
++{
++    const char *value = getenv("REX_XMA_REUSE_TABLES");
++    return !(value && value[0] == '0');
++}
++
++/* Copies a kept table into dst; returns 1 if there was one. */
++static int xenith_table_get(const int key[4], double scale, void *dst, size_t bytes)
++{
++    int i, found = 0;
++    pthread_mutex_lock(&xenith_table_lock);
++    for (i = 0; i < xenith_table_count; i++) {
++        const XenithTable *t = &xenith_tables[i];
++        if (!memcmp(t->key, key, sizeof(t->key)) && t->scale == scale && t->bytes == bytes) {
++            memcpy(dst, t->data, bytes);
++            found = 1;
++            break;
+         }
+     }
++    pthread_mutex_unlock(&xenith_table_lock);
++    return found;
++}
++
++static void xenith_table_put(const int key[4], double scale, const void *src, size_t bytes)
++{
++    void *copy = malloc(bytes);
++    if (!copy)
++        return;
++    memcpy(copy, src, bytes);
++    pthread_mutex_lock(&xenith_table_lock);
++    if (xenith_table_count < (int)(sizeof(xenith_tables) / sizeof(xenith_tables[0]))) {
++        XenithTable *t = &xenith_tables[xenith_table_count++];
++        memcpy(t->key, key, sizeof(t->key));
++        t->scale = scale;
++        t->bytes = bytes;
++        t->data  = copy;
++        copy = NULL;
++    }
++    pthread_mutex_unlock(&xenith_table_lock);
++    free(copy);
+ }
+ 
+ av_cold int ff_fft_init(FFTContext *s, int nbits, int inverse)
+@@ -292,10 +353,21 @@
+     }\
+ } while(0);
+ 
+-    if (s->revtab)
+-        SPLIT_RADIX_PERMUTATION()
+-    if (s->revtab32)
+-        SPLIT_RADIX_PERMUTATION(32)
++    {
++        /* Changed for Xenith: the permutation table depends only on these. */
++        const int key[4] = { 'F', nbits, !!s->inverse, s->fft_permutation };
++        void *table = s->revtab ? (void *)s->revtab : (void *)s->revtab32;
++        const size_t bytes = n * (s->revtab ? sizeof(uint16_t) : sizeof(uint32_t));
++        const int reuse = xenith_reuse_tables();
++        if (!reuse || !xenith_table_get(key, 0.0, table, bytes)) {
++            if (s->revtab)
++                SPLIT_RADIX_PERMUTATION()
++            if (s->revtab32)
++                SPLIT_RADIX_PERMUTATION(32)
++            if (reuse)
++                xenith_table_put(key, 0.0, table, bytes);
++        }
++    }
+ 
+ #undef PROCESS_FFT_PERM_DEFAULT
+ #undef PROCESS_FFT_PERM_SWAP_LSBS
+--- a/thirdparty/FFmpeg/libavcodec/mdct_template.c
++++ b/thirdparty/FFmpeg/libavcodec/mdct_template.c
+@@ -56,6 +56,67 @@
+ /**
+  * init MDCT or IMDCT computation.
+  */
++
++/* Changed for Xenith (2026-12-18): ReXGlue reopens its XMA decoder for every new sound, and each
++ * open rebuilt these tables. A table depends only on the arguments in its key, so the first one
++ * built is kept and copied into later contexts. REX_XMA_REUSE_TABLES=0 turns this off. */
++#include <pthread.h>
++#include <stdlib.h>
++#include <string.h>
++
++typedef struct XenithTable {
++    int key[4];
++    double scale;
++    size_t bytes;
++    void *data;
++} XenithTable;
++
++static pthread_mutex_t xenith_table_lock = PTHREAD_MUTEX_INITIALIZER;
++static XenithTable xenith_tables[64];
++static int xenith_table_count;
++
++static int xenith_reuse_tables(void)
++{
++    const char *value = getenv("REX_XMA_REUSE_TABLES");
++    return !(value && value[0] == '0');
++}
++
++/* Copies a kept table into dst; returns 1 if there was one. */
++static int xenith_table_get(const int key[4], double scale, void *dst, size_t bytes)
++{
++    int i, found = 0;
++    pthread_mutex_lock(&xenith_table_lock);
++    for (i = 0; i < xenith_table_count; i++) {
++        const XenithTable *t = &xenith_tables[i];
++        if (!memcmp(t->key, key, sizeof(t->key)) && t->scale == scale && t->bytes == bytes) {
++            memcpy(dst, t->data, bytes);
++            found = 1;
++            break;
++        }
++    }
++    pthread_mutex_unlock(&xenith_table_lock);
++    return found;
++}
++
++static void xenith_table_put(const int key[4], double scale, const void *src, size_t bytes)
++{
++    void *copy = malloc(bytes);
++    if (!copy)
++        return;
++    memcpy(copy, src, bytes);
++    pthread_mutex_lock(&xenith_table_lock);
++    if (xenith_table_count < (int)(sizeof(xenith_tables) / sizeof(xenith_tables[0]))) {
++        XenithTable *t = &xenith_tables[xenith_table_count++];
++        memcpy(t->key, key, sizeof(t->key));
++        t->scale = scale;
++        t->bytes = bytes;
++        t->data  = copy;
++        copy = NULL;
++    }
++    pthread_mutex_unlock(&xenith_table_lock);
++    free(copy);
++}
++
+ av_cold int ff_mdct_init(FFTContext *s, int nbits, int inverse, double scale)
+ {
+     int n, n4, i;
+@@ -89,6 +150,15 @@
+         goto fail;
+     }
+ 
++    {
++        /* Changed for Xenith: tcos and tsin fill n/2 values and depend only on these. */
++        const int key[4] = { 'M', nbits, !!inverse, s->mdct_permutation };
++        if (xenith_reuse_tables() &&
++            xenith_table_get(key, scale, s->tcos, (n / 2) * sizeof(FFTSample)))
++            return 0;
++    }
++    {
++    const double given_scale = scale;
+     theta = 1.0 / 8.0 + (scale < 0 ? n4 : 0);
+     scale = sqrt(fabs(scale));
+     for(i=0;i<n4;i++) {
+@@ -101,6 +171,11 @@
+         s->tsin[i*tstep] = FIX15(-sin(alpha) * scale);
+ #endif
+     }
++    if (xenith_reuse_tables()) {
++        const int key[4] = { 'M', nbits, !!inverse, s->mdct_permutation };
++        xenith_table_put(key, given_scale, s->tcos, (n / 2) * sizeof(FFTSample));
++    }
++    }
+     return 0;
+  fail:
+     ff_mdct_end(s);
+--- a/thirdparty/FFmpeg/libavcodec/wmaprodec.c
++++ b/thirdparty/FFmpeg/libavcodec/wmaprodec.c
+@@ -87,6 +87,7 @@
+  */
+ 
+ #include <inttypes.h>
++#include <stdlib.h>
+ 
+ #include "libavutil/ffmath.h"
+ #include "libavutil/float_dsp.h"
+@@ -466,34 +467,45 @@
+                 ++s->lfe_channel;
+         }
+     }
+-
+-    INIT_VLC_STATIC(&sf_vlc, SCALEVLCBITS, HUFF_SCALE_SIZE,
+-                    scale_huffbits, 1, 1,
+-                    scale_huffcodes, 2, 2, 616);
+ 
+-    INIT_VLC_STATIC(&sf_rl_vlc, VLCBITS, HUFF_SCALE_RL_SIZE,
+-                    scale_rl_huffbits, 1, 1,
+-                    scale_rl_huffcodes, 4, 4, 1406);
+-
+-    INIT_VLC_STATIC(&coef_vlc[0], VLCBITS, HUFF_COEF0_SIZE,
+-                    coef0_huffbits, 1, 1,
+-                    coef0_huffcodes, 4, 4, 2108);
++    /* Changed for Xenith (2026-12-18): these tables are global and every open rebuilt them with
++     * the same contents; ReXGlue opens a decoder for every new sound. Built once unless
++     * REX_XMA_REUSE_TABLES=0. */
++    {
++    static int xenith_vlcs_ready;
++    const char *xenith_reuse = getenv("REX_XMA_REUSE_TABLES");
++    if (!__atomic_load_n(&xenith_vlcs_ready, __ATOMIC_ACQUIRE) ||
++        (xenith_reuse && xenith_reuse[0] == '0')) {
++        INIT_VLC_STATIC(&sf_vlc, SCALEVLCBITS, HUFF_SCALE_SIZE,
++                        scale_huffbits, 1, 1,
++                        scale_huffcodes, 2, 2, 616);
+ 
+-    INIT_VLC_STATIC(&coef_vlc[1], VLCBITS, HUFF_COEF1_SIZE,
+-                    coef1_huffbits, 1, 1,
+-                    coef1_huffcodes, 4, 4, 3912);
++        INIT_VLC_STATIC(&sf_rl_vlc, VLCBITS, HUFF_SCALE_RL_SIZE,
++                        scale_rl_huffbits, 1, 1,
++                        scale_rl_huffcodes, 4, 4, 1406);
++
++        INIT_VLC_STATIC(&coef_vlc[0], VLCBITS, HUFF_COEF0_SIZE,
++                        coef0_huffbits, 1, 1,
++                        coef0_huffcodes, 4, 4, 2108);
+ 
+-    INIT_VLC_STATIC(&vec4_vlc, VLCBITS, HUFF_VEC4_SIZE,
+-                    vec4_huffbits, 1, 1,
+-                    vec4_huffcodes, 2, 2, 604);
++        INIT_VLC_STATIC(&coef_vlc[1], VLCBITS, HUFF_COEF1_SIZE,
++                        coef1_huffbits, 1, 1,
++                        coef1_huffcodes, 4, 4, 3912);
+ 
+-    INIT_VLC_STATIC(&vec2_vlc, VLCBITS, HUFF_VEC2_SIZE,
+-                    vec2_huffbits, 1, 1,
+-                    vec2_huffcodes, 2, 2, 562);
++        INIT_VLC_STATIC(&vec4_vlc, VLCBITS, HUFF_VEC4_SIZE,
++                        vec4_huffbits, 1, 1,
++                        vec4_huffcodes, 2, 2, 604);
+ 
+-    INIT_VLC_STATIC(&vec1_vlc, VLCBITS, HUFF_VEC1_SIZE,
+-                    vec1_huffbits, 1, 1,
+-                    vec1_huffcodes, 2, 2, 562);
++        INIT_VLC_STATIC(&vec2_vlc, VLCBITS, HUFF_VEC2_SIZE,
++                        vec2_huffbits, 1, 1,
++                        vec2_huffcodes, 2, 2, 562);
++
++        INIT_VLC_STATIC(&vec1_vlc, VLCBITS, HUFF_VEC1_SIZE,
++                        vec1_huffbits, 1, 1,
++                        vec1_huffcodes, 2, 2, 562);
++        __atomic_store_n(&xenith_vlcs_ready, 1, __ATOMIC_RELEASE);
++    }
++    }
+ 
+     /** calculate number of scale factor bands and their offsets
+         for every possible block size */
