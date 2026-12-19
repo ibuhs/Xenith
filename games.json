@@ -40,6 +40,16 @@
     "playDisc": 1
   },
   {
+    "id": "assassins-creed-3",
+    "program": "ac3",
+    "title": "Assassin's Creed III",
+    "genre": "Open world",
+    "year": 2012,
+    "artFocus": 0.15,
+    "image": "Assassin's Creed III.iso",
+    "playDisc": 1
+  },
+  {
     "id": "assassins-creed-brotherhood",
     "program": "acb",
     "title": "Assassin's Creed Brotherhood",

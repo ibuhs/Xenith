@@ -7,7 +7,7 @@
 #   usage: build.sh <port folder>:<program>:<id> ...
 set -e
 X=$(cd "$(dirname "$0")/.." && pwd); R=$(dirname "$X"); OUT=${OUT:-$X/local/mac}; mkdir -p "$OUT"
-SDK=$R/nfs-rivals/local/rexglue-sdk
+SDK=${REXGLUE_SDK:-$X/local/rexglue-sdk}  # local/rexglue-sdk links to the shared ReXGlue SDK
 for game in "$@"; do
   IFS=: read -r port program id <<< "$game"
   build=$X/local/ports/$port/local/build-mac  # made with a newer ReXGlue (tools/convert_port.py)

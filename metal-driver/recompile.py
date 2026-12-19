@@ -44,6 +44,13 @@ for target in ("xenia-gpu", "xenia-gpu-metal", "xenia-ui-metal"):
             if a in ("-MT", "-MF", "-o"): skip = 1; continue
             if a in ("-MD", "-c", "-g") or a.startswith("-flto"): continue
             cleaned.append(a)
+        # Xcode replaces its versioned SDK folders on update; a build tree configured with an
+        # older one still names it. Use the installed SDK of the same platform then.
+        for i, a in enumerate(cleaned[:-1]):
+            if a == "-isysroot" and not os.path.isdir(cleaned[i + 1]):
+                platform = "iphoneos" if "iPhoneOS" in cleaned[i + 1] else "macosx"
+                cleaned[i + 1] = subprocess.run(["xcrun", "--sdk", platform, "--show-sdk-path"],
+                                                capture_output=True, text=True).stdout.strip()
         compiled = patched.get(os.path.normpath(source), source)
         # A patched copy still finds the headers next to the original.
         beside = [] if compiled == source else ["-I" + os.path.dirname(source)]
