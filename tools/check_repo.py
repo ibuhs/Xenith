@@ -9,6 +9,7 @@ import json
 import re
 import subprocess
 import sys
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,7 +43,9 @@ LARGEST = 2 << 20
 COPIED = ("emulators/xbox360/X360iOS/", "emulators/xbox360/data_repos/", "emulators/ps2/ARMSX2/",
           "emulators/wiiu/EspressU/", "emulators/wii/DolphiniOS/", "emulators/psp/PPSSPP/",
           "emulators/switch/MeloNX/")
-HOME = str(Path.home()).encode() + b"/"
+# On GitHub's runners the home folder is /home/runner, which the copied projects' own CI files and test data name:
+# not a personal path, so the check has nothing to look for there.
+HOME = None if os.environ.get("GITHUB_ACTIONS") == "true" else str(Path.home()).encode() + b"/"
 
 
 def copied_problems(path: Path) -> list[str]:
@@ -50,7 +53,7 @@ def copied_problems(path: Path) -> list[str]:
     if path.is_symlink():
         return found
     data = path.read_bytes()
-    if HOME in data:
+    if HOME and HOME in data:
         found.append("contains this machine's home folder")
     if re.search(TEXTS["a GitHub token"], data):
         found.append("contains a GitHub token")
