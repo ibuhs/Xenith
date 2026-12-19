@@ -311,6 +311,16 @@
     "playDisc": 1
   },
   {
+    "id": "devil-may-cry-4",
+    "program": "dmc4",
+    "title": "Devil May Cry 4",
+    "genre": "Action",
+    "year": 2008,
+    "artFocus": 0.5,
+    "image": "Devil May Cry 4.iso",
+    "playDisc": 1
+  },
+  {
     "id": "fallout-3",
     "program": "fallout3",
     "title": "Fallout 3",
