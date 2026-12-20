@@ -649,6 +649,16 @@
     "playDisc": 1
   },
   {
+    "id": "payday-2",
+    "program": "payday2",
+    "title": "PAYDAY 2",
+    "genre": "Shooter",
+    "year": 2013,
+    "artFocus": 0.39,
+    "image": "PAYDAY 2.iso",
+    "playDisc": 1
+  },
+  {
     "id": "prince-of-persia-forgotten-sands",
     "program": "poptfs",
     "title": "Prince of Persia: The Forgotten Sands",
