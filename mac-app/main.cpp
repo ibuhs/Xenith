@@ -137,10 +137,16 @@ int main(int argc, char** argv) {
     std::vector<std::string> arguments{id, "--app.root=" + (data / id).string(), "--gpu.driver=metal",
                                        "--apu.mute=true", "--ui.fullscreen=false",
                                        "--hid.shared_pads=true", "--kernel.headless=true"};
+    // The play disc: a game's other discs have longer names ("<name> Disc 1.iso").
+    std::string disc;
     for (const auto& file : std::filesystem::directory_iterator(data / id)) {
-      if (file.path().extension() == ".iso") {
-        arguments.push_back("--title.game_root=" + file.path().string());
+      const std::string path = file.path().string();
+      if (file.path().extension() == ".iso" && (disc.empty() || path.size() < disc.size())) {
+        disc = path;
       }
+    }
+    if (!disc.empty()) {
+      arguments.push_back("--title.game_root=" + disc);
     }
     std::ifstream extra(data / id / "settings.txt");
     for (std::string line; std::getline(extra, line);) {

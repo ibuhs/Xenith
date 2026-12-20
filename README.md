@@ -5,7 +5,7 @@
 **One iPhone library for your own games: native Xbox 360 ports, Nintendo Switch games, built-in emulators and console streaming.**
 
 ![Platform](https://img.shields.io/badge/platform-iOS%2026-black)
-![Native ports](https://img.shields.io/badge/native%20Xbox%20360%20ports-62-107C10)
+![Native ports](https://img.shields.io/badge/native%20Xbox%20360%20ports-63-107C10)
 ![Consoles](https://img.shields.io/badge/consoles-Xbox%20360%20%C2%B7%20Switch%20%C2%B7%20PS2%20%C2%B7%20PSP%20%C2%B7%20GameCube%20%C2%B7%20Wii%20%C2%B7%20Wii%20U-blue)
 ![Graphics](https://img.shields.io/badge/graphics-Metal-orange)
 ![Status](https://img.shields.io/badge/status-experimental-yellow)
@@ -21,7 +21,7 @@
 
 Xenith is one app for playing the games you own on an iPhone, whichever console they came from. Pick a game, import your own disc image, press Play. When you are done, **Quit to Library** takes you back to choose the next one. Every game sits in the same library, with a tab for each console.
 
-- **Native Xbox 360 ports.** The 62 games of my [native iOS ports](https://github.com/ibuhs/NativeiOSPorts), each a static recompilation: its PowerPC code was translated to C++ ahead of time with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and compiled for the phone, so no CPU is emulated. Graphics go straight to Metal through the [XeniOS](https://github.com/xenios-jp/XeniOS) renderer.
+- **Native Xbox 360 ports.** The 63 games of my [native iOS ports](https://github.com/ibuhs/NativeiOSPorts), each a static recompilation: its PowerPC code was translated to C++ ahead of time with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and compiled for the phone, so no CPU is emulated. Graphics go straight to Metal through the [XeniOS](https://github.com/xenios-jp/XeniOS) renderer.
 - **Nintendo Switch games**, built by you from your own files. Switch code already is ARM64, so it runs directly on the phone.
 - **Emulators** for games without a port: [XeniOS](https://github.com/xenios-jp/XeniOS) for Xbox 360, [ARMSX2](https://github.com/ARMSX2/ARMSX2) for PlayStation 2, [EspressU](https://espressu.dev) for Wii U, [DolphiniOS](https://github.com/bward-dev1/dolphin-ios-revamped) for GameCube and Wii, [PPSSPP](https://github.com/hrydgard/ppsspp) for PSP and [MeloNX](https://starforgejo.dev/projects/MeloNX) for Switch games you dumped. They share one JIT setup on the phone, and a ribbon on each cover says **Native** or **Emulated**. All six emulators' source is in this repository.
 - **Streaming**: Xbox Cloud Gaming, GeForce NOW and Amazon Luna, and PlayStation Remote Play from your own PS4 or PS5.
@@ -37,7 +37,7 @@ This product includes work by EspressU (https://espressu.dev). This product incl
 > [!WARNING]
 > **The IPAs in [Releases](https://github.com/ibuhs/Xenith/releases) are JUST THE EMULATORS.**
 > They contain **no native Xbox 360 ports, no Nintendo Switch games and no games of any kind**, and no BIOS, keys or firmware.
-> The 62 native ports and the Switch games are **never** offered as a download: they are built from your own discs and game files, only by building Xenith yourself ([Build](#build)).
+> The 63 native ports and the Switch games are **never** offered as a download: they are built from your own discs and game files, only by building Xenith yourself ([Build](#build)).
 
 | IPA | What is inside | License |
 | --- | --- | --- |
@@ -156,7 +156,7 @@ Starting and closing a game shows Xenith's own screen, with the game's art and a
 | Genre | Games |
 | --- | --- |
 | **Shooter** | [Battlefield 3](https://github.com/ibuhs/Battle3iOS) · [Battlefield 4](https://github.com/ibuhs/Battle4iOS) · [Battlefield Hardline](https://github.com/ibuhs/BattlefieldHardlineiOS) · [Battlefield: Bad Company](https://github.com/ibuhs/BadCompanyiOS) · [Battlefield: Bad Company 2](https://github.com/ibuhs/BadCompany2iOS) · [Call of Duty: Advanced Warfare](https://github.com/ibuhs/CODAdvancedWarfareiOS) · [Call of Duty: Black Ops II](https://github.com/ibuhs/CODBlackOPSIIiOS) · [Call of Duty: Ghosts](https://github.com/ibuhs/CODGhostsiOS) · [Call of Duty: Modern Warfare 3](https://github.com/ibuhs/CODMW3iOS) · [Crysis 2](https://github.com/ibuhs/cry2iOS) · [Crysis 3](https://github.com/ibuhs/CryiOS) · [Left 4 Dead 2](https://github.com/ibuhs/Left4Dead2iOS) · [Max Payne 3](https://github.com/ibuhs/MPayne3iOS) · [Spec Ops: The Line](https://github.com/ibuhs/SpecOpsiOS) · [Wolfenstein](https://github.com/ibuhs/WolfensteiniOS) |
-| **Open world** | [The Amazing Spider-Man](https://github.com/ibuhs/AmazingSpidermaniOS) · [The Amazing Spider-Man 2](https://github.com/ibuhs/AmazingSpiderman2iOS) · Assassin's Creed Brotherhood · Assassin's Creed II · Assassin's Creed III · Assassin's Creed Revelations · [Batman: Arkham City](https://github.com/ibuhs/BatmanACiOS) · [Grand Theft Auto IV](https://github.com/ibuhs/GTAIViOS) · [Grand Theft Auto V](https://github.com/ibuhs/GTAViOS) · [Prototype 2](https://github.com/ibuhs/Prototype2iOS) · [Sleeping Dogs](https://github.com/ibuhs/SleepingDogsiOS) · [Spider-Man 3](https://github.com/ibuhs/Spiderman3iOS) |
+| **Open world** | [The Amazing Spider-Man](https://github.com/ibuhs/AmazingSpidermaniOS) · [The Amazing Spider-Man 2](https://github.com/ibuhs/AmazingSpiderman2iOS) · Assassin's Creed Brotherhood · Assassin's Creed II · Assassin's Creed III · Assassin's Creed Revelations · [Batman: Arkham City](https://github.com/ibuhs/BatmanACiOS) · [Grand Theft Auto IV](https://github.com/ibuhs/GTAIViOS) · [Grand Theft Auto V](https://github.com/ibuhs/GTAViOS) · [Prototype 2](https://github.com/ibuhs/Prototype2iOS) · [Sleeping Dogs](https://github.com/ibuhs/SleepingDogsiOS) · [Spider-Man 3](https://github.com/ibuhs/Spiderman3iOS) · [Watch Dogs](https://github.com/ibuhs/WatchDogsiOS) |
 | **Sports** | [All-Pro Football 2K8](https://github.com/ibuhs/APF2K8iOS) · [FIFA 19](https://github.com/ibuhs/Fifa19iOS) · [FIFA Street](https://github.com/ibuhs/FSTREETiOS) · [FIFA Street 3](https://github.com/ibuhs/FStreet3iOS) · [Fight Night Round 3](https://github.com/ibuhs/FightNight3iOS) · [NCAA Football 14](https://github.com/ibuhs/NCA14iOS) · [Skate 3](https://github.com/ibuhs/Skate3iOS) · [WWE 2K17](https://github.com/ibuhs/WWE2K17iOS) |
 | **Action** | [Captain America: Super Soldier](https://github.com/ibuhs/CaptainAmericaiOS) · [Devil May Cry 4](https://github.com/ibuhs/DevilMayCry4iOS) · [Green Lantern: Rise of the Manhunters](https://github.com/ibuhs/LanterniOS) · [Harry Potter and the Deathly Hallows: Part 1](https://github.com/ibuhs/HPDH1iOS) · [Harry Potter and the Deathly Hallows: Part 2](https://github.com/ibuhs/HPDH2iOS) · [Iron Man](https://github.com/ibuhs/ironManiOS) · Iron Man 2 · [Peter Jackson's King Kong](https://github.com/ibuhs/KongiOS) · [Spider-Man: Shattered Dimensions](https://github.com/ibuhs/SpidermanSDiOS) · [Splinter Cell: Blacklist](https://github.com/ibuhs/SplinterCellBlacklistiOS) · [X-Men Origins: Wolverine](https://github.com/ibuhs/WolverineiOS) · [X-Men: The Official Game](https://github.com/ibuhs/XMenOfficialGameiOS) |
 | **Role-playing** | [Fallout 3](https://github.com/ibuhs/Fallout3iOS) · [Marvel: Ultimate Alliance](https://github.com/ibuhs/MarvelUltimateiOS) · Mass Effect 2 · [Mass Effect 3](https://github.com/ibuhs/MEffect3iOS) |
@@ -180,7 +180,7 @@ Xenith is experimental. What has been measured so far:
 | PlayStation 2 | Five discs imported on an iPhone Duo, each with its cover. Starting a game turned JIT on through the Xbox 360 emulator's pairing in about 2 seconds |
 | Wii U | New Super Mario Bros. U on an iPhone Duo with EspressU, JIT turned on through the Xbox 360 emulator's pairing. An 8.5-minute session on a cool phone, with an 8BitDo controller: 59.9 FPS on average, 100 of 103 measurements at 59.5 or more, lowest 48.3. The touch controls were also used. Ending a game by installing a new build counts for EspressU as a failed run, and after two it keeps a game on one CPU core: in a 2-minute session after that, 51.1 FPS on average, lowest 24.5 |
 | GameCube and Wii | New Super Mario Bros. Wii (Wii) and Super Smash Bros. Melee (GameCube) on an iPhone Duo with DolphiniOS, in sessions of 14 seconds to 1.5 minutes, each returning to the library. Title and menu screens at 59.3 to 60.0 FPS on Dolphin's own counter. JIT turned on through the Xbox 360 emulator's pairing; the debugger prepared the code region below 8 GB, 96 to 256 MB depending on the launch, in 66 to 144 ms per 64 MB piece |
-| Size | The app with all 62 ports, 22 Switch games and the six emulators is 9.4 GB, without discs: the ports take 5.2 GB, the Switch games 3.7 GB, the emulators about 0.35 GB. A disc image is 7.8 to 8.7 GB |
+| Size | The app with all 63 ports, 22 Switch games and the six emulators is 9.6 GB, without discs: the ports take 5.2 GB, the Switch games 3.7 GB, the emulators about 0.35 GB. A disc image is 7.8 to 8.7 GB |
 
 ### Known issues
 
@@ -227,7 +227,7 @@ Every game is its own library inside the app, linked from the code its port has 
 
 ## Build
 
-You do not need all 62 ports. **Xenith builds with the ones you have**, and one is enough to start.
+You do not need all 63 ports. **Xenith builds with the ones you have**, and one is enough to start.
 
 ### What you need
 

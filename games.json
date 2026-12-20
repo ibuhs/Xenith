@@ -746,6 +746,23 @@
     "playDisc": 1
   },
   {
+    "id": "watch-dogs",
+    "program": "watchdogs",
+    "title": "Watch Dogs",
+    "genre": "Open world",
+    "year": 2014,
+    "artFocus": 0.5,
+    "image": "Watch Dogs.iso",
+    "playDisc": 2,
+    "packages": [
+      {
+        "disc": 1,
+        "whole": true,
+        "saveAs": "Watch Dogs Disc 1.iso"
+      }
+    ]
+  },
+  {
     "id": "wolfenstein",
     "program": "wolfenstein",
     "title": "Wolfenstein",
