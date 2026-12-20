@@ -745,6 +745,90 @@
     ]
   },
   {
+    "id": "saints-row-4",
+    "program": "sr4",
+    "title": "Saints Row IV",
+    "genre": "Open world",
+    "year": 2013,
+    "artFocus": 0.06,
+    "image": "Saints Row IV.iso",
+    "playDisc": 1,
+    "packages": [
+      {
+        "disc": 2,
+        "path": "title_update.bin",
+        "saveAs": "title_update.bin",
+        "size": 4718592
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/ffed2000/ffffffff/ab46e05f9e618b8578307c3f59770b20374bac6b4b",
+        "saveAs": "AB46E05F9E618B8578307C3F59770B20374BAC6B4B",
+        "size": 126976,
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/ffed2000/ffffffff/ad1a9e552dd06cfa731c48c8b147e671f2b1e7474b",
+        "saveAs": "AD1A9E552DD06CFA731C48C8B147E671F2B1E7474B",
+        "size": 32153600,
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/ffed2000/ffffffff/8b8e012eb1d8f12b631f14a8bd414d92af722cd34b",
+        "saveAs": "8B8E012EB1D8F12B631F14A8BD414D92AF722CD34B",
+        "size": 19460096,
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/ffed2000/ffffffff/1536b1c588e8ad34428df5aac92253a7c3a802e24b",
+        "saveAs": "1536B1C588E8AD34428DF5AAC92253A7C3A802E24B",
+        "size": 644087808,
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/ffed2000/ffffffff/34950fd6219c6bdd66f35ef014b4b849a103aeb84b",
+        "saveAs": "34950FD6219C6BDD66F35EF014B4B849A103AEB84B",
+        "size": 44298240,
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/ffed2000/ffffffff/e9e3799a633221630758e555c547e4f713c73d644b",
+        "saveAs": "E9E3799A633221630758E555C547E4F713C73D644B",
+        "size": 418729984,
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/ffed2000/ffffffff/10500f5d5804a7aa6f03486b91a0a1d6a92fa06d4b",
+        "saveAs": "10500F5D5804A7AA6F03486B91A0A1D6A92FA06D4B",
+        "size": 29020160,
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/ffed2000/ffffffff/4fa62bf2fb0104e2829f53180a1201a55d6b283f4b",
+        "saveAs": "4FA62BF2FB0104E2829F53180A1201A55D6B283F4B",
+        "size": 790528,
+        "optional": true
+      }
+    ],
+    "moreDiscs": {
+      "2": {
+        "title_id": "FFED2000",
+        "media_id": "137DF9BE",
+        "version": "0.0.0.8",
+        "executables": {
+          "default.xex": "f02b98872e5e7f89e0c6ce12e28b31dff2e652c4b63d874dc2c054055d88313f"
+        }
+      }
+    }
+  },
+  {
     "id": "skate-3",
     "program": "skate3",
     "title": "Skate 3",

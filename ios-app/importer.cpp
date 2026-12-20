@@ -47,14 +47,21 @@ DiscMatch Match(const std::vector<Game>& games, const std::string& name, const D
   if (!identity) {
     return {.note = name + " is an Xbox disc image, but has no Xbox 360 game Xenith can read."};
   }
-  const auto game = std::ranges::find(games, identity->title, &Game::title_id);
+  const auto known = [&](const Game& game, const Disc& disc) {
+    return disc.media == identity->media &&
+           identity->title == (disc.title.empty() ? game.title_id : disc.title) &&
+           identity->version == (disc.version.empty() ? game.version : disc.version);
+  };
+  auto game = std::ranges::find_if(games, [&](const Game& g) {
+    return std::ranges::any_of(g.discs, [&](const Disc& disc) { return known(g, disc); });
+  });
+  if (game == games.end()) {
+    game = std::ranges::find(games, identity->title, &Game::title_id);
+  }
   if (game == games.end()) {
     return {.note = std::format("{} is not one of Xenith's games (title {}).", name, identity->title), .other_game = true};
   }
-  const auto disc = std::ranges::find_if(game->discs, [&](const Disc& known) {
-    return known.media == identity->media &&
-           identity->version == (known.version.empty() ? game->version : known.version);
-  });
+  const auto disc = std::ranges::find_if(game->discs, [&](const Disc& d) { return known(*game, d); });
   if (disc == game->discs.end()) {
     return {.note = std::format("{} is another release of {} (version {}, media {}). Xenith runs version {}.",
                                 name, game->title, identity->version, identity->media, game->version)};

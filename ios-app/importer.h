@@ -17,6 +17,7 @@ struct Disc {
   std::string media;
   std::string sha256;  // of default.xex
   std::string version;  // when it is not the game's
+  std::string title;    // likewise (an installer disc can have a title ID of its own)
 };
 
 // A file the game needs from a disc other than the one it runs from.

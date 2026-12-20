@@ -224,6 +224,8 @@ def catalog_entry(game: dict, port: Path) -> dict:
                                "sha256": hashes["default.xex"]})
         if "version" in disc:
             entry["discs"][-1]["version"] = disc["version"]
+        if "title_id" in disc:
+            entry["discs"][-1]["titleId"] = disc["title_id"]
         for path, size in disc.get("required_files", {}).items():
             if (int(number), path) in packages:
                 packages[int(number), path]["size"] = size

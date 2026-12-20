@@ -18,7 +18,7 @@ std::vector<Game> LoadCatalog(NSString* path) {
               .play_disc = [entry[@"playDisc"] intValue]};
     game.native = [entry[@"native"] boolValue] == YES;
     for (NSDictionary* disc in entry[@"discs"]) {
-      game.discs.push_back({[disc[@"number"] intValue], Text(disc[@"mediaId"]), Text(disc[@"sha256"]), Text(disc[@"version"])});
+      game.discs.push_back({[disc[@"number"] intValue], Text(disc[@"mediaId"]), Text(disc[@"sha256"]), Text(disc[@"version"]), Text(disc[@"titleId"])});
     }
     for (NSDictionary* package in entry[@"packages"]) {
       game.packages.push_back({[package[@"disc"] intValue], Text(package[@"path"]),
