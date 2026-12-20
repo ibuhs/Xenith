@@ -619,6 +619,16 @@
     "playDisc": 1
   },
   {
+    "id": "naruto-storm-revolution",
+    "program": "nunsr",
+    "title": "Naruto Shippuden: Ultimate Ninja Storm Revolution",
+    "genre": "Fighting",
+    "year": 2014,
+    "artFocus": 0.5,
+    "image": "Naruto Shippuden Ultimate Ninja Storm Revolution.iso",
+    "playDisc": 1
+  },
+  {
     "id": "ncaa-football-14",
     "program": "ncaa14",
     "title": "NCAA Football 14",
