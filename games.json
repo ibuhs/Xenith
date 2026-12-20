@@ -746,6 +746,16 @@
     "playDisc": 1
   },
   {
+    "id": "the-incredible-hulk",
+    "program": "hulk",
+    "title": "The Incredible Hulk",
+    "genre": "Open world",
+    "year": 2008,
+    "artFocus": 0.5,
+    "image": "The Incredible Hulk.iso",
+    "playDisc": 1
+  },
+  {
     "id": "watch-dogs",
     "program": "watchdogs",
     "title": "Watch Dogs",
