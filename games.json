@@ -689,6 +689,52 @@
     "playDisc": 1
   },
   {
+    "id": "saints-row-3",
+    "program": "sr3",
+    "title": "Saints Row: The Third",
+    "genre": "Open world",
+    "year": 2011,
+    "artFocus": 0.5,
+    "image": "Saints Row - The Third.iso",
+    "playDisc": 1,
+    "packages": [
+      {
+        "disc": 2,
+        "path": "title_update.bin",
+        "saveAs": "title_update.bin",
+        "size": 3727360
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/ffed2000/ffffffff/15e7d80c51b8aefa298f7446f9a617c3b5d735d954",
+        "saveAs": "DLC/15E7D80C51B8AEFA298F7446F9A617C3B5D735D954",
+        "size": 274018304,
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/ffed2000/ffffffff/56a41823aaafad98e2647400e37b17cef662677554",
+        "saveAs": "DLC/56A41823AAAFAD98E2647400E37B17CEF662677554",
+        "size": 129474560,
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/ffed2000/ffffffff/89bf5f2631e4146b4e6e05a4d49948e308e1898054",
+        "saveAs": "DLC/89BF5F2631E4146B4E6E05A4D49948E308E1898054",
+        "size": 270336,
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/ffed2000/ffffffff/a78a13b309964be4c87173f4e25c809f45e5dc6e54",
+        "saveAs": "DLC/A78A13B309964BE4C87173F4E25C809F45E5DC6E54",
+        "size": 127836160,
+        "optional": true
+      }
+    ]
+  },
+  {
     "id": "skate-3",
     "program": "skate3",
     "title": "Skate 3",
