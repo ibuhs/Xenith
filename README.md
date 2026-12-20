@@ -121,7 +121,7 @@ Xenith also runs Nintendo Switch games that you build yourself from your own fil
 
 A Switch game already is ARM64 code, so it runs directly on the phone. The engine is [nxnative](https://github.com/seedds/nxnative) with the changes of [NX2Apple](https://github.com/LNPANDY/NX2Apple) and a few of our own. [switch/ports](switch/ports/README.md) explains how to build a game. **Remove Game Data** on a game's page frees its data and compiled shaders and keeps its saves, cheats and settings.
 
-Five more Switch games are ready to build as apps of their own: [Switch games as their own apps](#switch-games-as-their-own-apps).
+Nine more Switch games are ready to build as apps of their own: [Switch games as their own apps](#switch-games-as-their-own-apps).
 
 Switch games you dumped yourself can also be played with the MeloNX emulator, below; they sit in the same tab with the **Emulated** ribbon.
 
@@ -179,7 +179,10 @@ These Nintendo Switch games run on another engine, [NX 18](https://github.com/ke
 | [**EA SPORTS FC 24**](https://github.com/ibuhs/FC24iOS) | 59.9 FPS on average on a cool phone | None |
 | [**EA SPORTS FC 27**](https://github.com/ibuhs/FC27iOS) | 58.9 FPS on average on a slightly warm phone, 30.0 on a hot one | None |
 | [**Hogwarts Legacy**](https://github.com/ibuhs/HogwartsiOS) | 54.7 FPS on average on a warm phone, 27.8 on a hot one | 27 |
+| [**Hyrule Warriors: Age of Calamity**](https://github.com/ibuhs/AgeOfCalamityiOS) | 59 to 60 FPS for most of a short session on a cool phone | 126 |
 | [**Stray**](https://github.com/ibuhs/StrayiOS) | 58.3 FPS on average on a warm phone, 29.6 on a hot one | 13 |
+| [**The Legend of Zelda: Breath of the Wild**](https://github.com/ibuhs/BreathOfTheWildiOS) | 30.0 FPS on average, the game's own rate, warm or hot | 196 |
+| [**The Legend of Zelda: Tears of the Kingdom**](https://github.com/ibuhs/TearsOfTheKingdomiOS) | 58 to 60 FPS on a cool phone, a steady 30 on a hot one | 122 |
 
 They need an iPhone 18 or later, or an iPhone Duo, on iOS 27.2 or later. To open one from Xenith, add it to the App Store tab with [**Add by Shortcut**](#app-store-games).
 
