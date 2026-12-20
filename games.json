@@ -524,6 +524,26 @@
     "playDisc": 1
   },
   {
+    "id": "lego-harry-potter-1-4",
+    "program": "lhp14",
+    "title": "LEGO Harry Potter: Years 1-4",
+    "genre": "Adventure",
+    "year": 2010,
+    "artFocus": 0.5,
+    "image": "LEGO Harry Potter Years 1-4.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "lego-harry-potter-5-7",
+    "program": "lhp57",
+    "title": "LEGO Harry Potter: Years 5-7",
+    "genre": "Adventure",
+    "year": 2011,
+    "artFocus": 0.39,
+    "image": "LEGO Harry Potter Years 5-7.iso",
+    "playDisc": 1
+  },
+  {
     "id": "marvel-ultimate-alliance",
     "program": "marvelultimate",
     "title": "Marvel: Ultimate Alliance",
