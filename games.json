@@ -669,6 +669,16 @@
     "playDisc": 1
   },
   {
+    "id": "pirates-at-worlds-end",
+    "program": "potc3",
+    "title": "Pirates of the Caribbean: At World's End",
+    "genre": "Action",
+    "year": 2007,
+    "artFocus": 0.5,
+    "image": "Pirates of the Caribbean - At World's End.iso",
+    "playDisc": 1
+  },
+  {
     "id": "prince-of-persia-forgotten-sands",
     "program": "poptfs",
     "title": "Prince of Persia: The Forgotten Sands",
