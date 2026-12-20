@@ -719,6 +719,23 @@
     "playDisc": 1
   },
   {
+    "id": "splinter-cell-blacklist",
+    "program": "scblacklist",
+    "title": "Splinter Cell: Blacklist",
+    "genre": "Action",
+    "year": 2013,
+    "artFocus": 0.3,
+    "image": "Splinter Cell Blacklist.iso",
+    "playDisc": 1,
+    "packages": [
+      {
+        "disc": 2,
+        "whole": true,
+        "saveAs": "Splinter Cell Blacklist Disc 2.iso"
+      }
+    ]
+  },
+  {
     "id": "tekken-6",
     "program": "tekken6",
     "title": "Tekken 6",
