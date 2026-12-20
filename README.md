@@ -179,6 +179,7 @@ These Nintendo Switch games run on another engine, [NX 18](https://github.com/ke
 | [**EA SPORTS FC 24**](https://github.com/ibuhs/FC24iOS) | 59.9 FPS on average on a cool phone | None |
 | [**EA SPORTS FC 27**](https://github.com/ibuhs/FC27iOS) | 58.9 FPS on average on a slightly warm phone, 30.0 on a hot one | None |
 | [**Hogwarts Legacy**](https://github.com/ibuhs/HogwartsiOS) | 54.7 FPS on average on a warm phone, 27.8 on a hot one | 27 |
+| [**Stray**](https://github.com/ibuhs/StrayiOS) | 58.3 FPS on average on a warm phone, 29.6 on a hot one | 13 |
 
 They need an iPhone 18 or later, or an iPhone Duo, on iOS 27.2 or later. To open one from Xenith, add it to the App Store tab with [**Add by Shortcut**](#app-store-games).
 
