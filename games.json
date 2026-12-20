@@ -916,6 +916,16 @@
     "playDisc": 1
   },
   {
+    "id": "the-evil-within",
+    "program": "evilwithin",
+    "title": "The Evil Within",
+    "genre": "Action",
+    "year": 2014,
+    "artFocus": 0.35,
+    "image": "The Evil Within.iso",
+    "playDisc": 1
+  },
+  {
     "id": "the-incredible-hulk",
     "program": "hulk",
     "title": "The Incredible Hulk",
