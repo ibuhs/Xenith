@@ -609,6 +609,16 @@
     "playDisc": 1
   },
   {
+    "id": "narnia-prince-caspian",
+    "program": "caspian",
+    "title": "The Chronicles of Narnia: Prince Caspian",
+    "genre": "Adventure",
+    "year": 2008,
+    "artFocus": 0.5,
+    "image": "The Chronicles of Narnia - Prince Caspian.iso",
+    "playDisc": 1
+  },
+  {
     "id": "ncaa-football-14",
     "program": "ncaa14",
     "title": "NCAA Football 14",
