@@ -15,7 +15,7 @@
 
 <img src="docs/library-duo.webp" alt="The All tab of the Xenith library on an open iPhone Duo, with Grand Theft Auto V selected, next to the Remote Play and Xbox Cloud Gaming tiles and native and emulated games, all shown as title cards" width="900">
 
-[Download](#download-emulators-only) · [Features](#features) · [Switch](#nintendo-switch) · [Emulators](#emulated-games) · [Games](#games) · [Build](#build) · [Contribute](#contribute) · [Discord](https://discord.gg/Y5zKSrMETU)
+[Download](#download-emulators-only) · [Features](#features) · [Switch](#nintendo-switch) · [NX 18 ports](#switch-games-as-their-own-apps) · [Emulators](#emulated-games) · [Games](#games) · [Build](#build) · [Contribute](#contribute) · [Discord](https://discord.gg/Y5zKSrMETU)
 
 </div>
 
@@ -121,6 +121,8 @@ Xenith also runs Nintendo Switch games that you build yourself from your own fil
 
 A Switch game already is ARM64 code, so it runs directly on the phone. The engine is [nxnative](https://github.com/seedds/nxnative) with the changes of [NX2Apple](https://github.com/LNPANDY/NX2Apple) and a few of our own. [switch/ports](switch/ports/README.md) explains how to build a game. **Remove Game Data** on a game's page frees its data and compiled shaders and keeps its saves, cheats and settings.
 
+Four more Switch games are ready to build as apps of their own: [Switch games as their own apps](#switch-games-as-their-own-apps).
+
 Switch games you dumped yourself can also be played with the MeloNX emulator, below; they sit in the same tab with the **Emulated** ribbon.
 
 ### Emulated games
@@ -156,7 +158,7 @@ Starting and closing a game shows Xenith's own screen, with the game's art and a
 | Genre | Games |
 | --- | --- |
 | **Shooter** | [Battlefield 3](https://github.com/ibuhs/Battle3iOS) · [Battlefield 4](https://github.com/ibuhs/Battle4iOS) · [Battlefield Hardline](https://github.com/ibuhs/BattlefieldHardlineiOS) · [Battlefield: Bad Company](https://github.com/ibuhs/BadCompanyiOS) · [Battlefield: Bad Company 2](https://github.com/ibuhs/BadCompany2iOS) · [Call of Duty: Advanced Warfare](https://github.com/ibuhs/CODAdvancedWarfareiOS) · [Call of Duty: Black Ops II](https://github.com/ibuhs/CODBlackOPSIIiOS) · [Call of Duty: Ghosts](https://github.com/ibuhs/CODGhostsiOS) · [Call of Duty: Modern Warfare 3](https://github.com/ibuhs/CODMW3iOS) · [Crysis 2](https://github.com/ibuhs/cry2iOS) · [Crysis 3](https://github.com/ibuhs/CryiOS) · [Left 4 Dead 2](https://github.com/ibuhs/Left4Dead2iOS) · [Max Payne 3](https://github.com/ibuhs/MPayne3iOS) · [Spec Ops: The Line](https://github.com/ibuhs/SpecOpsiOS) · [Wolfenstein](https://github.com/ibuhs/WolfensteiniOS) |
-| **Open world** | [The Amazing Spider-Man](https://github.com/ibuhs/AmazingSpidermaniOS) · [The Amazing Spider-Man 2](https://github.com/ibuhs/AmazingSpiderman2iOS) · Assassin's Creed Brotherhood · Assassin's Creed II · Assassin's Creed III · Assassin's Creed Revelations · [Batman: Arkham City](https://github.com/ibuhs/BatmanACiOS) · [Grand Theft Auto IV](https://github.com/ibuhs/GTAIViOS) · [Grand Theft Auto V](https://github.com/ibuhs/GTAViOS) · [Prototype 2](https://github.com/ibuhs/Prototype2iOS) · [Sleeping Dogs](https://github.com/ibuhs/SleepingDogsiOS) · [Spider-Man 3](https://github.com/ibuhs/Spiderman3iOS) · [Watch Dogs](https://github.com/ibuhs/WatchDogsiOS) |
+| **Open world** | [The Amazing Spider-Man](https://github.com/ibuhs/AmazingSpidermaniOS) · [The Amazing Spider-Man 2](https://github.com/ibuhs/AmazingSpiderman2iOS) · Assassin's Creed Brotherhood · Assassin's Creed II · [Assassin's Creed III](https://github.com/ibuhs/AssassinsCreed3iOS) · Assassin's Creed Revelations · [Batman: Arkham City](https://github.com/ibuhs/BatmanACiOS) · [Grand Theft Auto IV](https://github.com/ibuhs/GTAIViOS) · [Grand Theft Auto V](https://github.com/ibuhs/GTAViOS) · [Prototype 2](https://github.com/ibuhs/Prototype2iOS) · [Sleeping Dogs](https://github.com/ibuhs/SleepingDogsiOS) · [Spider-Man 3](https://github.com/ibuhs/Spiderman3iOS) · [Watch Dogs](https://github.com/ibuhs/WatchDogsiOS) |
 | **Sports** | [All-Pro Football 2K8](https://github.com/ibuhs/APF2K8iOS) · [FIFA 19](https://github.com/ibuhs/Fifa19iOS) · [FIFA Street](https://github.com/ibuhs/FSTREETiOS) · [FIFA Street 3](https://github.com/ibuhs/FStreet3iOS) · [Fight Night Round 3](https://github.com/ibuhs/FightNight3iOS) · [NCAA Football 14](https://github.com/ibuhs/NCA14iOS) · [Skate 3](https://github.com/ibuhs/Skate3iOS) · [WWE 2K17](https://github.com/ibuhs/WWE2K17iOS) |
 | **Action** | [Captain America: Super Soldier](https://github.com/ibuhs/CaptainAmericaiOS) · [Devil May Cry 4](https://github.com/ibuhs/DevilMayCry4iOS) · [Green Lantern: Rise of the Manhunters](https://github.com/ibuhs/LanterniOS) · [Harry Potter and the Deathly Hallows: Part 1](https://github.com/ibuhs/HPDH1iOS) · [Harry Potter and the Deathly Hallows: Part 2](https://github.com/ibuhs/HPDH2iOS) · [Iron Man](https://github.com/ibuhs/ironManiOS) · Iron Man 2 · [Peter Jackson's King Kong](https://github.com/ibuhs/KongiOS) · [Spider-Man: Shattered Dimensions](https://github.com/ibuhs/SpidermanSDiOS) · [Splinter Cell: Blacklist](https://github.com/ibuhs/SplinterCellBlacklistiOS) · [X-Men Origins: Wolverine](https://github.com/ibuhs/WolverineiOS) · [X-Men: The Official Game](https://github.com/ibuhs/XMenOfficialGameiOS) |
 | **Role-playing** | [Fallout 3](https://github.com/ibuhs/Fallout3iOS) · [Marvel: Ultimate Alliance](https://github.com/ibuhs/MarvelUltimateiOS) · Mass Effect 2 · [Mass Effect 3](https://github.com/ibuhs/MEffect3iOS) |
@@ -165,6 +167,19 @@ Starting and closing a game shows Xenith's own screen, with the game's art and a
 | **Adventure** | [Harry Potter and the Half-Blood Prince](https://github.com/ibuhs/HPHBPiOS) · [Harry Potter and the Order of the Phoenix](https://github.com/ibuhs/HPOPiOS) · [Prince of Persia: The Forgotten Sands](https://github.com/ibuhs/POPTFSiOS) |
 
 A link leads to the port's own repository, with its measured performance, known issues and the disc revision it needs. Games without a link have no public repository.
+
+## Switch games as their own apps
+
+These Nintendo Switch games run on another engine, [NX 18](https://github.com/kencalx/NX18), and each is an **app of its own** rather than a part of Xenith. Every repository has the patches, the build tools, a step-by-step guide and a write-up of each fix. You bring your own game files.
+
+| Game | On an iPhone Duo | Built-in cheats |
+| --- | --- | --- |
+| [**Crysis Remastered**](https://github.com/ibuhs/CrysisRemasterediOS) | 30.0 FPS on average on a hot phone | 13 |
+| [**EA SPORTS FC 24**](https://github.com/ibuhs/FC24iOS) | 59.9 FPS on average on a cool phone | None |
+| [**EA SPORTS FC 27**](https://github.com/ibuhs/FC27iOS) | 58.9 FPS on average on a slightly warm phone, 30.0 on a hot one | None |
+| [**Hogwarts Legacy**](https://github.com/ibuhs/HogwartsiOS) | 54.7 FPS on average on a warm phone, 27.8 on a hot one | 27 |
+
+They need an iPhone 18 or later, or an iPhone Duo, on iOS 27.2 or later. To open one from Xenith, add it to the App Store tab with [**Add by Shortcut**](#app-store-games).
 
 ## Status
 
@@ -355,6 +370,7 @@ If you like the project, a ⭐ helps others find it.
 ## Credits
 
 - [nxnative](https://github.com/seedds/nxnative), [NX2Apple](https://github.com/LNPANDY/NX2Apple) and [d2r-mobile](https://github.com/jhaizhou-ops/d2r-mobile), which run the Nintendo Switch games
+- [NX 18](https://github.com/kencalx/NX18) by kencalx and contributors, the engine of the Switch games that are apps of their own
 - [ReXGlue](https://github.com/rexglue/rexglue-sdk), the recompiler and runtime every port is built on
 - [XeniOS](https://github.com/xenios-jp/XeniOS) and [Xenia](https://xenia.jp), whose renderer draws the games and whose emulator plays the emulated Xbox 360 games
 - [ARMSX2](https://github.com/ARMSX2/ARMSX2) and [PCSX2](https://pcsx2.net), the PlayStation 2 emulator
