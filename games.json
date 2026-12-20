@@ -906,6 +906,16 @@
     "playDisc": 1
   },
   {
+    "id": "terminator-salvation",
+    "program": "terminator",
+    "title": "Terminator Salvation",
+    "genre": "Shooter",
+    "year": 2009,
+    "artFocus": 0.8,
+    "image": "Terminator Salvation.iso",
+    "playDisc": 1
+  },
+  {
     "id": "the-incredible-hulk",
     "program": "hulk",
     "title": "The Incredible Hulk",
