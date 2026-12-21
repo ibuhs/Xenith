@@ -183,6 +183,7 @@ These Nintendo Switch games run on another engine, [NX 18](https://github.com/ke
 | [**Stray**](https://github.com/ibuhs/StrayiOS) | 58.3 FPS on average on a warm phone, 29.6 on a hot one | 13 |
 | [**The Legend of Zelda: Breath of the Wild**](https://github.com/ibuhs/BreathOfTheWildiOS) | 30.0 FPS on average, the game's own rate, warm or hot | 196 |
 | [**The Legend of Zelda: Tears of the Kingdom**](https://github.com/ibuhs/TearsOfTheKingdomiOS) | 58 to 60 FPS on a cool phone, a steady 30 on a hot one | 122 |
+| [**The Witcher 3: Wild Hunt**](https://github.com/ibuhs/WildHuntiOS) (3.7, US release) | 59 to 60 FPS in a short session on a cool phone | 9 |
 | [**The Witcher 3: Wild Hunt, Complete Edition**](https://github.com/ibuhs/Witcher3iOS) | 59.6 FPS on average on a cool to warm phone, a steady 30 on a hot one | 10 |
 
 They need an iPhone 18 or later, or an iPhone Duo, on iOS 27.2 or later. To open one from Xenith, add it to the App Store tab with [**Add by Shortcut**](#app-store-games).
