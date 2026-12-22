@@ -121,7 +121,7 @@ Xenith also runs Nintendo Switch games that you build yourself from your own fil
 
 A Switch game already is ARM64 code, so it runs directly on the phone. The engine is [nxnative](https://github.com/seedds/nxnative) with the changes of [NX2Apple](https://github.com/LNPANDY/NX2Apple) and a few of our own. [switch/ports](switch/ports/README.md) explains how to build a game. **Remove Game Data** on a game's page frees its data and compiled shaders and keeps its saves, cheats and settings.
 
-Twelve more Switch games are ready to build as apps of their own: [Switch games as their own apps](#switch-games-as-their-own-apps).
+Thirteen more Switch games are ready to build as apps of their own: [Switch games as their own apps](#switch-games-as-their-own-apps).
 
 Switch games you dumped yourself can also be played with the MeloNX emulator, below; they sit in the same tab with the **Emulated** ribbon.
 
@@ -175,6 +175,7 @@ These Nintendo Switch games run on another engine, [NX 18](https://github.com/ke
 | Game | On an iPhone Duo | Built-in cheats |
 | --- | --- | --- |
 | [**Crysis 2 Remastered**](https://github.com/ibuhs/Crysis2RemasterediOS) | 59.5 FPS on average on a warm phone, 29.9 on a hot one | 4 |
+| [**Crysis 3 Remastered**](https://github.com/ibuhs/Crysis3RemasterediOS) | 59.8 FPS on average on a cool to warm phone, 39.6 then 29.5 on a hot one | 6 |
 | [**Crysis Remastered**](https://github.com/ibuhs/CrysisRemasterediOS) | 30.0 FPS on average on a hot phone | 13 |
 | [**Cricket 24**](https://github.com/ibuhs/Cricket24iOS) | 29.9 FPS on average, the game's own rate | None |
 | [**EA SPORTS FC 24**](https://github.com/ibuhs/FC24iOS) | 59.9 FPS on average on a cool phone | None |
