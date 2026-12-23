@@ -46,6 +46,7 @@ struct Game {
   std::string genre;
   int year = 0;
   double art_focus = 0.5;  // what to keep in view of the wide art on an upright screen, 0 to 1
+  std::string second_renderer;  // a newer renderer the game can use, by its driver name; empty for most
   std::string image;  // the disc image's name in the game's folder
   std::string title_id;
   std::string version;

@@ -10,6 +10,7 @@ set(REXGLUE_IOS_LIB_DIR "${REXGLUE_IOS_SOURCE}/out/ios-arm64"
     CACHE PATH "Directory containing the Release iOS runtime libraries")
 set(XENITH_STAGE "${CMAKE_CURRENT_SOURCE_DIR}/../local/stage" CACHE PATH "Output of tools/prepare.py")
 set(XENITH_METAL_DRIVER "" CACHE FILEPATH "librexgpu-xenos-metal.dylib built by metal-driver/build-ios.sh")
+set(XENITH_XENALLOY_DRIVER "" CACHE FILEPATH "Optional librexgpu-xenos-xenalloy.dylib, built by Xenalloy's build.sh")
 set(XENITH_BUNDLE_IDENTIFIER "org.xenith.ios" CACHE STRING "Bundle identifier of the local build")
 set(XENITH_DISPLAY_NAME "Xenith" CACHE STRING "Name under the app's icon")
 set(XENITH_APP_ICON_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/../local/AppIcon.xcassets"
@@ -47,6 +48,9 @@ foreach (name IN LISTS linked_libraries runtime_modules)
   endif ()
 endforeach ()
 list(APPEND bundled "${XENITH_METAL_DRIVER}")
+if (EXISTS "${XENITH_XENALLOY_DRIVER}")
+  list(APPEND bundled "${XENITH_XENALLOY_DRIVER}")
+endif ()
 
 if (IS_DIRECTORY "${XENITH_APP_ICON_ASSETS}/AppIcon.appiconset")
   set(xenith_icon_info [=[

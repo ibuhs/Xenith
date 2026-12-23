@@ -1,7 +1,7 @@
 // Test host for macOS: runs several games one after the other in one process, each loaded from its
 // own library the way the iOS app loads it.
 //
-//   xenith-mac <folder with the games' data> <id>:<seconds>[:<settings file>] ...
+//   xenith-mac <folder with the games' data> <id>:<seconds>[:<renderer>] ...
 //
 // Each game runs for its number of seconds and is asked to stop; then the next one starts. Its picture
 // is saved every 15 seconds and at the end (<job>-<id>-<seconds>.png). Everything is muted, windows do
@@ -57,8 +57,8 @@ void PreventAppNap() {
   reinterpret_cast<id (*)(id, SEL)>(objc_msgSend)(activity, sel_registerName("retain"));
 }
 
-void SavePicture(const std::filesystem::path& folder, const std::string& target) {
-  if (void* driver = dlopen((folder / "librexgpu-xenos-metal.dylib").c_str(), RTLD_NOLOAD | RTLD_LAZY)) {
+void SavePicture(const std::filesystem::path& folder, const std::string& renderer, const std::string& target) {
+  if (void* driver = dlopen((folder / ("librexgpu-xenos-" + renderer + ".dylib")).c_str(), RTLD_NOLOAD | RTLD_LAZY)) {
     if (auto* save = reinterpret_cast<bool (*)(const char*)>(dlsym(driver, "RexMetalSaveGuestPicture"))) {
       save(target.c_str());
     }
@@ -124,9 +124,12 @@ int main(int argc, char** argv) {
     const std::string job = argv[i];
     const std::string id = job.substr(0, job.find(':'));
     const int seconds = std::atoi(job.c_str() + job.find(':') + 1);
+    // <id>:<seconds>[:<renderer>], metal unless named
+    const size_t named = job.find(':', job.find(':') + 1);
+    const std::string renderer = named == std::string::npos ? "metal" : job.substr(named + 1);
     Report(("before " + id).c_str());
     setenv("REX_METAL_OPTIONS", options.c_str(), 1);
-    setenv("REX_METAL_CACHE", (data / id / "cache").c_str(), 1);
+    setenv("REX_METAL_CACHE", (data / id / (renderer == "metal" ? "cache" : "cache-" + renderer)).c_str(), 1);
 
     void* library = dlopen((folder / ("libgame_" + id + ".dylib")).c_str(), RTLD_NOW | RTLD_LOCAL);
     auto* entry = library ? reinterpret_cast<int (*)(int, char**)>(dlsym(library, "main")) : nullptr;
@@ -134,7 +137,7 @@ int main(int argc, char** argv) {
       std::printf("xenith: %s\n", dlerror());
       return 1;
     }
-    std::vector<std::string> arguments{id, "--app.root=" + (data / id).string(), "--gpu.driver=metal",
+    std::vector<std::string> arguments{id, "--app.root=" + (data / id).string(), "--gpu.driver=" + renderer,
                                        "--apu.mute=true", "--ui.fullscreen=false",
                                        "--hid.shared_pads=true", "--kernel.headless=true"};
     // The play disc: a game's other discs have longer names ("<name> Disc 1.iso").
@@ -175,7 +178,7 @@ int main(int argc, char** argv) {
           pad.Set(press % 4 == 0 ? SDL_GAMEPAD_BUTTON_START : SDL_GAMEPAD_BUTTON_SOUTH, part == 0);
         }
         if (step % 150 == 149) {
-          SavePicture(folder, picture + std::to_string((step + 1) / 10) + ".png");
+          SavePicture(folder, renderer, picture + std::to_string((step + 1) / 10) + ".png");
         }
       }
       if (ended) {

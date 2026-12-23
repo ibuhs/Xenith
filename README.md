@@ -242,7 +242,7 @@ Every game is its own library inside the app, linked from the code its port has 
 | --- | --- |
 | [ios-app](ios-app) | The library, importer, storage, saves and settings |
 | [game-host](game-host) | What Xenith adds to each game: the way back, upright play, its own settings |
-| [metal-driver](metal-driver) | The Metal driver all games share, with its renderer patches |
+| [metal-driver](metal-driver) | The Metal driver the games share, with its renderer patches |
 | [runtime-patches](runtime-patches) | Patches to Xenith's own copy of the ReXGlue runtime |
 | [mac-app](mac-app) | A macOS host that runs several games in one process, for testing |
 | [apps](apps) | Xbox Cloud Gaming, GeForce NOW, Amazon Luna and PlayStation Remote Play |
@@ -287,6 +287,8 @@ XENIOS_BUILD='/path/to/XeniOS/ios-release-build' \
 ```
 
 For renderer work, `REX_METAL_PASS_TIMES=1` makes the driver time and label every render pass ([pass_timer.h](metal-driver/pass_timer.h)); it does nothing otherwise.
+
+A second renderer, [Xenalloy](https://github.com/ibuhs/Xenalloy), is optional. It is a newer XeniOS renderer as a driver of its own; build it with its `build.sh` and pass it in step 6 with `-DXENITH_XENALLOY_DRIVER=/path/to/librexgpu-xenos-xenalloy.dylib`. A game marked with `"secondRenderer": "xenalloy"` in `games.json`, so far X-Men Origins: Wolverine, then starts on it, and its settings have a **Renderer** choice between Xenalloy and Original. Without the library that game runs on the original renderer.
 
 ### 3. Build the streaming apps
 
@@ -397,7 +399,7 @@ If you like the project, a ⭐ helps others find it.
 
 Settings → **Licenses and Credits** in the app lists every project Xenith is built from, with its license in full.
 
-The Metal driver is built from XeniOS and Xenia sources, and its stand-in headers mirror theirs; their [license notice](third-party/XeniOS-LICENSE) is included, as is [ReXGlue's](third-party/ReXGlue-LICENSE).
+The Metal driver is built from XeniOS and Xenia sources, and its stand-in headers mirror theirs; their [license notice](third-party/XeniOS-LICENSE) is included, as is [ReXGlue's](third-party/ReXGlue-LICENSE). Xenalloy is based on XeniOS too and has the same license, with [a notice of its own](third-party/Xenalloy-LICENSE).
 
 The Nintendo Switch part is built from NX2Apple and nxnative, which are under the [MIT License](third-party/NX2Apple-LICENSE).
 

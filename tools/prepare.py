@@ -36,7 +36,14 @@ PORTS = ROOT.parent
 PORT_FOLDERS = [PORTS] + [Path(folder) for folder in os.environ.get("XENITH_PORTS_DIRS", "").split(os.pathsep) if folder]
 
 
+# local/port-folders.json: {"<game id>": "/path"}, for a game built from a working copy elsewhere.
+_moved = ROOT / "local" / "port-folders.json"
+MOVED = json.loads(_moved.read_text(encoding="utf-8")) if _moved.is_file() else {}
+
+
 def port_folder(name):
+    if name in MOVED:
+        return Path(MOVED[name])
     return next((folder / name for folder in PORT_FOLDERS if (folder / name / "local").is_dir()), PORTS / name)
 
 
@@ -185,6 +192,10 @@ def stage_sources(game: dict, port: Path) -> list[Path]:
         else:
             copy(file, target)
         wanted.add(target)
+    if game.get("secondRenderer"):
+        use_chosen_renderer(wanted)
+        copy(ROOT / "game-host" / "renderer_choice.h", source_root / app.relative_to(port) / "renderer_choice.h")
+        wanted.add(source_root / app.relative_to(port) / "renderer_choice.h")
     staged_app = source_root / app.relative_to(port)
     for name in ("game_support.mm", "upright_layout.h"):
         copy(ROOT / "game-host" / name, staged_app / name)
@@ -202,6 +213,31 @@ def stage_sources(game: dict, port: Path) -> list[Path]:
         names.append("game_overlay.mm")
     base = source_root / cmake_file.parent.relative_to(port)
     return [staged_app / "game_support.mm", *((base / name).resolve() for name in names)]
+
+
+def use_chosen_renderer(files) -> None:
+    """A game with two renderers asks Xenith which one it runs on, where a port names the only one."""
+    found = {}
+    for old, new in (('@"librexgpu-xenos-metal.dylib"', "[XenithRenderer() rendererLibrary]"),
+                     ('"--gpu.driver=metal"', "[XenithRenderer() rendererSetting].UTF8String"),
+                     ('/ "rexgpu-xenos-metal"', "/ [XenithRenderer() rendererCache].UTF8String"),
+                     # The library stays loaded between two starts, which may use different renderers.
+                     ("  static void* const driver = [] {", "  void* const driver = [] {"),
+                     ("addArrangedSubview:XenithPictureRow()];", "addArrangedSubview:XenithPictureRow()];\n  "
+                      "[%s addArrangedSubview:XenithRendererRow()];")):
+        for file in files:
+            text = file.read_text(encoding="utf-8")
+            if old in text and new not in text:
+                if "%s" in new:
+                    new = new % re.search(r"\[(\w+) addArrangedSubview:XenithPictureRow", text)[1]
+                text = text.replace(old, new)
+                if '#import "renderer_choice.h"' not in text:
+                    first = re.search(r"^#(?:include|import) ", text, re.M).start()
+                    text = text[:first] + '#import "renderer_choice.h"\n' + text[first:]
+                write(file, text)
+                found[old] = True
+    if len(found) != 5:
+        raise SystemExit(f"second renderer: only found {list(found)}")
 
 
 def translated(port: Path) -> tuple[Path, list[Path]]:
@@ -290,6 +326,8 @@ def licenses() -> list:
     third = ROOT / "third-party"
     add("Xbox 360 Games", "XeniOS and Xenia", "The Metal renderer, BSD license", "https://github.com/xenios-jp/XeniOS",
         third / "XeniOS-LICENSE")
+    add("Xbox 360 Games", "Xenalloy", "The second renderer, based on XeniOS, BSD license", "https://github.com/ibuhs/Xenalloy",
+        third / "Xenalloy-LICENSE")
     add("Xbox 360 Games", "ReXGlue SDK", "Runs the translated games", "https://github.com/rexglue/rexglue-sdk",
         third / "ReXGlue-LICENSE")
     # The emulators' own lists, as each part carries them; the first is the list in XeniOS's style.

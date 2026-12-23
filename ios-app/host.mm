@@ -32,6 +32,23 @@ namespace {
 const xenith::Game* g_game = nullptr;
 NSUserDefaults* g_defaults = nil;
 NSInteger g_launches = 0;
+std::string g_renderer = "metal";  // the driver the running game was started with
+
+NSString* const kOriginalRenderer = @"OriginalRenderer";  // in the game's own settings
+
+NSString* RendererLibrary(const std::string& name) {
+  return [NSString stringWithFormat:@"librexgpu-xenos-%s.dylib", name.c_str()];
+}
+
+// The second renderer when the game has one, it is in the app and the player has not gone back.
+std::string ChosenRenderer(const xenith::Game& game, NSUserDefaults* defaults) {
+  if (game.second_renderer.empty() || [defaults boolForKey:kOriginalRenderer]) {
+    return "metal";
+  }
+  NSString* path = [NSBundle.mainBundle.privateFrameworksPath
+      stringByAppendingPathComponent:RendererLibrary(game.second_renderer)];
+  return [NSFileManager.defaultManager fileExistsAtPath:path] ? game.second_renderer : "metal";
+}
 
 NSString* Caches() {
   return NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
@@ -94,6 +111,21 @@ std::chrono::steady_clock::time_point g_started;
 }
 + (NSString*)gameCaches {
   return g_game ? Str(xenith::GameCaches(*g_game).string()) : Caches();
+}
++ (NSString*)rendererLibrary {
+  return RendererLibrary(g_renderer);
+}
++ (NSString*)rendererSetting {
+  return [NSString stringWithFormat:@"--gpu.driver=%s", g_renderer.c_str()];
+}
++ (NSString*)rendererCache {
+  return [NSString stringWithFormat:@"rexgpu-xenos-%s", g_renderer.c_str()];
+}
++ (BOOL)originalRenderer {
+  return [[self gameDefaults] boolForKey:kOriginalRenderer];
+}
++ (void)setOriginalRenderer:(BOOL)original {
+  [[self gameDefaults] setBool:original forKey:kOriginalRenderer];
 }
 + (NSInteger)launchNumber {
   return g_launches;
@@ -373,11 +405,12 @@ std::string PlayGame(const Game& game) {
 
   g_game = &game;
   g_defaults = GameDefaults(game);
+  g_renderer = ChosenRenderer(game, g_defaults);
   ++g_launches;
   // The renderer's options are the game's to set, and its shader cache is its own.
   unsetenv("REX_METAL_OPTIONS");
   setenv("REX_METAL_CACHE",
-         [[XenithHost gameCaches] stringByAppendingPathComponent:@"rexgpu-xenos-metal"]
+         [[XenithHost gameCaches] stringByAppendingPathComponent:[XenithHost rendererCache]]
              .fileSystemRepresentation, 1);
 
   // The port names its folder and disc for an app of its own; the later setting counts.
@@ -391,6 +424,9 @@ std::string PlayGame(const Game& game) {
   pointers.push_back(nullptr);
 
   BeginSession(game);
+  if (!game.second_renderer.empty()) {
+    Log(game.id + ": renderer " + g_renderer);
+  }
   SDL_SetiOSEventPump(true);
   const int code_returned = entry(int(arguments.size()), pointers.data());
   SDL_SetiOSEventPump(false);
