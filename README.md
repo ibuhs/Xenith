@@ -15,7 +15,7 @@
 
 <img src="docs/library-duo.webp" alt="The All tab of the Xenith library on an open iPhone Duo, with Grand Theft Auto V selected, next to the Remote Play and Xbox Cloud Gaming tiles and native and emulated games, all shown as title cards" width="900">
 
-[Download](#download-emulators-only) · [Features](#features) · [Switch](#nintendo-switch) · [NX 18 ports](#switch-games-as-their-own-apps) · [Emulators](#emulated-games) · [Games](#games) · [Build](#build) · [Contribute](#contribute) · [Discord](https://discord.gg/Y5zKSrMETU)
+[Download](#download-emulators-only) · [Features](#features) · [Switch](#nintendo-switch) · [NX 18 ports](#switch-games-as-their-own-apps) · [Emulators](#emulated-games) · [Games](#games) · [More Xbox 360 ports](#more-xbox-360-ports-as-their-own-apps) · [Build](#build) · [Contribute](#contribute) · [Discord](https://discord.gg/Y5zKSrMETU)
 
 </div>
 
@@ -167,6 +167,24 @@ Starting and closing a game shows Xenith's own screen, with the game's art and a
 | **Adventure** | [Harry Potter and the Half-Blood Prince](https://github.com/ibuhs/HPHBPiOS) · [Harry Potter and the Order of the Phoenix](https://github.com/ibuhs/HPOPiOS) · [LEGO Harry Potter: Years 1-4](https://github.com/ibuhs/LegoHarryPotter14iOS) · [LEGO Harry Potter: Years 5-7](https://github.com/ibuhs/LegoHarryPotter57iOS) · [Prince of Persia: The Forgotten Sands](https://github.com/ibuhs/POPTFSiOS) · [The Chronicles of Narnia: Prince Caspian](https://github.com/ibuhs/PrinceCaspianiOS) |
 
 A link leads to the port's own repository, with its measured performance, known issues and the disc revision it needs. Games without a link have no public repository.
+
+## More Xbox 360 ports as their own apps
+
+These ports are not in Xenith's library. Each is an **app of its own**, made the same way as the ones above, with its own repository, build guide and list of what was tested.
+
+| Game | On an iPhone Duo | State |
+| --- | --- | --- |
+| [**Halo 4**](https://github.com/ibuhs/Halo4iOS) | Not played there. About 30 FPS on a Mac | Unfinished: opening Infinity sometimes crashes |
+| [**Halo: Reach**](https://github.com/ibuhs/HaloReachiOS) | 28.4 FPS on average after the menus on a hot phone | Unfinished: the picture breaks up in three later missions |
+| [**Halo Wars**](https://github.com/ibuhs/HaloWarsiOS) | 29.1 to 30.0 FPS in menus and film, 29.2 as the first mission starts | Played for 89 seconds |
+| [**The Last Remnant**](https://github.com/ibuhs/LastRemnantiOS) | 29 to 30 FPS in the title and opening film | Played up to the first battle |
+| [**The Lord of the Rings: Conquest**](https://github.com/ibuhs/LOTRConquestiOS) | 29.6 to 30 FPS | Played for 2 minutes |
+| [**The Lord of the Rings: The Battle for Middle-earth II**](https://github.com/ibuhs/BattleForMiddleEarth2iOS) | 30 FPS as the first mission starts | Played for under 2 minutes |
+| [**The Lord of the Rings: War in the North**](https://github.com/ibuhs/WarInTheNorthiOS) | 30 FPS, and 15.7 to 27.5 while new shaders are built | Played in Bree, the start of the story |
+| [**Metal Gear Solid HD Collection**](https://github.com/ibuhs/MetalGearSolidHDiOS) | Never run there | Unfinished: the iPhone app was never built. The three games start on a Mac |
+| [**Metal Gear Solid V: The Phantom Pain**](https://github.com/ibuhs/MetalGearSolid5iOS) | Not played there. 23 to 27 FPS on average on a busy Mac | Unfinished: played up to parts of Episode 1 on a Mac |
+| [**Naruto Shippuden: Ultimate Ninja Storm 2**](https://github.com/ibuhs/NarutoStorm2iOS) | 29.9 FPS on average | Played for 4.5 minutes |
+| [**Naruto Shippuden: Ultimate Ninja Storm 3 Full Burst**](https://github.com/ibuhs/NarutoStorm3iOS) | 29.8 FPS on average | Played for 4 minutes |
 
 ## Switch games as their own apps
 
