@@ -121,7 +121,7 @@ Xenith also runs Nintendo Switch games that you build yourself from your own fil
 
 A Switch game already is ARM64 code, so it runs directly on the phone. The engine is [nxnative](https://github.com/seedds/nxnative) with the changes of [NX2Apple](https://github.com/LNPANDY/NX2Apple) and a few of our own. [switch/ports](switch/ports/README.md) explains how to build a game. **Remove Game Data** on a game's page frees its data and compiled shaders and keeps its saves, cheats and settings.
 
-Sixteen more Switch games are ready to build as apps of their own: [Switch games as their own apps](#switch-games-as-their-own-apps).
+Seventeen more Switch games are ready to build as apps of their own: [Switch games as their own apps](#switch-games-as-their-own-apps).
 
 Switch games you dumped yourself can also be played with the MeloNX emulator, below; they sit in the same tab with the **Emulated** ribbon.
 
@@ -202,6 +202,7 @@ These Nintendo Switch games run on another engine, [NX 18](https://github.com/ke
 | [**Hogwarts Legacy**](https://github.com/ibuhs/HogwartsiOS) | 54.7 FPS on average on a warm phone, 27.8 on a hot one | 27 |
 | [**Hyrule Warriors: Age of Calamity**](https://github.com/ibuhs/AgeOfCalamityiOS) | 59 to 60 FPS for most of a short session on a cool phone | 126 |
 | [**Mario Kart World**](https://github.com/ibuhs/MarioKartWorldiOS) (Switch 2) | 54.1 FPS on average on a warm phone, a steady 30 on a hot one | None |
+| [**Pokémon Pokopia**](https://github.com/ibuhs/PokopiaiOS) (Switch 2) | Played for 14 minutes on a warm phone. 59 to 60 FPS on a Mac | None |
 | [**Stray**](https://github.com/ibuhs/StrayiOS) | 58.3 FPS on average on a warm phone, 29.6 on a hot one | 13 |
 | [**Super Smash Bros. Ultimate**](https://github.com/ibuhs/SmashUltimateiOS) | 59.6 FPS on average on a warm phone | 25 |
 | [**The Legend of Zelda: Breath of the Wild**](https://github.com/ibuhs/BreathOfTheWildiOS) | 59 to 60 FPS in play with 1.9.0, cool or warm | 157 |
