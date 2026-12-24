@@ -202,6 +202,7 @@ These Nintendo Switch games run on another engine, [NX 18](https://github.com/ke
 | [**EA SPORTS FC 27**](https://github.com/ibuhs/FC27iOS) | 58.9 FPS on average on a slightly warm phone, 30.0 on a hot one | None |
 | [**Hogwarts Legacy**](https://github.com/ibuhs/HogwartsiOS) | 54.7 FPS on average on a warm phone, 27.8 on a hot one | 27 |
 | [**Hyrule Warriors: Age of Calamity**](https://github.com/ibuhs/AgeOfCalamityiOS) | 59 to 60 FPS for most of a short session on a cool phone | 126 |
+| [**LEGO Harry Potter Collection**](https://github.com/ibuhs/LegoHarryPotterCollectioniOS) | 60 FPS on a cool phone | 2 |
 | [**Mario Kart World**](https://github.com/ibuhs/MarioKartWorldiOS) (Switch 2) | 54.1 FPS on average on a warm phone, a steady 30 on a hot one | None |
 | [**Need for Speed: Hot Pursuit Remastered**](https://github.com/ibuhs/HotPursuitRemasterediOS) | 59.9 FPS on average on a warm phone | None |
 | [**Pokémon Pokopia**](https://github.com/ibuhs/PokopiaiOS) (Switch 2) | Played for 14 minutes on a warm phone. 59 to 60 FPS on a Mac | None |
