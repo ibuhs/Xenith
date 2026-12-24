@@ -305,6 +305,7 @@ def main() -> None:
     write(out / "ios/XenithPSP.mm", (HERE / "XenithPSP.mm").read_text(encoding="utf-8"))
     write(out / "ios/XenithPSPScreens.cpp", (HERE / "XenithPSPScreens.cpp").read_text(encoding="utf-8"))
     write(out / "ios/XenithEmulatorPart.h", (HERE.parent / "XenithEmulatorPart.h").read_text(encoding="utf-8"))
+    write(out / "ios/XenithJITRoom.h", (HERE.parent / "XenithJITRoom.h").read_text(encoding="utf-8"))
     prefix = ["// Xenith: PPSSPP's Objective-C classes under names of their own (emulators/psp/stage.py), and its fonts",
               "// from the part's framework.", "#pragma once"]
     prefix += [f"#define {name} XenithPSP{name}" for name in CLASSES]

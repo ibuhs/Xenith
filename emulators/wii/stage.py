@@ -111,8 +111,6 @@ LUCK_TXM_REGION = """// Xenith: the room below 8 GB for the code region is Xenit
 // (XenithJITRoomBorrow, in Xenith's program), which shares it out among the emulators that need one.
 namespace
 {
-constexpr size_t kXenithPiece = size_t(64) << 20;
-
 struct XenithRoom
 {
   u8* start = nullptr;
@@ -124,10 +122,8 @@ struct XenithRoom
 XenithRoom XenithBorrowRoom()
 {
   constexpr size_t kMost = size_t(288) << 20, kLeast = size_t(96) << 20;
-  using Borrow = void* (*)(size_t*, const char*);
-  static const auto borrow = reinterpret_cast<Borrow>(dlsym(RTLD_DEFAULT, "XenithJITRoomBorrow"));
   size_t size = kMost;
-  void* start = borrow ? borrow(&size, "GameCube and Wii") : nullptr;
+  void* start = XenithRoomBorrow(&size, "GameCube and Wii");
   if (!start || size < kLeast)
     return XenithRoom{};
   return XenithRoom{static_cast<u8*>(start), std::min(size, kMost)};
@@ -146,24 +142,6 @@ XenithRoom& XenithLowRoom()
 lwmem_t s_xenith_lw;
 std::atomic<int> s_xenith_live{0};
 
-// Asks the debugger to prepare a piece: StikJIT's universal script answers with x0 = the piece's address.
-__attribute__((noinline, optnone, naked)) void* XenithPrepare(void* address, size_t size)
-{
-  asm("mov x16, #1\\n"
-      "brk #0xf00d\\n"
-      "ret");
-}
-
-// With no debugger the brk raises SIGTRAP: the handler steps over it and says so, rather than ending the app.
-volatile sig_atomic_t s_xenith_unanswered = 0;
-void XenithTrap(int, siginfo_t*, void* context)
-{
-  auto* uc = static_cast<ucontext_t*>(context);
-  const uint64_t pc = __darwin_arm_thread_state64_get_pc(uc->uc_mcontext->__ss);
-  s_xenith_unanswered = 1;
-  uc->uc_mcontext->__ss.__x[0] = 0;
-  __darwin_arm_thread_state64_set_pc_fptr(uc->uc_mcontext->__ss, reinterpret_cast<void*>(pc + 4));
-}
 }  // namespace
 
 extern "C" void XenithWiiTrace(const char* format, ...);
@@ -197,36 +175,10 @@ void AllocateExecutableMemoryRegion_LuckTXM()
     return;
   }
   const size_t size = room.size;
-  u8* rx_ptr = static_cast<u8*>(mmap(room.start, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0));
-
-  if (rx_ptr == MAP_FAILED)
+  u8* rx_ptr = room.start;
+  if (!XenithRoomPrepare(rx_ptr, size))
   {
-    PanicAlertFmt("AllocateExecutableMemoryRegion failed! mmap returned {}", LastStrerrorString());
-    return;
-  }
-
-  struct sigaction trap = {}, before = {};
-  trap.sa_sigaction = XenithTrap;
-  trap.sa_flags = SA_SIGINFO;
-  sigaction(SIGTRAP, &trap, &before);
-  s_xenith_unanswered = 0;
-  bool prepared = true;
-  for (size_t done = 0; done < size && prepared; done += kXenithPiece)
-  {
-    u8* piece = rx_ptr + done;
-    const size_t length = std::min(kXenithPiece, size - done);
-    XenithWiiTrace("JIT: asking the debugger to prepare %zu MB at %p", length >> 20, static_cast<void*>(piece));
-    const auto asked = std::chrono::steady_clock::now();
-    void* answer = XenithPrepare(piece, length);
-    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - asked).count();
-    XenithWiiTrace("JIT: the debugger answered %p after %lld ms%s", answer, static_cast<long long>(took),
-                   s_xenith_unanswered ? " (no debugger)" : "");
-    prepared = !s_xenith_unanswered && answer == piece;
-  }
-  sigaction(SIGTRAP, &before, nullptr);
-  if (!prepared)
-  {
-    mmap(rx_ptr, size, PROT_NONE, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);  // reserved again for a later try
+    XenithWiiTrace("JIT: the code region was not prepared");
     PanicAlertFmt("The debugger did not prepare the JIT's code region. Quit the game and start it again.");
     return;
   }
@@ -259,7 +211,8 @@ def core(source: Path) -> None:
            ("#include <lwmem/lwmem.h>\n#include <mach/mach.h>\n",
             "#include <algorithm>\n#include <atomic>\n#include <chrono>\n#include <csignal>\n#include <cstdarg>\n"
             "#include <cstring>\n#include <dlfcn.h>\n"
-            "#include <lwmem/lwmem.h>\n#include <mach/mach.h>\n#include <sys/ucontext.h>\n"),
+            "#include <lwmem/lwmem.h>\n#include <mach/mach.h>\n#include <sys/ucontext.h>\n"
+            + (Path(__file__).resolve().parent.parent / "XenithJITRoom.h").read_text(encoding="utf-8").replace("#pragma once\n", "")),
            ("// 512 MiB... hopefully this is enough, because we can't allocate more if we need it\n"
             "constexpr size_t EXECUTABLE_REGION_SIZE = 536870912;\n\n", ""),
            ("namespace Common\n{\nvoid AllocateExecutableMemoryRegion_LuckTXM()\n{\n  if (g_rx_region)\n  {\n    return;\n  }\n\n"

@@ -75,37 +75,71 @@ NSString* WithControllerHint(NSString* message, NSString* yes, NSString* no) {
       : message;
 }
 
-@interface FilePicker : NSObject <UIDocumentPickerDelegate>
+@interface FilePicker : NSObject <UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate>
 @property(nonatomic, copy) void (^picked)(NSArray<NSURL*>* urls);
+@property(nonatomic, copy) void (^ended)(void);  // after a choice or a cancel
+@property(nonatomic, copy) void (^cancelled)(void);
 @end
 
 @implementation FilePicker
 - (void)documentPicker:(UIDocumentPickerViewController*)picker didPickDocumentsAtURLs:(NSArray<NSURL*>*)urls {
+  self.cancelled = nil;
   if (self.picked && urls.count) {
     self.picked(urls);
+  }
+  if (self.ended) {
+    self.ended();
+  }
+}
+- (void)closedWithoutChoice {
+  void (^cancelled)(void) = self.cancelled;
+  self.cancelled = nil;  // once: both of the calls below may come
+  if (cancelled) {
+    // When the page is gone, so that something can come up in its place.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC * 7 / 10), dispatch_get_main_queue(), cancelled);
+  }
+}
+- (void)presentationControllerDidDismiss:(UIPresentationController*)controller {
+  [self closedWithoutChoice];  // pulled down, which a page that stayed blank does not report itself
+}
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController*)picker {
+  [self closedWithoutChoice];
+  if (self.ended) {
+    self.ended();
   }
 }
 @end
 
-static void Present(UIViewController* from, UIDocumentPickerViewController* picker, void (^picked)(NSArray<NSURL*>*)) {
+static void Present(UIViewController* from, UIDocumentPickerViewController* picker, void (^picked)(NSArray<NSURL*>*),
+                    void (^ended)(void) = nil, void (^cancelled)(void) = nil) {
   FilePicker* answer = [FilePicker new];
   answer.picked = picked;
+  answer.ended = ended;
+  answer.cancelled = cancelled;
   picker.delegate = answer;
   static const char key = 0;  // the picker does not keep its delegate
   objc_setAssociatedObject(picker, &key, answer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   picker.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+  if (cancelled) {
+    picker.presentationController.delegate = answer;
+  }
   [TopPage(from) presentViewController:picker animated:YES completion:nil];
 }
 
-void PickFiles(UIViewController* from, NSArray<UTType*>* types, bool several, void (^picked)(NSArray<NSURL*>*)) {
+void PickFiles(UIViewController* from, NSArray<UTType*>* types, bool several, void (^picked)(NSArray<NSURL*>*),
+               void (^cancelled)(void)) {
   UIDocumentPickerViewController* picker =
       [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:NO];
   picker.allowsMultipleSelection = several;
-  Present(from, picker, picked);
+  Present(from, picker, picked, nil, cancelled);
 }
 
 void SaveFile(UIViewController* from, NSURL* file) {
   Present(from, [[UIDocumentPickerViewController alloc] initForExportingURLs:@[ file ] asCopy:YES], nil);
+}
+
+void ExportFiles(UIViewController* from, NSArray<NSURL*>* files, void (^ended)(void)) {
+  Present(from, [[UIDocumentPickerViewController alloc] initForExportingURLs:files asCopy:YES], nil, ended);
 }
 
 void ShareFiles(UIViewController* from, NSArray<NSURL*>* files) {

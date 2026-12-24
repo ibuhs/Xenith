@@ -63,7 +63,7 @@ def run(job):
     return source, r.returncode, r.stderr
 newest_shim = max(os.path.getmtime(os.path.join(d, f)) for d, _, fs in os.walk(shim) for f in fs)
 failed = 0
-with ThreadPoolExecutor(12) as pool:
+with ThreadPoolExecutor(int(os.environ.get("XENITH_JOBS", 12))) as pool:
     for source, code, err in pool.map(run, jobs):
         if code:
             failed += 1

@@ -38,6 +38,10 @@ struct Usage {
 // `caches` is the game's folder in the app's caches.
 Usage MeasureGame(const std::filesystem::path& games, const Game& game, const std::filesystem::path& caches);
 
+// The disc images and install packages of a port that are in its own folder (not links to the
+// linked folder), for Export.
+std::vector<std::filesystem::path> DiscFiles(const std::filesystem::path& games, const Game& game);
+
 // Removes the discs, the install files and the links. Saves stay.
 void RemoveDiscs(const std::filesystem::path& games, const Game& game);
 

@@ -224,6 +224,7 @@ def app(source: Path, out: Path) -> None:
     for file in ["XenithMeloNX.swift", "XenithMeloNXStorage.swift", "XenithMeloNXJIT.c", "XenithMeloNXJIT.h"]:
         write(xenith / file, (HERE / file).read_text())
     write(xenith / "XenithEmulatorPart.h", (HERE.parent / "XenithEmulatorPart.h").read_text())
+    write(xenith / "XenithJITRoom.h", (HERE.parent / "XenithJITRoom.h").read_text())
 
 
 def main() -> None:

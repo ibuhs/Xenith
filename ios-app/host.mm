@@ -19,12 +19,14 @@
 
 #import "catalog.h"
 #import "dialogs.h"
+#import "play_menu.h"
 #import "play_time.h"
 #import "switch_games.h"
 
 #if !XENITH_PREVIEW
 #include <SDL3/SDL_system.h>
 #include <rex/app/app.h>
+#include <rex/chrono.h>
 #endif
 
 namespace {
@@ -41,8 +43,15 @@ NSString* RendererLibrary(const std::string& name) {
 }
 
 // The second renderer when the game has one, it is in the app and the player has not gone back.
+bool g_original_by_default = false;  // of the running game
+
+// What the player chose, else the game's own default.
+bool PrefersOriginal(NSUserDefaults* defaults, bool by_default) {
+  return [defaults objectForKey:kOriginalRenderer] ? [defaults boolForKey:kOriginalRenderer] : by_default;
+}
+
 std::string ChosenRenderer(const xenith::Game& game, NSUserDefaults* defaults) {
-  if (game.second_renderer.empty() || [defaults boolForKey:kOriginalRenderer]) {
+  if (game.second_renderer.empty() || PrefersOriginal(defaults, game.original_by_default)) {
     return "metal";
   }
   NSString* path = [NSBundle.mainBundle.privateFrameworksPath
@@ -122,7 +131,7 @@ std::chrono::steady_clock::time_point g_started;
   return [NSString stringWithFormat:@"rexgpu-xenos-%s", g_renderer.c_str()];
 }
 + (BOOL)originalRenderer {
-  return [[self gameDefaults] boolForKey:kOriginalRenderer];
+  return PrefersOriginal([self gameDefaults], g_original_by_default);
 }
 + (void)setOriginalRenderer:(BOOL)original {
   [[self gameDefaults] setBool:original forKey:kOriginalRenderer];
@@ -138,6 +147,9 @@ std::chrono::steady_clock::time_point g_started;
 }
 + (void)setUprightPicture:(NSInteger)shape {
   xenith::SetUprightPicture(shape);
+}
++ (void)openMenu {
+  xenith::OpenPlayMenu();
 }
 + (void)quitGame {
   if (xenith::EmulatedGameRunning()) {
@@ -301,10 +313,15 @@ void NotePlayed(const Game& game) {
          forKey:[NSString stringWithFormat:@"LastPlayed.%s", game.id.c_str()]];
 }
 
+bool GameIsRunning() { return g_game != nullptr; }
+
 void BeginSession(const Game& game) {
   NotePlayed(game);
   g_game = &game;
   Log("start " + game.id);
+#if !XENITH_PREVIEW
+  rex::Clock::SetGuestTimeScalar(1.0);  // Game Speed (Cheat) of the game before
+#endif
   FollowAppState();
   NoteRunning("playing");
   StartPlayClock(game);
@@ -405,6 +422,7 @@ std::string PlayGame(const Game& game) {
 
   g_game = &game;
   g_defaults = GameDefaults(game);
+  g_original_by_default = game.original_by_default;
   g_renderer = ChosenRenderer(game, g_defaults);
   ++g_launches;
   // The renderer's options are the game's to set, and its shader cache is its own.
@@ -417,6 +435,7 @@ std::string PlayGame(const Game& game) {
   const std::filesystem::path folder = GameFolder(GamesFolder(), game);
   std::vector<std::string> arguments{game.id, "--app.root=" + folder.string(),
                                      "--title.game_root=" + (folder / game.image).string()};
+  StartPlay(game, [XenithHost rendererLibrary], arguments);
   std::vector<char*> pointers;
   for (std::string& argument : arguments) {
     pointers.push_back(argument.data());
@@ -430,6 +449,7 @@ std::string PlayGame(const Game& game) {
   SDL_SetiOSEventPump(true);
   const int code_returned = entry(int(arguments.size()), pointers.data());
   SDL_SetiOSEventPump(false);
+  EndPlay();
   EndSession(std::format(", code {}", code_returned));
   g_defaults = nil;
   return code_returned == 0 ? "" : "The game ended with an error. Details are in its logs folder.";

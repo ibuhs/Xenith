@@ -5,8 +5,9 @@
 #include <system_error>
 
 #import "dialogs.h"
+#import "emulators.h"
 #import "host.h"
-#include "save_archive.h"
+#import "switch_games.h"
 
 namespace xenith {
 
@@ -44,7 +45,16 @@ std::string Unpack(const fs::path& archive, const fs::path& folder, NSArray<NSDi
   return ReadArchive(archive, [&](const std::string& name) { return folder / name; });
 }
 
-std::string PutBack(const fs::path& folder, const Game& game) {
+fs::path AsideFolder(const SaveUnit& unit) {
+  NSString* library = NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES).firstObject;
+  return fs::path(library.fileSystemRepresentation) / "SavesBeforeRestore" / unit.id;
+}
+
+std::string PutBack(const fs::path& folder, const SaveUnit& unit) {
+  if (unit.set) {
+    return ReplaceSaveSet(*unit.set, folder / unit.id / "files", AsideFolder(unit));
+  }
+  const Game& game = *unit.port;
   std::error_code ec;
   const fs::path user = folder / game.id / "user";
   if (fs::is_directory(user, ec)) {
@@ -61,114 +71,243 @@ std::string PutBack(const fs::path& folder, const Game& game) {
   return {};
 }
 
+NSString* Today() {
+  NSDateFormatter* format = [NSDateFormatter new];
+  format.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+  format.dateFormat = @"yyyy-MM-dd";
+  return [format stringFromDate:NSDate.date];
+}
+
+void BackUp(UIViewController* from, const std::vector<SaveUnit>& units, NSString* what) {
+  NSCharacterSet* bad = [NSCharacterSet characterSetWithCharactersInString:@"/:"];
+  what = [[what componentsSeparatedByCharactersInSet:bad] componentsJoinedByString:@""];
+  const fs::path target = Temporary([NSString stringWithFormat:@"%@ Saves %@.zip", what, Today()].fileSystemRepresentation);
+  const bool one = units.size() == 1;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    int count = 0;
+    const std::string problem = WriteBackup(target, units, true, count);
+    dispatch_async(dispatch_get_main_queue(), ^{
+      Log(std::format("backup of {} games: {}", count, problem.empty() ? "done" : problem));
+      if (!problem.empty()) {
+        ShowText(from, @"No backup was made", Str(problem));
+      } else if (count == 0) {
+        ShowText(from, @"Nothing to back up", one ? @"This game has not saved anything yet." : @"No game has saved anything yet.");
+      } else {
+        SaveFile(from, [NSURL fileURLWithPath:Str(target.string())]);
+      }
+    });
+  });
+}
+
 }  // namespace
 
-void BackUpSaves(UIViewController* from, const std::vector<const Game*>& games) {
+std::optional<SaveUnit> SaveUnitOf(const Game& game) {
+  if (!game.app.empty() || !game.setup.empty() || !game.launch.empty() || !game.shortcut.empty()) {
+    return std::nullopt;
+  }
+  if (IsEmulated(game)) {
+    const Emulator* emulator = EmulatorOf(game);
+    if (!emulator) {
+      return std::nullopt;
+    }
+    const std::string id = "emulator-" + emulator->console;
+    const std::string title = [NSString stringWithFormat:@"%@ games (%@)", emulator->name, emulator->maker].UTF8String;
+    return SaveUnit{id, title, nullptr,
+                    SaveSet{id, title, emulator->console == "switch" ? "switch-emulator" : emulator->console, EmulatorFolder(*emulator)}};
+  }
+  if (IsSwitch(game)) {
+    return SaveUnit{game.id, game.title, nullptr, SaveSet{game.id, game.title, "switch", SwitchFolder(game)}};
+  }
+  return SaveUnit{game.id, game.title, &game, std::nullopt};
+}
+
+std::vector<SaveUnit> SaveUnits() {
+  std::vector<SaveUnit> units;
+  const auto add = [&](const Game& game) {
+    if (auto unit = SaveUnitOf(game)) {
+      units.push_back(std::move(*unit));
+    }
+  };
+  for (const Game& game : Games()) {
+    add(game);
+  }
+  for (const Game* game : SwitchGames()) {
+    add(*game);
+  }
+  for (const Emulator& emulator : Emulators()) {  // also when its games are gone: their saves stay
+    Game any;
+    any.emulator = emulator.console;
+    add(any);
+  }
+  return units;
+}
+
+std::vector<ArchiveEntry> UnitEntries(const SaveUnit& unit, bool states) {
+  return unit.set ? SaveSetEntries(*unit.set, states) : SaveEntries(GamesFolder(), *unit.port);
+}
+
+std::string WriteBackup(const fs::path& target, const std::vector<SaveUnit>& units, bool states, int& count) {
   std::vector<ArchiveEntry> entries;
   NSMutableArray* list = [NSMutableArray array];
-  for (const Game* game : games) {
-    const auto saves = SaveEntries(GamesFolder(), *game);
+  for (const SaveUnit& unit : units) {
+    const auto saves = UnitEntries(unit, states);
     if (saves.empty()) {
       continue;
     }
     entries.insert(entries.end(), saves.begin(), saves.end());
-    NSDictionary* settings = [NSUserDefaults.standardUserDefaults persistentDomainForName:GameDefaultsName(*game)];
-    if (settings.count) {
-      NSData* data = [NSPropertyListSerialization dataWithPropertyList:settings format:NSPropertyListXMLFormat_v1_0
-                                                               options:0 error:nil];
-      entries.push_back({.name = game->id + "/settings.plist", .data = Bytes(data)});
+    if (unit.port) {
+      NSDictionary* settings = [NSUserDefaults.standardUserDefaults persistentDomainForName:GameDefaultsName(*unit.port)];
+      if (settings.count) {
+        NSData* data = [NSPropertyListSerialization dataWithPropertyList:settings format:NSPropertyListXMLFormat_v1_0
+                                                                 options:0 error:nil];
+        entries.push_back({.name = unit.id + "/settings.plist", .data = Bytes(data)});
+      }
     }
-    [list addObject:@{@"id" : Str(game->id), @"title" : Str(game->title), @"files" : @(saves.size())}];
+    [list addObject:@{@"id" : Str(unit.id), @"title" : Str(unit.title), @"files" : @(saves.size())}];
   }
-  if (list.count == 0) {
-    ShowText(from, @"Nothing to back up", games.size() == 1 ? @"This game has not saved anything yet."
-                                                            : @"No game has saved anything yet.");
-    return;
+  count = int(list.count);
+  if (count == 0) {
+    return {};
   }
-  NSDateFormatter* format = [NSDateFormatter new];
-  format.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
-  format.dateFormat = @"yyyy-MM-dd";
-  NSString* date = [format stringFromDate:NSDate.date];
-  NSData* manifest = [NSJSONSerialization dataWithJSONObject:@{@"format" : @1, @"date" : date, @"games" : list}
+  NSData* manifest = [NSJSONSerialization dataWithJSONObject:@{@"format" : @1, @"date" : Today(), @"games" : list}
                                                      options:NSJSONWritingPrettyPrinted error:nil];
   entries.insert(entries.begin(), {.name = kManifest, .data = Bytes(manifest)});
-  NSString* what = list.count == 1 ? list[0][@"title"] : @"Xenith";
-  NSCharacterSet* bad = [NSCharacterSet characterSetWithCharactersInString:@"/:"];
-  what = [[what componentsSeparatedByCharactersInSet:bad] componentsJoinedByString:@""];
-  const fs::path target = Temporary([NSString stringWithFormat:@"%@ Saves %@.zip", what, date].fileSystemRepresentation);
+  return WriteArchive(target, entries);
+}
+
+std::string RestoreUnit(const fs::path& archive, const SaveUnit& unit) {
+  const fs::path folder = Temporary(("restore-" + unit.id).c_str());
+  NSArray<NSDictionary*>* found = nil;
+  std::string problem = Unpack(archive, folder, &found);
+  if (problem.empty()) {
+    problem = PutBack(folder, unit);
+  }
+  std::error_code ec;
+  fs::remove_all(folder, ec);
+  return problem;
+}
+
+void BackUpSaves(UIViewController* from, const std::vector<const Game*>& games) {
+  std::vector<SaveUnit> units;
+  for (const Game* game : games) {
+    if (auto unit = SaveUnitOf(*game)) {
+      units.push_back(std::move(*unit));
+    }
+  }
+  BackUp(from, units, units.size() == 1 ? Str(units.front().title) : @"Xenith");
+}
+
+void BackUpAllSaves(UIViewController* from) { BackUp(from, SaveUnits(), @"Xenith"); }
+
+bool IsSavesBackup(NSURL* file) {
+  // The list is the first thing in a backup, and nothing in it is compressed.
+  NSFileHandle* open = [NSFileHandle fileHandleForReadingFromURL:file error:nil];
+  NSData* head = [open readDataUpToLength:64 error:nil];
+  [open closeFile];
+  return head && [head rangeOfData:[Str(kManifest) dataUsingEncoding:NSUTF8StringEncoding] options:0
+                             range:NSMakeRange(0, head.length)].location != NSNotFound;
+}
+
+void ExportRecordedShaders(UIViewController* from) {
+  std::vector<std::pair<std::string, fs::path>> games;
+  for (const Game& game : Games()) {
+    games.emplace_back(game.id, GameCaches(game));
+  }
+  const fs::path target = Temporary([NSString stringWithFormat:@"Xenith Shaders %@.zip", Today()].fileSystemRepresentation);
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    const std::string problem = WriteArchive(target, entries);
+    std::vector<ArchiveEntry> entries;
+    int count = 0;
+    for (const auto& [id, caches] : games) {
+      const size_t before = entries.size();
+      std::error_code ec;
+      for (auto at = fs::recursive_directory_iterator(caches, ec); !ec && at != fs::recursive_directory_iterator(); at.increment(ec)) {
+        std::error_code gone;
+        if (at->is_regular_file(gone) && at->path().parent_path().filename() == "shareable") {
+          entries.push_back({.name = id + "/" + at->path().filename().string(), .file = at->path()});
+        }
+      }
+      count += entries.size() > before;
+    }
+    const std::string problem = entries.empty() ? "" : WriteArchive(target, entries);
     dispatch_async(dispatch_get_main_queue(), ^{
-      Log(std::format("backup of {} games, {} files: {}", list.count, entries.size(), problem.empty() ? "done" : problem));
-      if (problem.empty()) {
-        SaveFile(from, [NSURL fileURLWithPath:Str(target.string())]);
+      Log(std::format("recorded shaders of {} games: {}", count, problem.empty() ? "packed" : problem));
+      if (!problem.empty()) {
+        ShowText(from, @"Not exported", Str(problem));
+      } else if (count == 0) {
+        ShowText(from, @"No recorded shaders", @"Play an Xbox 360 game first.");
       } else {
-        ShowText(from, @"No backup was made", Str(problem));
+        SaveFile(from, [NSURL fileURLWithPath:Str(target.string())]);
       }
     });
   });
 }
 
 void RestoreSaves(UIViewController* from, void (^done)(void)) {
-  PickFiles(from, @[ UTTypeZIP ], false, ^(NSArray<NSURL*>* urls) {
-    NSURL* url = urls.firstObject;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-      const fs::path folder = Temporary("restore");
-      __block std::string problem;
-      __block NSArray<NSDictionary*>* found = nil;
-      const BOOL scoped = [url startAccessingSecurityScopedResource];
-      NSError* error = nil;
-      [[NSFileCoordinator new] coordinateReadingItemAtURL:url options:0 error:&error byAccessor:^(NSURL* ready) {
-        NSArray<NSDictionary*>* games = nil;
-        problem = Unpack(ready.fileSystemRepresentation, folder, &games);
-        found = games;
-      }];
-      if (scoped) {
-        [url stopAccessingSecurityScopedResource];
+  PickFiles(from, @[ UTTypeZIP ], false, ^(NSArray<NSURL*>* urls) { RestoreSavesFrom(from, urls.firstObject, done); });
+}
+
+void RestoreSavesFrom(UIViewController* from, NSURL* url, void (^done)(void)) {
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    const fs::path folder = Temporary("restore");
+    __block std::string problem;
+    __block NSArray<NSDictionary*>* found = nil;
+    const BOOL scoped = [url startAccessingSecurityScopedResource];
+    NSError* error = nil;
+    [[NSFileCoordinator new] coordinateReadingItemAtURL:url options:0 error:&error byAccessor:^(NSURL* ready) {
+      NSArray<NSDictionary*>* games = nil;
+      problem = Unpack(ready.fileSystemRepresentation, folder, &games);
+      found = games;
+    }];
+    if (scoped) {
+      [url stopAccessingSecurityScopedResource];
+    }
+    if (error) {
+      problem = error.localizedDescription.UTF8String;
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+      std::vector<SaveUnit> games;
+      const std::vector<SaveUnit> units = SaveUnits();
+      NSMutableArray<NSString*>* titles = [NSMutableArray array];
+      for (NSDictionary* entry in found) {
+        NSString* name = [entry isKindOfClass:NSDictionary.class] ? entry[@"id"] : nil;
+        const auto game = std::ranges::find(units, std::string(name.UTF8String ?: ""), &SaveUnit::id);
+        if (game != units.end()) {
+          games.push_back(*game);
+          [titles addObject:Str(game->title)];
+        }
       }
-      if (error) {
-        problem = error.localizedDescription.UTF8String;
+      if (problem.empty() && games.empty()) {
+        problem = "The backup has no saves for the games in this version of Xenith.";
       }
-      dispatch_async(dispatch_get_main_queue(), ^{
-        std::vector<const Game*> games;
-        NSMutableArray<NSString*>* titles = [NSMutableArray array];
-        for (NSDictionary* entry in found) {
-          NSString* name = [entry isKindOfClass:NSDictionary.class] ? entry[@"id"] : nil;
-          const auto game = std::ranges::find(Games(), std::string(name.UTF8String ?: ""), &Game::id);
-          if (game != Games().end()) {
-            games.push_back(&*game);
-            [titles addObject:Str(game->title)];
+      if (!problem.empty()) {
+        ShowText(from, @"Nothing was restored", Str(problem));
+        return;
+      }
+      NSString* text = [NSString stringWithFormat:@"%@\n\nThis replaces what %@ saved in Xenith now. Those saves "
+                                                  @"are set aside on this phone until the next restore.",
+                                                  [titles componentsJoinedByString:@"\n"],
+                                                  games.size() == 1 ? @"the game has" : @"these games have"];
+      Ask(from, games.size() == 1 ? @"Restore this game's saves?" : [NSString stringWithFormat:@"Restore the saves of %zu games?", games.size()],
+          WithControllerHint(text, @"Restore", @"Cancel"), @"Restore", @"Cancel", true, ^{
+        NSMutableArray<NSString*>* notes = [NSMutableArray array];
+        bool emulators = false;
+        for (const SaveUnit& game : games) {
+          const std::string failed = PutBack(folder, game);
+          emulators |= game.id.starts_with("emulator-");
+          Log(std::format("restore {}: {}", game.id, failed.empty() ? "done" : failed));
+          if (!failed.empty()) {
+            [notes addObject:[NSString stringWithFormat:@"%@: %@", Str(game.title), Str(failed)]];
           }
         }
-        if (problem.empty() && games.empty()) {
-          problem = "The backup has no saves for the games in this version of Xenith.";
+        std::error_code ec;
+        fs::remove_all(folder, ec);
+        if (done) {
+          done();
         }
-        if (!problem.empty()) {
-          ShowText(from, @"Nothing was restored", Str(problem));
-          return;
-        }
-        NSString* text = [NSString stringWithFormat:@"%@\n\nThis replaces what %@ saved in Xenith now. Those saves "
-                                                    @"are set aside on this phone until the next restore.",
-                                                    [titles componentsJoinedByString:@"\n"],
-                                                    games.size() == 1 ? @"the game has" : @"these games have"];
-        Ask(from, games.size() == 1 ? @"Restore this game's saves?" : [NSString stringWithFormat:@"Restore the saves of %zu games?", games.size()],
-            WithControllerHint(text, @"Restore", @"Cancel"), @"Restore", @"Cancel", true, ^{
-          NSMutableArray<NSString*>* notes = [NSMutableArray array];
-          for (const Game* game : games) {
-            const std::string failed = PutBack(folder, *game);
-            Log(std::format("restore {}: {}", game->id, failed.empty() ? "done" : failed));
-            if (!failed.empty()) {
-              [notes addObject:[NSString stringWithFormat:@"%@: %@", Str(game->title), Str(failed)]];
-            }
-          }
-          std::error_code ec;
-          fs::remove_all(folder, ec);
-          if (done) {
-            done();
-          }
-          ShowText(from, notes.count ? @"Some saves were not restored" : @"Saves restored",
-                   notes.count ? [notes componentsJoinedByString:@"\n\n"] : @"The games use them from their next start.");
-        });
+        ShowText(from, notes.count ? @"Some saves were not restored" : @"Saves restored",
+                 notes.count ? [notes componentsJoinedByString:@"\n\n"]
+                     : emulators ? @"Close Xenith and open it again before you play an emulated game, so that its emulator reads them."
+                                 : @"The games use them from their next start.");
       });
     });
   });

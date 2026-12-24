@@ -24,8 +24,20 @@ Clock::time_point g_counted;  // up to here
 
 NSString* Key(const std::string& id) { return [NSString stringWithFormat:@"PlayTime.%s", id.c_str()]; }
 
+NSString* DaysKey(const std::string& id) { return [NSString stringWithFormat:@"PlayDays.%s", id.c_str()]; }
+NSString* SessionsKey(const std::string& id) { return [NSString stringWithFormat:@"PlaySessions.%s", id.c_str()]; }
+
+void AddDay(const std::string& id, const std::string& day, double seconds) {
+  NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+  NSMutableDictionary<NSString*, NSNumber*>* days = [[defaults dictionaryForKey:DaysKey(id)] mutableCopy] ?: [NSMutableDictionary dictionary];
+  NSString* name = @(day.c_str());
+  days[name] = @(days[name].doubleValue + seconds);
+  [defaults setObject:days forKey:DaysKey(id)];
+}
+
 void Add(const std::string& id, double seconds) {
   NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+  AddDay(id, DayName(NSDate.date), seconds);
   [defaults setDouble:[defaults doubleForKey:Key(id)] + seconds forKey:Key(id)];
 }
 
@@ -61,7 +73,26 @@ void SetInFront(bool in_front) {
 
 }  // namespace
 
+std::string DayName(NSDate* date) {
+  NSDateComponents* day = [[NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian]
+      components:NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay fromDate:date];
+  return [NSString stringWithFormat:@"%04ld-%02ld-%02ld", long(day.year), long(day.month), long(day.day)].UTF8String;
+}
+
+std::map<std::string, double> PlayDays(const std::string& id) {
+  std::map<std::string, double> days;
+  NSDictionary<NSString*, NSNumber*>* stored = [NSUserDefaults.standardUserDefaults dictionaryForKey:DaysKey(id)];
+  for (NSString* day in stored) {
+    days[day.UTF8String] = stored[day].doubleValue;
+  }
+  return days;
+}
+
+long PlaySessions(const Game& game) { return long([NSUserDefaults.standardUserDefaults integerForKey:SessionsKey(game.id)]); }
+
 void StartPlayClock(const Game& game) {
+  NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+  [defaults setInteger:[defaults integerForKey:SessionsKey(game.id)] + 1 forKey:SessionsKey(game.id)];
   static dispatch_source_t timer;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
@@ -110,16 +141,27 @@ NSString* PlayTimeText(const Game& game) {
 
 void CountSessionsInLog() {
   NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
-  if ([defaults boolForKey:@"PlayTimeFromLog"]) {
+  // Twice added to later: first the time alone, then the days and the number of sessions.
+  const bool time = ![defaults boolForKey:@"PlayTimeFromLog"], days = ![defaults boolForKey:@"PlayDaysFromLog"];
+  if (!time && !days) {
     return;
   }
   [defaults setBool:YES forKey:@"PlayTimeFromLog"];
-  static const std::regex session(R"( end ([a-z0-9-]+) after (\d+) s, code )");
+  [defaults setBool:YES forKey:@"PlayDaysFromLog"];
+  static const std::regex session(R"(^(\d{4}-\d\d-\d\d) .* end ([A-Za-z0-9-]+) after (\d+) s)");
   std::ifstream log(DocumentsFolder() / "xenith.log");
   std::smatch found;
   for (std::string line; std::getline(log, line);) {
     if (std::regex_search(line, found, session)) {
-      Add(found[1], std::stod(found[2]));
+      const std::string id = found[2];
+      const double seconds = std::stod(found[3]);
+      if (time) {
+        [defaults setDouble:[defaults doubleForKey:Key(id)] + seconds forKey:Key(id)];
+      }
+      if (days) {
+        AddDay(id, found[1], seconds);
+        [defaults setInteger:[defaults integerForKey:SessionsKey(id)] + 1 forKey:SessionsKey(id)];
+      }
     }
   }
 }

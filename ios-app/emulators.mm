@@ -1,3 +1,4 @@
+#include "jit_room.h"
 #import "emulators.h"
 
 #include <dlfcn.h>
@@ -37,145 +38,8 @@ const Known kKnown[] = {
     {{"wii", @"GameCube and Wii", @"DolphiniOS"}, @"XenithWii"},
     {{"psp", @"PSP", @"PPSSPP"}, @"XenithPSP"},
     {{"switch", @"Switch", @"MeloNX"}, @"XenithMeloNX"},
+    {{"retro", @"Retro Consoles", @"Libretro"}, @"XenithRetro"},  // NES, SNES, PlayStation, Mega Drive, arcade and more
 };
-
-// One room below 8 GB for the emulators' JIT (the debugger reaches no higher on iOS 27). Taken when Xenith starts,
-// before the parts' libraries and the heap fill that range (taken after them it was 96 to 320 MB on an iPhone Duo),
-// from the top of the largest gap, so the bottom stays free for the parts' libraries and for the 320 MB the PlayStation
-// 2 part reserves for ARMSX2 when it loads.
-// Below 8 GB for the emulators' JIT (StikDebug drops the high bits of an address on iOS 27). Code the debugger has
-// prepared stays for the life of the process: it can be neither unmapped nor mapped over (Permission denied). So the
-// room is not lent in turn but shared out: each emulator that asks gets a part of its own for the session, and its
-// later games use the same code region without the debugger. A part keeps back what the others not yet served need.
-struct JITShare {
-  const char* who;
-  size_t least;      // below this the emulator cannot run with JIT
-  size_t unit;       // what it can use comes in steps of this (EspressU's arena: 128, 256, 384 or 512 MB)
-  bool kept = true;  // kept back for while others are served; Xenia's 512 MB is not: first come, first served
-  uintptr_t start = 0;
-  size_t size = 0;
-};
-struct JITRoom {
-  std::mutex lock;
-  uintptr_t start = 0;
-  size_t size = 0;
-  size_t used = 0;
-  std::string taken;  // what TakeJITRoom found, for the log once it is open
-  std::array<JITShare, 6> shares{{{"GameCube and Wii", size_t(96) << 20, size_t(16) << 20},
-                                  {"Wii U", size_t(128) << 20, size_t(128) << 20},
-                                  {"PSP", size_t(32) << 20, size_t(16) << 20},
-                                  {"Switch", size_t(128) << 20, size_t(64) << 20},  // MeloNX's code cache
-                                  {"PlayStation 2", size_t(304) << 20, size_t(16) << 20},  // ARMSX2's code area
-                                  {"Xbox 360", size_t(512) << 20, size_t(16) << 20, false}}};  // Xenia's, a fixed size
-};
-JITRoom g_jit_room;
-
-void TakeJITRoom() {
-  if (g_jit_room.start) {
-    return;
-  }
-  constexpr uintptr_t kLow = uintptr_t(1) << 32, kHigh = uintptr_t(1) << 33;
-  constexpr size_t kMost = size_t(1024) << 20, kLeast = size_t(96) << 20, kStep = size_t(16) << 20;
-  // Every emulator takes a share of the room now, ARMSX2 too since 2026-12-19: the 320 MB it was left below the room
-  // to reserve as its part loaded were gone by then on the Duo. A little is left below for anything else.
-  constexpr size_t kLeave = size_t(64) << 20;
-  uintptr_t best_start = 0;
-  size_t best = 0;
-  for (uintptr_t cursor = kLow; cursor < kHigh;) {
-    vm_address_t address = cursor;
-    vm_size_t size = 0;
-    vm_region_basic_info_data_64_t info;
-    mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
-    mach_port_t object = MACH_PORT_NULL;
-    const kern_return_t found = vm_region_64(mach_task_self(), &address, &size, VM_REGION_BASIC_INFO_64,
-                                             reinterpret_cast<vm_region_info_t>(&info), &count, &object);
-    const uintptr_t next = found == KERN_SUCCESS ? std::min<uintptr_t>(address, kHigh) : kHigh;
-    if (next > cursor && next - cursor > best) {
-      best = next - cursor;
-      best_start = cursor;
-    }
-    if (found != KERN_SUCCESS) {
-      break;
-    }
-    cursor = address + size;
-  }
-  const size_t size = std::min(best > kLeave * 2 ? best - kLeave : best / 2, kMost) & ~(kStep - 1);
-  const uintptr_t start = (best_start + best - size) & ~uintptr_t(kStep - 1);  // the top of the gap
-  void* room = size >= kLeast && start >= best_start
-                   ? mmap(reinterpret_cast<void*>(start), size, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0)
-                   : MAP_FAILED;
-  if (room != MAP_FAILED && room != reinterpret_cast<void*>(start)) {  // taken meanwhile: never map over anything
-    munmap(room, size);
-    room = MAP_FAILED;
-  }
-  if (room == MAP_FAILED) {
-    g_jit_room.taken = std::format("JIT room: none below 8 GB (largest gap {} MB)", best >> 20);
-    return;
-  }
-  g_jit_room.start = start;
-  g_jit_room.size = size;
-  g_jit_room.taken = std::format("JIT room: {} MB at {:#x}, at the top of a gap of {} MB", size >> 20, start, best >> 20);
-}
-
-// As Xenith starts, before main(): only its own program and the system's libraries are there yet.
-__attribute__((constructor)) void TakeJITRoomEarly() { TakeJITRoom(); }
-
-}  // namespace
-
-// For the emulators' cores, found with dlsym(RTLD_DEFAULT): the emulator's share of the room, or null. *size is the
-// most it wants (0: no limit) and becomes what it got. The same share comes back to an emulator that asks again. The
-// borrower maps over it (MAP_FIXED) and has the debugger prepare it.
-extern "C" __attribute__((visibility("default"), used)) void* XenithJITRoomBorrow(size_t* size, const char* who) {
-  std::lock_guard guard(g_jit_room.lock);
-  constexpr size_t kStep = size_t(16) << 20;
-  const std::string name = who ? who : "?";
-  JITShare* share = nullptr;
-  size_t kept_back = 0;  // for the others that have no share yet
-  for (JITShare& each : g_jit_room.shares) {
-    if (name == each.who) {
-      share = &each;
-    } else if (!each.start && each.kept) {
-      kept_back += each.least;
-    }
-  }
-  if (share && share->start) {
-    *size = share->size;
-    return reinterpret_cast<void*>(share->start);
-  }
-  const size_t left = g_jit_room.size - g_jit_room.used;
-  size_t grant = left > kept_back ? left - kept_back : 0;
-  if (*size) {
-    grant = std::min(grant, *size);
-  }
-  const size_t unit = share ? share->unit : kStep;
-  grant -= grant % unit;
-  const size_t least = share ? share->least : kStep;
-  if (grant < least && left >= least) {  // what is kept back would stop this one: it is served, a later one may not be
-    grant = *size ? std::min(left, *size) : least;
-    grant -= grant % unit;
-    xenith::Log(std::format("JIT room: {} served before the {} MB kept for the others", name, kept_back >> 20));
-  }
-  if (!g_jit_room.start || grant < least) {
-    xenith::Log(std::format("JIT room: {} asked, {} MB left of {} ({} MB kept for the others)", name, left >> 20,
-                            g_jit_room.size >> 20, kept_back >> 20));
-    return nullptr;
-  }
-  const uintptr_t start = g_jit_room.start + g_jit_room.used;
-  g_jit_room.used += grant;
-  if (share) {
-    share->start = start;
-    share->size = grant;
-  }
-  *size = grant;
-  xenith::Log(std::format("JIT room: {} MB at {:#x} for {}, {} MB left", grant >> 20, start, name,
-                          (g_jit_room.size - g_jit_room.used) >> 20));
-  return reinterpret_cast<void*>(start);
-}
-
-// No longer used: a share is the emulator's for the session (kept for parts built before the room was shared out).
-extern "C" __attribute__((visibility("default"), used)) void XenithJITRoomReturn(void*) {}
-
-namespace {
 
 // Signals an emulator or a native game may answer in its own way.
 constexpr std::array kSignals{SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGFPE, SIGABRT, SIGALRM,
@@ -707,7 +571,7 @@ void OpenEmulators() {
     load(known);
   }
   TakeJITRoom();  // taken as Xenith started; again here only if that found no room
-  Log(g_jit_room.taken);
+  Log(JITRoomTaken());
   g_uncaught_before = NSGetUncaughtExceptionHandler();
   NSSetUncaughtExceptionHandler(&LogUncaught);
   ReadGames();
@@ -722,6 +586,8 @@ void OpenEmulators() {
 }
 
 const std::vector<Emulator>& Emulators() { return g_emulators; }
+
+fs::path EmulatorFolder(const Emulator& emulator) { return Root(emulator); }
 
 const std::vector<const Game*>& EmulatedGames() { return g_listed; }
 
@@ -814,6 +680,7 @@ void PlayEmulatedGame(const Game& game) {
     return;
   }
   g_running = part;
+  JITRoomTurn(part->emulator.console);  // its code as it left it, after another emulator's game
   SaveSignals(part);
   Log(std::format("play {} with the {} emulator", game.id, part->emulator.console));
   g_asked = &game;
@@ -841,6 +708,7 @@ static void OpenPage(Part* part, void (^open)(Class<XenithEmulatorPart>, void (^
   }
   g_page_open = true;
   g_running = part;  // a game can be started from the emulator's pages
+  JITRoomTurn(part->emulator.console);
   open(part->part, ^{
     g_page_open = false;
     if (!g_game) {
@@ -869,6 +737,42 @@ void OpenEmulatedGamePage(const Game& game, void (^closed)(void)) {
   }, closed);
 }
 
+// The folder of a disc game of the small consoles (ROMs/<console>/<game>/), which is all its own; else empty.
+static fs::path FolderOfDisc(const fs::path& file) {
+  const fs::path folder = file.parent_path(), console = folder.parent_path().filename(), roms = folder.parent_path().parent_path();
+  return (console == "ps1" || console == "pce") && roms.filename() == "ROMs" && roms.parent_path().filename() == "Retro Consoles" ? folder : fs::path();
+}
+
+std::vector<fs::path> EmulatedGameFiles(const Game& game) {
+  std::vector<fs::path> files;
+  std::error_code ec;
+  if (game.file.empty() || !fs::exists(game.file, ec)) {
+    return files;
+  }
+  const fs::path file = game.file;
+  if (const fs::path folder = FolderOfDisc(file); !folder.empty()) {
+    for (const auto& each : fs::directory_iterator(folder, ec)) {
+      if (each.is_regular_file(ec) && !each.path().filename().string().starts_with(".")) {
+        files.push_back(each.path());
+      }
+    }
+    return files;
+  }
+  files.push_back(file);
+  std::string ending = file.extension().string();
+  std::ranges::transform(ending, ending.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+  if (ending == ".cue" || ending == ".bin") {
+    for (const char* other : {".cue", ".bin", ".CUE", ".BIN"}) {
+      const fs::path pair = file.parent_path() / (file.stem().string() + other);
+      if (pair != file && fs::exists(pair, ec) &&
+          std::ranges::none_of(files, [&](const fs::path& seen) { return fs::equivalent(seen, pair, ec); })) {
+        files.push_back(pair);
+      }
+    }
+  }
+  return files;
+}
+
 std::string DeleteEmulatedGame(const Game& game) {
   const Part* part = PartOf(game);
   if (!part) {
@@ -892,6 +796,9 @@ std::string DeleteEmulatedGame(const Game& game) {
     for (const char* other : {".cue", ".bin", ".CUE", ".BIN"}) {
       gone.push_back(file.parent_path() / (stem + other));
     }
+  }
+  if (const fs::path folder = FolderOfDisc(file); !folder.empty()) {
+    gone = {folder};
   }
   for (const auto& art : fs::directory_iterator(file.parent_path() / ".boxart", ec)) {  // EspressU's covers
     if (art.path().filename().string().starts_with(stem + ".")) {

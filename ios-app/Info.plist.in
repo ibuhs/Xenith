@@ -18,7 +18,7 @@ ${xenith_icon_info}
     <key>CFBundleShortVersionString</key>
     <string>0.2.0</string>
     <key>CFBundleVersion</key>
-    <string>69</string>
+    <string>92</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>MinimumOSVersion</key>
@@ -28,15 +28,38 @@ ${xenith_icon_info}
         <integer>1</integer>
         <integer>2</integer>
     </array>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Game files and saves backups</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.data</string>
+                <string>public.disk-image</string>
+                <string>public.iso-image</string>
+                <string>public.zip-archive</string>
+            </array>
+        </dict>
+    </array>
+    <key>NSUserActivityTypes</key>
+    <array>
+        <string>org.xenith.play</string>
+    </array>
     <key>UIFileSharingEnabled</key>
     <true/>
     <key>LSSupportsOpeningDocumentsInPlace</key>
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Remote Play uses your local network to reach your PlayStation, Switch and Xbox 360 games use it to find other players for local play, and the Xbox 360 emulator uses it to pair with the phone for JIT.</string>
+    <string>Remote Play uses your local network to reach your PlayStation, Switch and Xbox 360 games use it to find other players for local play, NES and SNES games use it for netplay, and the Xbox 360 emulator uses it to pair with the phone for JIT.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_http._tcp</string>
+        <string>_xenith-retro._tcp</string>
         <string>_remotepairing._tcp</string>
         <string>_remotepairing-pairable-host._tcp</string>
     </array>
@@ -67,7 +90,7 @@ ${xenith_icon_info}
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>Plays Nintendo Switch 2 controllers over Bluetooth while you hold Sync on one.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
-    <string>Saves screenshots from Switch games to Photos.</string>
+    <string>Saves screenshots of your games to Photos.</string>
     <key>GCSupportsControllerUserInteraction</key>
     <true/>
     <key>GCSupportedGameControllers</key>
@@ -78,7 +101,7 @@ ${xenith_icon_info}
         </dict>
     </array>
     <key>NSMotionUsageDescription</key>
-    <string>Remote Play can send the phone's motion to your PlayStation while you play, and the Xbox 360 emulator turns spatial sound with your head when you wear supported headphones.</string>
+    <string>Native Xbox 360 games can be aimed by turning the phone, Remote Play can send the phone's motion to your PlayStation while you play, and the Xbox 360 emulator turns spatial sound with your head when you wear supported headphones.</string>
     <key>LSSupportsGameMode</key>
     <true/>
     <key>UIApplicationSupportsIndirectInputEvents</key>
@@ -91,5 +114,7 @@ ${xenith_icon_info}
         <string>UIInterfaceOrientationLandscapeLeft</string>
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
+    <key>CADisableMinimumFrameDurationOnPhone</key>
+    <true/>
 </dict>
 </plist>

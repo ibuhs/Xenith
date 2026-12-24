@@ -9,7 +9,10 @@
 #import "emulators.h"
 #import "host.h"
 #import "linked_folder.h"
-#import "save_backup.h"
+#import "save_history.h"
+#import "import_page.h"
+#import "controls_page.h"
+#import "statistics.h"
 #import "storage.h"
 #import "style.h"
 #import "switch_games.h"
@@ -206,17 +209,19 @@ void OpenGitHub() {
       action:^{ [weakSelf open:[LinkedFolderPage new]]; }];
   [self item:@"Storage" line:@"What each game takes, and what can be removed." value:nil image:nil
       action:^{ [weakSelf open:[[StoragePage alloc] initWithOpenGame:self->_openGame]]; }];
-  [self text:@"A backup is one file with the saves and settings of all Xbox 360 games. Keep it in Files, iCloud Drive or on a drive."];
-  [self buttons:@[
-    style::Button(@"Back Up Saves", @"arrow.up.doc", false, ^{
-      std::vector<const Game*> all;
-      for (const Game& game : xenith::Games()) {
-        all.push_back(&game);
-      }
-      xenith::BackUpSaves(weakSelf, all);
-    }),
-    style::Button(@"Restore Saves", @"arrow.down.doc", false, ^{ xenith::RestoreSaves(weakSelf, ^{ [weakSelf changed]; }); }),
-  ]];
+  [self item:@"Saves" line:@"Export or restore all games’ saves, automatic backups and sync between devices." value:nil image:nil
+      action:^{ [weakSelf open:[[SavesPage alloc] initWithChanged:^{ [weakSelf changed]; }]]; }];
+
+  [self item:@"Import Without the Files Page" line:@"When choosing files shows a blank page, or for files already in Xenith’s folder." value:nil
+      image:nil action:^{
+        [weakSelf open:[[ImportPage alloc] initWithImport:^(NSArray<NSURL*>* files) {
+          [NSNotificationCenter.defaultCenter postNotificationName:ImportFilesRequested object:files];
+        }]];
+      }];
+  if (!xenith::Games().empty()) {
+    [self item:@"Export Recorded Shaders" line:@"All Xbox 360 games’ in one file, for your own builds. They hold code of the games: do not share them."
+        value:nil image:nil action:^{ xenith::ExportRecordedShaders(weakSelf); }];
+  }
 
   if (xenith::HasSwitchPart()) {
     [self section:@"Nintendo Switch" note:nil];
@@ -246,6 +251,10 @@ void OpenGitHub() {
 
   [self section:@"All Xbox 360 Games"
            note:@"A change here is made in every Xbox 360 game. Each game's own settings can still differ; then nothing is marked."];
+  __weak __typeof(self) weakPage = self;
+  [self item:@"Controls" line:@"Buttons, sticks, aiming by turning the phone, and tap feedback." value:nil image:nil action:^{
+    [weakPage presentViewController:[[ControlsPage alloc] initWithGame:nullptr changed:nil] animated:YES completion:nil];
+  }];
   if (xenith::IsDuo()) {
     [self row:@"Upright Play" help:@"Held upright, the game is in the upper half and the gamepad in the lower half."
         choices:@[ @"Off", @"On" ] chosen:xenith::UprightPlay() action:^(NSInteger index) {
@@ -278,6 +287,8 @@ void OpenGitHub() {
   }
 
   [self section:@"Library" note:nil];
+  [self item:@"Statistics" line:@"What you played this week, your streak and your year." value:nil image:nil
+      action:^{ [weakSelf open:[StatisticsPage new]]; }];
   [self row:@"Covers per Row" help:@"When the phone is upright." choices:@[ @"2", @"3", @"4" ]
       chosen:xenith::CoversPerRow() - 2 action:^(NSInteger index) {
         [NSUserDefaults.standardUserDefaults setInteger:index + 2 forKey:kCoversPerRow];

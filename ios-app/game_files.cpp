@@ -96,6 +96,24 @@ Usage MeasureGame(const fs::path& games, const Game& game, const fs::path& cache
   return usage;
 }
 
+std::vector<fs::path> DiscFiles(const fs::path& games, const Game& game) {
+  std::vector<fs::path> found;
+  const fs::path home = GameFolder(games, game);
+  const auto add = [&](const fs::path& file) {
+    std::error_code ec;
+    if (!fs::is_symlink(file, ec) && fs::is_regular_file(file, ec)) {
+      found.push_back(file);
+    }
+  };
+  if (!game.image.empty()) {
+    add(home / game.image);
+  }
+  for (const Package& package : game.packages) {
+    add(home / package.save_as);
+  }
+  return found;
+}
+
 void RemoveDiscs(const fs::path& games, const Game& game) {
   std::error_code ec;
   const fs::path home = GameFolder(games, game);

@@ -50,6 +50,12 @@ Where things are:
 | Recognising and importing discs | `ios-app/importer.cpp` |
 | The linked folder | `ios-app/linked_folder.mm` |
 | Backing up and restoring saves | `ios-app/save_archive.cpp`, with a test in `tools/save_test.mm` |
+| Automatic save copies and sync | `ios-app/save_history.mm`, and `ios-app/save_sets.cpp` with a test in `tools/save_sets_test.cpp` |
+| The Game Menu | `ios-app/play_menu.mm` |
+| Controls, turning to aim and players | `ios-app/pads.cpp` and `ios-app/controls_page.mm`; the rules are in `ios-app/pad_rules.cpp`, with a test in `tools/pad_rules_test.cpp` |
+| Achievements | `ios-app/achievements.mm` |
+| Collections, statistics, performance history | `ios-app/collections.mm`, `ios-app/statistics.mm`, `ios-app/performance.cpp` |
+| Shortcuts, Spotlight and Siri | `ios-app/launch_requests.mm` |
 | Starting a game and returning from it | `ios-app/host.mm` |
 | Upright play | `game-host/upright_layout.h` |
 | Rendering in all Xbox 360 games | `metal-driver` |

@@ -33,6 +33,7 @@
 #include <string>
 #include <vector>
 
+#include <rex/chrono.h>
 #include <rex/driver.h>
 #include "pass_timer.h"
 #include <rex/driver_context.h>
@@ -68,6 +69,8 @@
 #endif
 #include "xenia/ui/window.h"
 #include "xenia/ui/windowed_app_context.h"
+
+DECLARE_bool(metal_presenter_use_metalfx);
 
 DEFINE_bool(metal_prebuild_stored_pipelines, false,
             "Rebuild every stored shader and pipeline on the compile threads before the guest's "
@@ -456,8 +459,39 @@ void ReportMemory() {
 #endif
 }
 
+// The shortest time between two pictures the player asked for, or 0.
+std::atomic<int64_t> g_frame_interval_ns{0};
+
+// Holds the renderer's command thread until the next picture is due. The game waits for that thread, so it slows down
+// with it. Measured from the last due time, not from now, which keeps the rate exact; a late picture starts anew.
+void HoldFrameRate() {
+  static auto due = std::chrono::steady_clock::time_point{};
+  const std::chrono::nanoseconds interval(g_frame_interval_ns.load(std::memory_order_relaxed));
+  if (interval.count() <= 0) {
+    return;
+  }
+  const auto now = std::chrono::steady_clock::now();
+  due = due + interval < now ? now : due + interval;
+  std::this_thread::sleep_until(due);
+}
+
+// Game Speed (Cheat) changes the game's clock. The display clock here is the renderer's own, so at 2x a game still got its
+// usual 60 refreshes a second. Many games let one picture cover only so much time, and then hardly ran faster (Iron Man 2:
+// 1.2x). Above 1x the refreshes speed up too. Below 1x they stay as they are, so slow motion keeps its frame rate.
+void FollowGameSpeed() {
+  static double followed = 1.0;
+  const double speed = std::max(1.0, rex::Clock::GetGuestTimeScalar());
+  if (speed != followed) {
+    followed = speed;
+    xe::Clock::set_guest_time_scalar(speed);
+    REXGPU_INFO("Metal: display clock at {:.1f}x for the game speed", speed);
+  }
+}
+
 void OnGuestOutputRefreshed() {
   // Only the renderer's command thread comes here.
+  FollowGameSpeed();
+  HoldFrameRate();
   // Every report says where the period's time went, so that a drop can be told apart: a few long
   // frames (a hitch) from all frames slow (the GPU or the game not keeping up).
   static constexpr uint32_t kReportFrames = 300;
@@ -812,6 +846,8 @@ class MetalDriver final : public rex::gpu::IXenosGraphicsDriver {
       return;
     }
     g_prebuild_shaders.store(false, std::memory_order_relaxed);  // the next game asks for itself
+    g_frame_interval_ns.store(0, std::memory_order_relaxed);
+    cvars::metal_presenter_use_metalfx = false;
     g_prebuild_progress.store(nullptr, std::memory_order_relaxed);
     host_->Close();
     g_gpu_gate.Open();  // A parked command processor could not end.
@@ -1037,11 +1073,21 @@ extern "C" __attribute__((visibility("default"))) void RexMetalSetPaused(bool pa
   }
 }
 
-#if !TARGET_OS_IPHONE
+// Pictures a second the game may show at most, or 0 for as many as it likes.
+extern "C" __attribute__((visibility("default"))) void RexMetalSetFrameLimit(double fps) {
+  hosted::metal::g_frame_interval_ns.store(fps > 0 ? int64_t(1e9 / fps) : 0, std::memory_order_relaxed);
+}
+
+// Whether MetalFX enlarges the picture to the screen's size instead of plain filtering. It makes the picture sharper
+// and costs GPU time for every picture.
+extern "C" __attribute__((visibility("default"))) void RexMetalSetUpscaling(bool metalfx) {
+  cvars::metal_presenter_use_metalfx = metalfx;
+}
+
 extern "C" int stbi_write_png(const char*, int, int, int, const void*, int);
 
-// Saves the game's current picture as a PNG: the test build's screenshots, which need neither the
-// window in front nor permission to record the screen.
+// Saves the game's current picture as a PNG, without anything drawn over it. On the Mac it is also how tests take
+// screenshots, which needs neither the window in front nor permission to record the screen.
 extern "C" __attribute__((visibility("default"))) bool RexMetalSaveGuestPicture(const char* path) {
   hosted::metal::MetalDriver* driver = hosted::metal::MetalDriver::Current();
   xe::ui::RawImage image;
@@ -1054,6 +1100,5 @@ extern "C" __attribute__((visibility("default"))) bool RexMetalSaveGuestPicture(
   return stbi_write_png(path, int(image.width), int(image.height), 4, image.data.data(),
                         int(image.stride)) != 0;
 }
-#endif
 
 REX_DECLARE_MODULE(hosted::metal::MetalXenosProvider)

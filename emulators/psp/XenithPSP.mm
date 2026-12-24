@@ -28,6 +28,8 @@
 #include <vector>
 #include <zlib.h>
 
+#include "XenithJITRoom.h"
+
 #import "XenithEmulatorPart.h"
 #import "ViewController.h"
 #import "iOSCoreAudio.h"
@@ -124,7 +126,7 @@ UIWindowScene* ActiveScene() {
 // The share of Xenith's room: 64 MB if there is room, 32 MB at least. PPSSPP's native JIT can be made twice (one
 // made before the other goes, when the core changes), each up to 24 MB (XenithPSPCodeSpaceSize), its vertex decoder
 // 256 KB. The room is often tight: GameCube and Wii and Wii U keep back 224 MB of it until they have asked.
-constexpr size_t kWant = size_t(64) << 20, kLeast = size_t(32) << 20, kPiece = size_t(64) << 20;
+constexpr size_t kWant = size_t(64) << 20, kLeast = size_t(32) << 20;
 constexpr size_t kPage = size_t(16) << 10;
 
 struct CodeRegion {
@@ -143,12 +145,7 @@ extern "C" int XenithPSPCodeSpaceSize(void) {
   return int(std::min(size_t(24) << 20, half / kPage * kPage));
 }
 
-// StikJIT's universal script: x16 = 1 asks the debugger to prepare a piece (x0 answers its address), x16 = 0 lets it go.
-__attribute__((noinline, optnone, naked)) void* Prepare(void*, size_t) {
-  asm("mov x16, #1\n"
-      "brk #0xf00d\n"
-      "ret");
-}
+// StikJIT's universal script: x16 = 0 lets the debugger go.
 __attribute__((noinline, optnone, naked)) void Detach(void) {
   asm("mov x16, #0\n"
       "brk #0xf00d\n"
@@ -177,12 +174,10 @@ struct Trapped {
   ~Trapped() { sigaction(SIGTRAP, &before, nullptr); }
 };
 
-// The share, or nil with why there is none. The same share comes back if it was borrowed before.
+// The region, or nil. The same one comes back if it was borrowed before.
 void* BorrowRoom(size_t* size) {
-  using Borrow = void* (*)(size_t*, const char*);
-  static const auto borrow = reinterpret_cast<Borrow>(dlsym(RTLD_DEFAULT, "XenithJITRoomBorrow"));
   *size = kWant;
-  void* start = borrow ? borrow(size, "PSP") : nullptr;
+  void* start = XenithRoomBorrow(size, "PSP");
   if (!start || *size < kLeast) {
     return nullptr;
   }
@@ -197,25 +192,7 @@ NSString* PrepareRegion() {
   if (!start) {
     return @"no room below 8 GB for the JIT's code";
   }
-  void* rx = mmap(start, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);
-  if (rx != start) {
-    return [NSString stringWithFormat:@"the code region could not be mapped (%s)", strerror(errno)];
-  }
-  bool prepared = true;
-  {
-    Trapped trapped;
-    for (size_t done = 0; done < size && prepared; done += kPiece) {
-      uint8_t* piece = start + done;
-      const size_t length = std::min(kPiece, size - done);
-      const CFTimeInterval asked = CACurrentMediaTime();
-      void* answer = Prepare(piece, length);
-      Trace([NSString stringWithFormat:@"JIT: %zu MB at %p prepared in %.0f ms%@", length >> 20, piece,
-                                     (CACurrentMediaTime() - asked) * 1000, g_unanswered ? @" (no debugger)" : @""]);
-      prepared = !g_unanswered && answer == piece;
-    }
-  }
-  if (!prepared) {
-    mmap(start, size, PROT_NONE, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);  // reserved again for a later try
+  if (!XenithRoomPrepare(start, size)) {
     return @"the debugger did not prepare the code region";
   }
   vm_address_t rw = 0;

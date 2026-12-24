@@ -57,5 +57,7 @@ void ReloadSwitchGames();
 // and settings stay; the game can be given its data again. Main thread, then ReloadSwitchGames.
 bool HasSwitchData(const Game& game);
 void RemoveSwitchData(const Game& game);
+// What a Switch game needs to play, for Export: its data images, DLC and compiled shaders.
+std::vector<std::filesystem::path> SwitchExportFiles(const Game& game);
 
 }  // namespace xenith

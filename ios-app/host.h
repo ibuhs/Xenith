@@ -44,6 +44,7 @@ void LogThreads(const std::string& why);
 std::string PlayGame(const Game& game);
 
 // Around a game: its play time, the log, and the note that finds a crash at the next start.
+bool GameIsRunning();
 void BeginSession(const Game& game);
 void EndSession(const std::string& result);
 

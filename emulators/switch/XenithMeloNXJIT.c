@@ -6,6 +6,7 @@
 // it: MeloNX's translated-code cache (made once per session and used by every game) and the small blocks next to it.
 
 #include "XenithMeloNXJIT.h"
+#include "XenithJITRoom.h"
 
 #include <dlfcn.h>
 #include <errno.h>
@@ -21,7 +22,6 @@
 #include <sys/ucontext.h>
 #include <time.h>
 
-#define PIECE ((size_t)64 << 20)
 #define PAGE ((size_t)16 << 10)
 #define SMALL ((size_t)16 << 20)  // kept out of the cache for the other blocks (the signal handler's code)
 
@@ -48,12 +48,7 @@ static void Trace(const char* format, ...) {
 
 void XenithMeloNXJITSetTrace(void (*trace)(const char*)) { g_trace = trace; }
 
-// StikJIT's universal script: x16 = 1 asks the debugger to prepare a piece (x0 answers its address), x16 = 0 lets it go.
-__attribute__((noinline, optnone, naked)) static void* Prepare(void* address, size_t length) {
-  __asm__("mov x16, #1\n"
-          "brk #0xf00d\n"
-          "ret");
-}
+// StikJIT's universal script: x16 = 0 lets the debugger go.
 __attribute__((noinline, optnone, naked)) static void Detach(void) {
   __asm__("mov x16, #0\n"
           "brk #0xf00d\n"
@@ -79,20 +74,12 @@ static struct sigaction Trapping(void) {
   return before;
 }
 
-static double Now(void) {
-  struct timespec t;
-  clock_gettime(CLOCK_MONOTONIC, &t);
-  return t.tv_sec + t.tv_nsec / 1e9;
-}
-
 size_t XenithMeloNXJITBorrow(size_t want, size_t least) {
   if (g_start) {
     return g_size;
   }
-  typedef void* (*Borrow)(size_t*, const char*);
-  Borrow borrow = (Borrow)dlsym(RTLD_DEFAULT, "XenithJITRoomBorrow");
   size_t size = want;
-  void* start = borrow ? borrow(&size, "Switch") : NULL;
+  void* start = XenithRoomBorrow(&size, "Switch");
   if (!start || size < least) {
     Trace("JIT: no share of Xenith's room (%zu MB offered, %zu MB needed)", start ? size >> 20 : 0, least >> 20);
     return 0;
@@ -113,25 +100,7 @@ const char* XenithMeloNXJITPrepare(void) {
   if (!g_start) {
     return "no room below 8 GB for the JIT's code";
   }
-  void* rx = mmap(g_start, g_size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);
-  if (rx != g_start) {
-    Trace("JIT: the share could not be mapped (%s)", strerror(errno));
-    return "the code region could not be mapped";
-  }
-  bool prepared = true;
-  struct sigaction before = Trapping();
-  for (size_t done = 0; done < g_size && prepared; done += PIECE) {
-    uint8_t* piece = g_start + done;
-    const size_t length = g_size - done < PIECE ? g_size - done : PIECE;
-    const double asked = Now();
-    void* answer = Prepare(piece, length);
-    Trace("JIT: %zu MB at %p prepared in %.0f ms%s", length >> 20, (void*)piece, (Now() - asked) * 1000,
-          g_unanswered ? " (no debugger)" : "");
-    prepared = !g_unanswered && answer == piece;
-  }
-  sigaction(SIGTRAP, &before, NULL);
-  if (!prepared) {
-    mmap(g_start, g_size, PROT_NONE, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);  // reserved again for a later try
+  if (!XenithRoomPrepare(g_start, g_size)) {
     return "the debugger did not prepare the code region";
   }
   vm_address_t rw = 0;

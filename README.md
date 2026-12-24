@@ -5,7 +5,7 @@
 **One iPhone library for your own games: native Xbox 360 ports, Nintendo Switch games, built-in emulators and console streaming.**
 
 ![Platform](https://img.shields.io/badge/platform-iOS%2026-black)
-![Native ports](https://img.shields.io/badge/native%20Xbox%20360%20ports-74-107C10)
+![Native ports](https://img.shields.io/badge/native%20Xbox%20360%20ports-75-107C10)
 ![Consoles](https://img.shields.io/badge/consoles-Xbox%20360%20%C2%B7%20Switch%20%C2%B7%20PS2%20%C2%B7%20PSP%20%C2%B7%20GameCube%20%C2%B7%20Wii%20%C2%B7%20Wii%20U-blue)
 ![Graphics](https://img.shields.io/badge/graphics-Metal-orange)
 ![Status](https://img.shields.io/badge/status-experimental-yellow)
@@ -21,9 +21,9 @@
 
 Xenith is one app for playing the games you own on an iPhone, whichever console they came from. Pick a game, import your own disc image, press Play. When you are done, **Quit to Library** takes you back to choose the next one. Every game sits in the same library, with a tab for each console.
 
-- **Native Xbox 360 ports.** The 74 games of my [native iOS ports](https://github.com/ibuhs/NativeiOSPorts), each a static recompilation: its PowerPC code was translated to C++ ahead of time with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and compiled for the phone, so no CPU is emulated. Graphics go straight to Metal through the [XeniOS](https://github.com/xenios-jp/XeniOS) renderer.
+- **Native Xbox 360 ports.** The 75 games of my [native iOS ports](https://github.com/ibuhs/NativeiOSPorts), each a static recompilation: its PowerPC code was translated to C++ ahead of time with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and compiled for the phone, so no CPU is emulated. Graphics go straight to Metal through the [XeniOS](https://github.com/xenios-jp/XeniOS) renderer.
 - **Nintendo Switch games**, built by you from your own files. Switch code already is ARM64, so it runs directly on the phone.
-- **Emulators** for games without a port: [XeniOS](https://github.com/xenios-jp/XeniOS) for Xbox 360, [ARMSX2](https://github.com/ARMSX2/ARMSX2) for PlayStation 2, [EspressU](https://espressu.dev) for Wii U, [DolphiniOS](https://github.com/bward-dev1/dolphin-ios-revamped) for GameCube and Wii, [PPSSPP](https://github.com/hrydgard/ppsspp) for PSP and [MeloNX](https://starforgejo.dev/projects/MeloNX) for Switch games you dumped. They share one JIT setup on the phone, and a ribbon on each cover says **Native** or **Emulated**. All six emulators' source is in this repository.
+- **Emulators** for games without a port: [XeniOS](https://github.com/xenios-jp/XeniOS) for Xbox 360, [ARMSX2](https://github.com/ARMSX2/ARMSX2) for PlayStation 2, [EspressU](https://espressu.dev) for Wii U, [DolphiniOS](https://github.com/bward-dev1/dolphin-ios-revamped) for GameCube and Wii, [PPSSPP](https://github.com/hrydgard/ppsspp) for PSP, libretro cores for NES, SNES, Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, Nintendo 3DS, PlayStation, Mega Drive, Master System, Game Gear, PC Engine and arcade games, and [MeloNX](https://starforgejo.dev/projects/MeloNX) for Switch games you dumped. They share one JIT setup on the phone, and a ribbon on each cover says **Native** or **Emulated**. The source of the emulators is in this repository, except for the libretro cores.
 - **Streaming**: Xbox Cloud Gaming, GeForce NOW and Amazon Luna, and PlayStation Remote Play from your own PS4 or PS5.
 - **Your other games**: games and apps installed from the App Store get a tile of their own and open from Xenith.
 
@@ -63,10 +63,13 @@ Pick an `.iso` and Xenith works out which game it is, checks the revision and pu
 Keep your images in one folder, also on a USB drive. Xenith finds every game in it and plays from there without copying.
 
 **Find your next game**<br>
-Search, favourites, filters, and sorting by recent, A–Z or most played. A long press on a cover opens its page or deletes the game. Any game's cover can be replaced with a picture from Photos (the photo button on its page); a game without a cover shows its title. Play time counts only while the game is on screen.
+Search, favourites, filters, and sorting by recent, A–Z or most played. A long press on a cover opens its page or deletes the game. Any game's cover can be replaced with a picture from Photos (the photo button on its page); a game without a cover shows its title. A collection you make is a tab of its own next to the consoles; hold the tab to rename or delete it. Home Screen shortcuts, Spotlight and Siri open a game directly.
+
+**See how you play**<br>
+Play time counts only while the game is on screen. Statistics show your week, your streak and your year, and a game's page keeps the frame rate, heat and memory of its past sessions.
 
 **Look after your saves**<br>
-Back up the saves of all games to one `.zip` and restore them from it. The storage page shows what each game takes.
+Export the saves of all games, whichever console they came from, to one `.zip` and restore them from it. Xenith also keeps earlier copies of its own, and can sync saves between devices through a folder in iCloud Drive or another cloud. The storage page shows what each game takes.
 
 **Move in from the separate apps**<br>
 Already using one of the ports as its own app? Xenith takes over its discs and saves.
@@ -81,7 +84,11 @@ Already using one of the ports as its own app? Xenith takes over its discs and s
 <img src="docs/in-game.webp" alt="The touch controls of an Xbox 360 game, over a plain background" width="900">
 </div>
 
-- **Touch controls** you can rearrange for each game. They disappear when a controller connects.
+- **Game Menu** in every native Xbox 360 game: a screenshot to Photos, a frame limit of 60, 40 or 30, Fit or Fill, MetalFX upscaling, controls, players and achievements. It opens from the game's settings, or with LB + RB + Menu held on a controller.
+- **Touch controls** you can rearrange for each game, with a small tap you can feel. They disappear when a controller connects.
+- **Your own controls**, for all native Xbox 360 games or for one: what each button does, dead zones, look speed, swapped sticks, and aiming by turning the phone.
+- **Several players** on one screen, each with a controller, in games that have split screen or take turns.
+- **Achievements** with their pictures and points on each native Xbox 360 game's page, once the game has been started.
 - **Upright play on iPhone Duo**, with the picture in the upper half and the gamepad in the lower half.
 - **Live figures** for frame rate, CPU, GPU, memory and heat. They can be turned off.
 - **Fit or Fill** for the picture, and **Zoom** when playing upright.
@@ -135,7 +142,7 @@ Switch games you dumped yourself can also be played with the MeloNX emulator, be
 
 Import a disc with **+** like any other: Xenith looks inside the file and hands it to the emulator it belongs to. An Xbox 360 disc goes to XeniOS, a PlayStation 2 disc to ARMSX2, a Wii U game to EspressU, a GameCube or Wii disc to DolphiniOS, a PSP game to PPSSPP, a Switch game to MeloNX.
 
-- **JIT on the phone itself, set up once for all of them.** Pair in XeniOS's settings (Developer Connection): with iOS 27 through Developer Mode on the phone, with iOS 26 from a pairing record. After that, Xenith turns JIT on through its built-in VPN each time an emulated game starts, for any of the emulators. The debugger can only prepare memory below 8 GB, so Xenith reserves one room there as it starts and gives each emulator its share.
+- **JIT on the phone itself, set up once for all of them.** Pair in XeniOS's settings (Developer Connection): with iOS 27 through Developer Mode on the phone, with iOS 26 from a pairing record. After that, Xenith turns JIT on through its built-in VPN each time an emulated game starts, for any of the emulators. The debugger can only prepare memory below 8 GB, so Xenith reserves one room there as it starts, and the emulators take turns in it: any of them, in any order, in one session.
 - **All of each emulator's settings**, under Settings → XeniOS Settings, ARMSX2 Settings, EspressU Settings, DolphiniOS Settings, PPSSPP Settings and MeloNX Settings, and for each game on its page.
 - **Delete Game** on a game's page, or in the menu a long press on its cover opens, deletes the game's file and cover. Saves and settings stay.
 
@@ -149,6 +156,16 @@ The GameCube and Wii emulator DolphiniOS takes disc images (`.iso`, `.gcm`, `.rv
 
 The PSP emulator PPSSPP takes `.iso`, `.cso` and `.pbp` files. The title comes from the game itself, the art behind it is the game's own background picture, and covers come from the libretro thumbnail collection. PPSSPP's pause menu has **Exit to menu**, which returns to the library.
 
+NES, SNES, Game Boy, Game Boy Color and Game Boy Advance games need no JIT. Import `.nes`, `.sfc`, `.smc`, `.gb`, `.gbc` or `.gba` files, a `.zip` with them, or a whole folder; each console gets its own tab. The menu button, or LB + RB + Menu held on a controller, has save states with pictures, fast forward, slow motion, rewind, shaders, color palettes, cheats, a choice of emulator cores with all their settings, extra touch buttons, controller mapping, RetroAchievements, netplay in the same Wi-Fi network (NES and SNES) and **Quit**. Settings hold for a console or for one game only. The controls are Xenith's own, or a skin: `.manicskin` and `.deltaskin` files can be imported. A game's own saves are kept as `.srm` files and are part of Xenith's save backups.
+
+Nintendo DS (`.nds`, also in a `.zip`) and Nintendo 3DS (`.3ds`, `.cci`, `.cxi`, `.3dsx` and Azahar's compressed forms; decrypted games only) have the same menu, and play with JIT. The lower screen is touched on the phone's; **Screens** places the two one above the other, side by side, or shows one alone, and **Swap Screens** exchanges them. No system files are needed; your own console's can be added under **System Files**.
+
+PlayStation, Mega Drive (`.md`, `.gen`, `.smd`, `.bin`), Master System (`.sms`), Game Gear (`.gg`), PC Engine (`.pce`, `.sgx`) and arcade games have the same menu too, and need no JIT.
+
+- **Discs** (PlayStation and PC Engine CD) come as `.chd`, as `.cue` or `.ccd` with their other files, or as `.pbp` for the PlayStation. Choose all files of a disc together, their folder, or a `.zip`. Discs of one game whose names end in `(Disc 1)`, `(Disc 2)` become one game, and **Change Disc** in the menu puts the next one in.
+- **PlayStation** games start without a system file; a few need the one of your own console, and so does the second core, Beetle PSX, which draws at a higher resolution. **Analog Sticks** in the menu, or the skin's own button, plugs in the controller with sticks. PC Engine CD games need your console's System Card, `syscard3.pce`. System files are imported like games.
+- **Arcade** sets keep the name they have (`mslug.zip`, also `.7z`). Files a set shares with others, such as `neogeo.zip`, are imported the same way and are not shown as games. When a set lacks something, Xenith names it. FinalBurn Neo plays the sets it knows and MAME the others.
+
 The Switch emulator MeloNX takes `.nsp`, `.xci` and `.nro` files. It needs the keys and firmware of your own Switch: the Switch tab shows an **Import Keys** and an **Import Firmware** tile until both are in place, and takes `prod.keys` and `title.keys` or the `.zip` they came in, and the firmware as a `.zip`. New keys or firmware can be imported later from MeloNX Settings. During a game, a tab halfway down the left edge, or LB + RB + Menu held on a controller, takes you back to the library.
 
 Starting and closing a game shows Xenith's own screen, with the game's art and a Cancel button, until the picture is up or the library is back.
@@ -161,7 +178,7 @@ Starting and closing a game shows Xenith's own screen, with the game's art and a
 | **Open world** | [The Amazing Spider-Man](https://github.com/ibuhs/AmazingSpidermaniOS) · [The Amazing Spider-Man 2](https://github.com/ibuhs/AmazingSpiderman2iOS) · [Assassin's Creed Brotherhood](https://github.com/ibuhs/AssassinsCreedBrotherhoodiOS) · [Assassin's Creed II](https://github.com/ibuhs/AssassinsCreed2iOS) · [Assassin's Creed III](https://github.com/ibuhs/AssassinsCreed3iOS) · [Assassin's Creed Revelations](https://github.com/ibuhs/AssassinCreedRevelationsiOS) · [Batman: Arkham City](https://github.com/ibuhs/BatmanACiOS) · [Grand Theft Auto IV](https://github.com/ibuhs/GTAIViOS) · [Grand Theft Auto V](https://github.com/ibuhs/GTAViOS) · [The Incredible Hulk](https://github.com/ibuhs/IncredibleHulkiOS) · [Prototype 2](https://github.com/ibuhs/Prototype2iOS) · [Saints Row: The Third](https://github.com/ibuhs/SaintsRow3iOS) · [Saints Row IV](https://github.com/ibuhs/SaintsRow4iOS) · [Sleeping Dogs](https://github.com/ibuhs/SleepingDogsiOS) · [Spider-Man 3](https://github.com/ibuhs/Spiderman3iOS) · [Watch Dogs](https://github.com/ibuhs/WatchDogsiOS) |
 | **Sports** | [All-Pro Football 2K8](https://github.com/ibuhs/APF2K8iOS) · [FIFA 19](https://github.com/ibuhs/Fifa19iOS) · [FIFA Street](https://github.com/ibuhs/FSTREETiOS) · [FIFA Street 3](https://github.com/ibuhs/FStreet3iOS) · [Fight Night Round 3](https://github.com/ibuhs/FightNight3iOS) · [NCAA Football 14](https://github.com/ibuhs/NCA14iOS) · [Skate 3](https://github.com/ibuhs/Skate3iOS) · [WWE 2K17](https://github.com/ibuhs/WWE2K17iOS) |
 | **Action** | [Captain America: Super Soldier](https://github.com/ibuhs/CaptainAmericaiOS) · [Devil May Cry 4](https://github.com/ibuhs/DevilMayCry4iOS) · [Green Lantern: Rise of the Manhunters](https://github.com/ibuhs/LanterniOS) · [Harry Potter and the Deathly Hallows: Part 1](https://github.com/ibuhs/HPDH1iOS) · [Harry Potter and the Deathly Hallows: Part 2](https://github.com/ibuhs/HPDH2iOS) · [Iron Man](https://github.com/ibuhs/ironManiOS) · [Iron Man 2](https://github.com/ibuhs/IronMan2iOS) · [Peter Jackson's King Kong](https://github.com/ibuhs/KongiOS) · [Pirates of the Caribbean: At World's End](https://github.com/ibuhs/PiratesAtWorldsEndiOS) · [Spider-Man: Shattered Dimensions](https://github.com/ibuhs/SpidermanSDiOS) · [Splinter Cell: Blacklist](https://github.com/ibuhs/SplinterCellBlacklistiOS) · [The Evil Within](https://github.com/ibuhs/EvilWithiniOS) · [X-Men Origins: Wolverine](https://github.com/ibuhs/WolverineiOS) · [X-Men: The Official Game](https://github.com/ibuhs/XMenOfficialGameiOS) |
-| **Role-playing** | [Fallout 3](https://github.com/ibuhs/Fallout3iOS) · [Marvel: Ultimate Alliance](https://github.com/ibuhs/MarvelUltimateiOS) · Mass Effect 2 · [Mass Effect 3](https://github.com/ibuhs/MEffect3iOS) |
+| **Role-playing** | [Fallout 3](https://github.com/ibuhs/Fallout3iOS) · [Marvel: Ultimate Alliance](https://github.com/ibuhs/MarvelUltimateiOS) · Mass Effect 2 · [Mass Effect 3](https://github.com/ibuhs/MEffect3iOS) · [The Last Remnant](https://github.com/ibuhs/LastRemnantiOS) |
 | **Racing** | [Forza Horizon 2](https://github.com/ibuhs/Horizon2iOS) · [Need for Speed Rivals](https://github.com/ibuhs/RivalsiOS) · [Need for Speed: Most Wanted](https://github.com/ibuhs/NFSMWiOS) · [Need for Speed: The Run](https://github.com/ibuhs/NFSRuniOS) |
 | **Fighting** | [Injustice: Gods Among Us](https://github.com/ibuhs/InjusticeiOS) · [Marvel vs. Capcom 3](https://github.com/ibuhs/MVC3) · [Mortal Kombat](https://github.com/ibuhs/MKombatiOS) · [Naruto Shippuden: Ultimate Ninja Storm Revolution](https://github.com/ibuhs/NarutoStormRevolutioniOS) · [Tekken 6](https://github.com/ibuhs/TKNiOS) |
 | **Adventure** | [Harry Potter and the Half-Blood Prince](https://github.com/ibuhs/HPHBPiOS) · [Harry Potter and the Order of the Phoenix](https://github.com/ibuhs/HPOPiOS) · [LEGO Harry Potter: Years 1-4](https://github.com/ibuhs/LegoHarryPotter14iOS) · [LEGO Harry Potter: Years 5-7](https://github.com/ibuhs/LegoHarryPotter57iOS) · [Prince of Persia: The Forgotten Sands](https://github.com/ibuhs/POPTFSiOS) · [The Chronicles of Narnia: Prince Caspian](https://github.com/ibuhs/PrinceCaspianiOS) |
@@ -177,7 +194,6 @@ These ports are not in Xenith's library. Each is an **app of its own**, made the
 | [**Halo 4**](https://github.com/ibuhs/Halo4iOS) | Not played there. About 30 FPS on a Mac | Unfinished: opening Infinity sometimes crashes |
 | [**Halo: Reach**](https://github.com/ibuhs/HaloReachiOS) | 28.4 FPS on average after the menus on a hot phone | Unfinished: the picture breaks up in three later missions |
 | [**Halo Wars**](https://github.com/ibuhs/HaloWarsiOS) | 29.1 to 30.0 FPS in menus and film, 29.2 as the first mission starts | Played for 89 seconds |
-| [**The Last Remnant**](https://github.com/ibuhs/LastRemnantiOS) | 29 to 30 FPS in the title and opening film | Played up to the first battle |
 | [**The Lord of the Rings: Conquest**](https://github.com/ibuhs/LOTRConquestiOS) | 29.6 to 30 FPS | Played for 2 minutes |
 | [**The Lord of the Rings: The Battle for Middle-earth II**](https://github.com/ibuhs/BattleForMiddleEarth2iOS) | 30 FPS as the first mission starts | Played for under 2 minutes |
 | [**The Lord of the Rings: War in the North**](https://github.com/ibuhs/WarInTheNorthiOS) | 30 FPS, and 15.7 to 27.5 while new shaders are built | Played in Bree, the start of the story |
@@ -202,7 +218,6 @@ These Nintendo Switch games run on another engine, [NX 18](https://github.com/ke
 | [**EA SPORTS FC 27**](https://github.com/ibuhs/FC27iOS) | 58.9 FPS on average on a slightly warm phone, 30.0 on a hot one | None |
 | [**Hogwarts Legacy**](https://github.com/ibuhs/HogwartsiOS) | 54.7 FPS on average on a warm phone, 27.8 on a hot one | 27 |
 | [**Hyrule Warriors: Age of Calamity**](https://github.com/ibuhs/AgeOfCalamityiOS) | 59 to 60 FPS for most of a short session on a cool phone | 126 |
-| [**LEGO Harry Potter Collection**](https://github.com/ibuhs/LegoHarryPotterCollectioniOS) | 60 FPS on a cool phone | 2 |
 | [**Mario Kart World**](https://github.com/ibuhs/MarioKartWorldiOS) (Switch 2) | 54.1 FPS on average on a warm phone, a steady 30 on a hot one | None |
 | [**Need for Speed: Hot Pursuit Remastered**](https://github.com/ibuhs/HotPursuitRemasterediOS) | 59.9 FPS on average on a warm phone | None |
 | [**Pokémon Pokopia**](https://github.com/ibuhs/PokopiaiOS) (Switch 2) | Played for 14 minutes on a warm phone. 59 to 60 FPS on a Mac | None |
@@ -230,17 +245,18 @@ Xenith is experimental. What has been measured so far:
 | PlayStation 2 | Five discs imported on an iPhone Duo, each with its cover. Starting a game turned JIT on through the Xbox 360 emulator's pairing in about 2 seconds |
 | Wii U | New Super Mario Bros. U on an iPhone Duo with EspressU, JIT turned on through the Xbox 360 emulator's pairing. An 8.5-minute session on a cool phone, with an 8BitDo controller: 59.9 FPS on average, 100 of 103 measurements at 59.5 or more, lowest 48.3. The touch controls were also used. Ending a game by installing a new build counts for EspressU as a failed run, and after two it keeps a game on one CPU core: in a 2-minute session after that, 51.1 FPS on average, lowest 24.5 |
 | GameCube and Wii | New Super Mario Bros. Wii (Wii) and Super Smash Bros. Melee (GameCube) on an iPhone Duo with DolphiniOS, in sessions of 14 seconds to 1.5 minutes, each returning to the library. Title and menu screens at 59.3 to 60.0 FPS on Dolphin's own counter. JIT turned on through the Xbox 360 emulator's pairing; the debugger prepared the code region below 8 GB, 96 to 256 MB depending on the launch, in 66 to 144 ms per 64 MB piece |
-| Size | The app with all 74 ports, 22 Switch games and the six emulators is 10.5 GB, without discs: the ports take about 6 GB, the Switch games 3.7 GB, the emulators about 0.35 GB. A disc image is 7.8 to 8.7 GB |
+| Size | The app with all 75 ports, 22 Switch games and the six emulators is 10.5 GB, without discs: the ports take about 6 GB, the Switch games 3.7 GB, the emulators about 0.35 GB. A disc image is 7.8 to 8.7 GB |
 
 ### Known issues
 
 - Some memory stays in use after a game ends: 479 MB after a 93-second session of Grand Theft Auto V on an iPhone Duo.
 - Battlefield 3 crashed once on macOS while loading its first mission. Three later starts were fine, and the cause is not yet diagnosed.
 - Remote Play has no sound while the app is in the background.
-- Upright play, the linked folder and the save backup do not cover Nintendo Switch games, or games played with an emulator.
+- Upright play, the linked folder, the Game Menu and Xenith's controls do not cover Nintendo Switch games, or games played with an emulator. Those have their own settings.
+- A frame limit slows down games that count time in pictures. Choose Off there.
 - On a two-screen iPhone, EspressU's own external-display mode (the Wii U TV picture on the second screen) is off in Xenith, as its touch controls and Menu stayed on the other screen. It can be turned on again in EspressU's settings.
 - On an iPhone Duo held sideways, the screen's safe area is 84 points wider on one side, and DolphiniOS's touch controls on that side stood that far in from the edge.
-- Once, the GameCube and Wii emulator found no room below 8 GB for the JIT's code and the app ended. Xenith now takes one room there when it starts and shares it between the GameCube and Wii and Wii U emulators; without room it asks to restart it instead of starting the game.
+- Once, the GameCube and Wii emulator found no room below 8 GB for the JIT's code and the app ended. Xenith now takes one room there when it starts, which all emulators use in turn; without room it asks to restart it instead of starting the game.
 - Compressed archives (`.7z`, `.zip`, `.rar`) have to be unpacked before importing.
 
 ## How it works
@@ -264,7 +280,7 @@ Every game is its own library inside the app, linked from the code its port has 
 
 | Folder | Contents |
 | --- | --- |
-| [ios-app](ios-app) | The library, importer, storage, saves and settings |
+| [ios-app](ios-app) | The library, importer, storage, saves, Game Menu, controls and settings |
 | [game-host](game-host) | What Xenith adds to each game: the way back, upright play, its own settings |
 | [metal-driver](metal-driver) | The Metal driver the games share, with its renderer patches |
 | [runtime-patches](runtime-patches) | Patches to Xenith's own copy of the ReXGlue runtime |
@@ -277,7 +293,7 @@ Every game is its own library inside the app, linked from the code its port has 
 
 ## Build
 
-You do not need all 74 ports. **Xenith builds with the ones you have**, and one is enough to start.
+You do not need all 75 ports. **Xenith builds with the ones you have**, and one is enough to start.
 
 ### What you need
 
@@ -309,6 +325,8 @@ XENIOS_SOURCE='/path/to/XeniOS' \
 XENIOS_BUILD='/path/to/XeniOS/ios-release-build' \
   metal-driver/build-ios.sh
 ```
+
+`REXGLUE_IOS_LIB_DIR` names the folder of the iOS runtime's libraries if they are not in `out/ios-arm64` of that source.
 
 For renderer work, `REX_METAL_PASS_TIMES=1` makes the driver time and label every render pass ([pass_timer.h](metal-driver/pass_timer.h)); it does nothing otherwise.
 

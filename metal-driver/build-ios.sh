@@ -5,13 +5,14 @@
 #   REXGLUE_SDK     ReXGlue 0.13.1 macOS SDK            (default local/rexglue-sdk)
 #   REXGLUE_SOURCE  patched ReXGlue 0.13.1 source tree, with the iOS runtime built in out/ios-arm64
 #                   (default local/rexglue-source)
+#   REXGLUE_IOS_LIB_DIR  the iOS runtime's libraries, if they are elsewhere
 # The library lands in local/xenios-gpu/ios/.
 set -e
 D=$(cd "$(dirname "$0")" && pwd); L=$(dirname "$D")
 XS=${XENIOS_SOURCE:?set XENIOS_SOURCE to the XeniOS source tree}
 XB=${XENIOS_BUILD:?set XENIOS_BUILD to the XeniOS iOS build tree}
 SDK=${REXGLUE_SDK:-$L/local/rexglue-sdk}; RS=${REXGLUE_SOURCE:-$L/local/rexglue-source}
-G=$L/local/xenios-gpu; REX=$RS/out/ios-arm64; OBJ=$G/ios-objs; LIB=$XB/obj/iOS
+G=$L/local/xenios-gpu; REX=${REXGLUE_IOS_LIB_DIR:-$RS/out/ios-arm64}; OBJ=$G/ios-objs; LIB=$XB/obj/iOS
 mkdir -p "$OBJ" "$G/ios"
 python3 $D/recompile.py $XB $D/shim $OBJ | tail -3
 FLAGS=$(python3 $D/flags.py $XB xenia-gpu ucode.cc)

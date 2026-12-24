@@ -13,6 +13,7 @@
 + (NSString*)gameResources;
 + (NSString*)gameCaches;
 + (NSInteger)launchNumber;
++ (void)openMenu;  // Xenith's menu over the game
 + (void)quitGame;
 + (BOOL)uprightGames;  // on an iPhone Duo
 + (NSInteger)uprightPicture;  // 0 Fit, 1 Fill, 2 Zoom
@@ -38,6 +39,7 @@ static inline NSArray<NSString*>* XenithSearchPaths(NSSearchPathDirectory direct
   return NSSearchPathForDirectoriesInDomains(directory, domain, expand);
 }
 
+// Xenith's menu and the way back to its library.
 UIView* XenithQuitRow(void);
 // The shape of the picture on an upright Duo. Hidden elsewhere.
 UIView* XenithPictureRow(void);

@@ -24,6 +24,7 @@
 
 - (void)section:(NSString*)name note:(NSString*)note;
 - (void)text:(NSString*)text;
+- (void)view:(UIView*)view;  // a picture or chart, nothing to press
 - (void)row:(NSString*)name help:(NSString*)help choices:(NSArray<NSString*>*)choices chosen:(NSInteger)chosen
      action:(void (^)(NSInteger))action;
 // A row that opens something.

@@ -27,6 +27,8 @@ struct Emulator {
 // Loads the emulator parts this build has and reads their games. Call before the library opens.
 void OpenEmulators();
 const std::vector<Emulator>& Emulators();
+// Where the emulator keeps what the player sees in Files, saves included.
+std::filesystem::path EmulatorFolder(const Emulator& emulator);
 
 inline bool IsEmulated(const Game& game) { return !game.emulator.empty(); }
 // The emulators' games that are not also a native port. The addresses stay valid.
@@ -72,5 +74,7 @@ void ReloadEmulatedGames();
 // folder, or a native game's disc, is never deleted. Returns an empty text when it worked; main thread, then
 // ReloadEmulatedGames.
 std::string DeleteEmulatedGame(const Game& game);
+// The file an emulator plays, with the other half of a .cue/.bin pair, for Export.
+std::vector<std::filesystem::path> EmulatedGameFiles(const Game& game);
 
 }  // namespace xenith

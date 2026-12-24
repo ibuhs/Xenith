@@ -409,6 +409,8 @@
     "year": 2013,
     "artFocus": 0.71,
     "image": "GTA V.iso",
+    "secondRenderer": "xenalloy",
+    "originalByDefault": true,
     "playDisc": 2,
     "packages": [
       {
@@ -964,6 +966,23 @@
     "artFocus": 0.5,
     "image": "The Incredible Hulk.iso",
     "playDisc": 1
+  },
+  {
+    "id": "the-last-remnant",
+    "program": "remnant",
+    "title": "The Last Remnant",
+    "genre": "Role-playing",
+    "year": 2008,
+    "artFocus": 0.5,
+    "image": "The Last Remnant.iso",
+    "playDisc": 1,
+    "packages": [
+      {
+        "disc": 2,
+        "whole": true,
+        "saveAs": "The Last Remnant Disc 2.iso"
+      }
+    ]
   },
   {
     "id": "watch-dogs",

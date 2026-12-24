@@ -1,0 +1,200 @@
+--- a/src/xam/xam_user.cpp	2026-12-23 01:26:03
++++ b/src/xam/xam_user.cpp	2026-12-23 01:26:03
+@@ -10,6 +10,7 @@
+  */
+ 
+ #include "xam/xam_state.h"
++#include <cstdlib>
+ #include <cstring>
+ 
+ #include "xam/xam_ui.h"
+@@ -42,6 +43,30 @@
+ 
+ using namespace rex::kernel;
+ 
++namespace {
++
++// Players 2 to 4 of a game on one screen. REX_LOCAL_PLAYERS=<2 to 4> says how many users are signed in: the profile
++// at user 0 and guests with a name and ID of their own, who read its console settings and save nothing. Without it
++// only user 0 is.
++bool IsGuest(u32 user_index) {
++  if (user_index == 0 || user_index >= 4) {
++    return false;
++  }
++  const char* players = std::getenv("REX_LOCAL_PLAYERS");
++  return players && static_cast<int>(user_index) < std::atoi(players);
++}
++
++bool NoSuchUser(u32 user_index) {
++  return user_index != 0 && !IsGuest(user_index);
++}
++
++std::string UserName(u32 user_index) {
++  return IsGuest(user_index) ? "Player " + std::to_string(user_index + 1)
++                             : CurrentXAM().GetUserProfile().GetName();
++}
++
++}  // namespace
++
+ i32 XamUserGetXUID_entry(u32 user_index, u32 type_mask, MappedU64 xuid_ptr) {
+   REX_ASSERT(type_mask == 1 || type_mask == 2 || type_mask == 3 || type_mask == 4 ||
+              type_mask == 7);
+@@ -51,11 +76,11 @@
+   u32 result = kernel::X_E_NO_SUCH_USER;
+   u64 xuid = 0;
+   if (user_index < 4) {
+-    if (user_index == 0) {
++    if (!NoSuchUser(user_index)) {
+       auto& user_profile = CurrentXAM().GetUserProfile();
+       auto type = user_profile.GetType() & type_mask;
+       if (type & (1 | 2 | 4)) {
+-        xuid = user_profile.GetXUID();
++        xuid = user_profile.GetXUID() + user_index;
+         result = kernel::X_E_SUCCESS;
+       }
+     }
+@@ -69,7 +94,7 @@
+ u32 XamUserGetSigninState_entry(u32 user_index) {
+   u32 signin_state = 0;
+   if (user_index < 4) {
+-    if (user_index == 0) {
++    if (!NoSuchUser(user_index)) {
+       auto& user_profile = CurrentXAM().GetUserProfile();
+       signin_state = user_profile.GetSigninState();
+     }
+@@ -94,14 +119,14 @@
+   }
+ 
+   std::memset(info, 0, sizeof(X_USER_SIGNIN_INFO));
+-  if (user_index) {
++  if (NoSuchUser(user_index)) {
+     return static_cast<i32>(kernel::X_E_NO_SUCH_USER);
+   }
+ 
+   auto& user_profile = CurrentXAM().GetUserProfile();
+-  info->xuid = user_profile.GetXUID();
++  info->xuid = user_profile.GetXUID() + user_index;
+   info->signin_state = user_profile.GetSigninState();
+-  rex::string::CopyTruncating(info->name, user_profile.GetName(), rex::CountOf(info->name));
++  rex::string::CopyTruncating(info->name, UserName(user_index), rex::CountOf(info->name));
+   return kernel::X_E_SUCCESS;
+ }
+ 
+@@ -110,12 +135,11 @@
+     return kernel::X_E_INVALIDARG;
+   }
+ 
+-  if (user_index) {
++  if (NoSuchUser(user_index)) {
+     return kernel::X_E_NO_SUCH_USER;
+   }
+ 
+-  auto& user_profile = CurrentXAM().GetUserProfile();
+-  const auto& user_name = user_profile.GetName();
++  const std::string user_name = UserName(user_index);
+   rex::string::CopyTruncating(buffer, user_name, std::min(buffer_len, static_cast<u32>(16)));
+   return kernel::X_E_SUCCESS;
+ }
+@@ -125,7 +149,7 @@
+     return kernel::X_E_INVALIDARG;
+   }
+ 
+-  if (user_index) {
++  if (NoSuchUser(user_index)) {
+     return kernel::X_E_NO_SUCH_USER;
+   }
+ 
+@@ -133,8 +157,7 @@
+     return kernel::X_E_INVALIDARG;
+   }
+ 
+-  auto& user_profile = CurrentXAM().GetUserProfile();
+-  auto user_name = rex::string::ToUTF16(user_profile.GetName());
++  auto user_name = rex::string::ToUTF16(UserName(user_index));
+   rex::string::CopyAndSwapTruncating(buffer, user_name, std::min(buffer_len, static_cast<u32>(16)));
+   return kernel::X_E_SUCCESS;
+ }
+@@ -192,7 +215,7 @@
+     return kernel::X_ERROR_INSUFFICIENT_BUFFER;
+   }
+ 
+-  if (!by_xuid && user_index) {
++  if (!by_xuid && NoSuchUser(user_index)) {
+     if (overlapped) {
+       CurrentTitle().overlapped_dispatcher.Complete(
+           CurrentTitle().membase.HostToGuestVirtual(overlapped),
+@@ -218,7 +241,10 @@
+       u32 setting_id = setting_ids[n];
+       rex::xam::UserProfile::Setting* setting =
+           own_profile ? user_profile.GetSetting(setting_id) : nullptr;
+-      if (own_profile && !setting) {
++      if (setting && !by_xuid && user_index && setting->IsTitleSpecific()) {
++        setting = nullptr;  // what the game stored for player 1 is not a guest's
++      }
++      if (own_profile && !setting && !user_index) {
+         REX_XAM_STUB("XamUserReadProfileSettingsEx setting {:08X}", setting_id);
+       }
+ 
+@@ -270,7 +296,7 @@
+     return kernel::X_ERROR_INVALID_PARAMETER;
+   }
+ 
+-  if (user_index) {
++  if (NoSuchUser(user_index)) {
+     if (overlapped) {
+       CurrentTitle().overlapped_dispatcher.Complete(overlapped.GetGuestAddress(),
+                                                     {.result = kernel::X_ERROR_NO_SUCH_USER});
+@@ -281,7 +307,7 @@
+ 
+   auto& user_profile = CurrentXAM().GetUserProfile();
+ 
+-  for (u32 n = 0; n < setting_count; ++n) {
++  for (u32 n = 0; n < setting_count && !user_index; ++n) {
+     const rex::xam::X_USER_PROFILE_SETTING& setting = settings[n];
+ 
+     auto setting_type = static_cast<rex::xam::UserProfile::Setting::Type>(setting.data.type);
+@@ -333,7 +359,7 @@
+       return kernel::X_ERROR_INVALID_PARAMETER;
+     }
+ 
+-    if (user_index) {
++    if (NoSuchUser(user_index)) {
+       return kernel::X_ERROR_NO_SUCH_USER;
+     }
+   }
+@@ -343,7 +369,7 @@
+ }
+ 
+ u32 XamUserContentRestrictionGetFlags_entry(u32 user_index, MappedU32 out_flags) {
+-  if (user_index) {
++  if (NoSuchUser(user_index)) {
+     return kernel::X_ERROR_NO_SUCH_USER;
+   }
+ 
+@@ -353,7 +379,7 @@
+ 
+ u32 XamUserContentRestrictionGetRating_entry(u32 user_index, [[maybe_unused]] u32 unk1,
+                                              MappedU32 out_unk2, MappedU32 out_unk3) {
+-  if (user_index) {
++  if (NoSuchUser(user_index)) {
+     return kernel::X_ERROR_NO_SUCH_USER;
+   }
+ 
+@@ -384,7 +410,7 @@
+   if (user_index >= 4) {
+     return kernel::X_ERROR_INVALID_PARAMETER;
+   }
+-  if (user_index) {
++  if (NoSuchUser(user_index)) {
+     return kernel::X_ERROR_NO_SUCH_USER;
+   }
+   return 6;
+@@ -399,7 +425,7 @@
+   if (user_index >= 4) {
+     result = kernel::X_ERROR_INVALID_PARAMETER;
+   } else {
+-    if (user_index == 0) {
++    if (!NoSuchUser(user_index)) {
+       auto& user_profile = CurrentXAM().GetUserProfile();
+       if (user_profile.GetSigninState() == 0) {
+         result = kernel::X_ERROR_NOT_LOGGED_ON;

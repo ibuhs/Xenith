@@ -143,6 +143,17 @@ def use_shared_overlay(text: str, file: Path) -> str:
     return text
 
 
+def roomier_panel(text: str, file: Path) -> str:
+    """The settings panel may use more of a large screen (an open iPhone Duo, an iPad) than in the port's own app.
+    It still keeps its distance from the edges, so a phone lying down shows it as before."""
+    if "  [scroll addSubview:content];\n" in text:  # NFS Rivals has fixed sizes
+        text = replace_once(text, "[card.widthAnchor constraintEqualToConstant:450]", "[card.widthAnchor constraintEqualToConstant:680]", str(file))
+        return replace_once(text, "[card.heightAnchor constraintEqualToConstant:425]", "[card.heightAnchor constraintEqualToConstant:620]", str(file))
+    text = replace_once(text, "[card.widthAnchor constraintLessThanOrEqualToConstant:520]", "[card.widthAnchor constraintLessThanOrEqualToConstant:680]", str(file))
+    text = replace_once(text, "[card.heightAnchor constraintLessThanOrEqualToConstant:472]", "[card.heightAnchor constraintLessThanOrEqualToConstant:620]", str(file))
+    return replace_once(text, "  rows.spacing = 5;\n", "  rows.spacing = 9;\n", str(file))
+
+
 def with_game_hooks(hooks: str, file: Path) -> str:
     """Xenith's version of guest_hooks.mm (the pause in the background), after the game's own hooks."""
     own, _, rest = file.read_text(encoding="utf-8").partition("#import <UIKit/UIKit.h>\n")
@@ -178,6 +189,7 @@ def stage_sources(game: dict, port: Path) -> list[Path]:
         elif file.name == "game_settings.mm":
             text = file.read_text(encoding="utf-8")
             rows = "content" if "  [scroll addSubview:content];\n" in text else "rows"
+            text = roomier_panel(text, file)
             write(target, replace_once(text, f"  [scroll addSubview:{rows}];\n",
                                        f"  [scroll addSubview:{rows}];\n"
                                        f"  [{rows} addArrangedSubview:XenithQuitRow()];\n"
@@ -337,7 +349,8 @@ def licenses() -> list:
                  "XenithWiiU": "Wii U Emulator (EspressU)",
                  "XenithWii": "GameCube and Wii Emulator (DolphiniOS)",
                  "XenithPSP": "PSP Emulator (PPSSPP)",
-                 "XenithMeloNX": "Switch Emulator (MeloNX)"}.get(part.stem, part.stem)
+                 "XenithMeloNX": "Switch Emulator (MeloNX)",
+                 "XenithRetro": "NES, SNES and Game Boy Emulators (libretro)"}.get(part.stem, part.stem)
         listing = part / "Acknowledgements.json"
         if listing.is_file():
             entries = json.loads(listing.read_text(encoding="utf-8"))

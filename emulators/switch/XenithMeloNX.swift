@@ -225,7 +225,7 @@ public final class XenithMeloNX: NSObject, XenithEmulatorPart {
         }
         // MeloNX has no interpreter: without the code region a game does not start.
         guard XenithMeloNXJITBorrow(jitWant, jitLeast) > 0 else {
-            fail(path, "There is no room for MeloNX's JIT this time. Close Xenith completely and open it again, then start this game first.")
+            fail(path, "There is no room for MeloNX's JIT. Close Xenith completely, open it again and start the game once more.")
             return
         }
         guard let ask = host?.emulatorNeedsJIT else {

@@ -14,6 +14,7 @@ a game's settings, its in-game menu).
 | GameCube and Wii | [`wii`](wii) | DolphiniOS (Dolphin) | [`wii/DolphiniOS`](wii/DolphiniOS), a copy of [dolphin-ios-revamped](https://github.com/bward-dev1/dolphin-ios-revamped), a fork of DolphiniOS |
 | PSP | [`psp`](psp) | PPSSPP | [`psp/PPSSPP`](psp/PPSSPP), a copy of [PPSSPP](https://github.com/hrydgard/ppsspp) |
 | Nintendo Switch | [`switch`](switch) | MeloNX (Ryujinx) | [`switch/MeloNX`](switch/MeloNX), a copy of [MeloNX](https://starforgejo.dev/projects/MeloNX) |
+| NES, SNES, Game Boy, Color and Advance, Nintendo DS and 3DS, PlayStation, Mega Drive, Master System, Game Gear, PC Engine, arcade | [`retro`](retro) | Libretro cores | [`retro`](retro), Xenith's own; the cores are not included |
 
 Xenith shows each emulator under the name of the project it comes from (`kKnown` in `ios-app/emulators.mm`), so the Xbox
 360 one is **XeniOS** in the library and in Settings, the PlayStation 2 one **ARMSX2**, the Wii U one **EspressU** and
@@ -134,45 +135,42 @@ emulator's caches stay.
 
 ## JIT, shared
 
-All the emulators use JIT, which on an iPhone means a debugger attached to the app. The Xbox 360 part has the means:
+All the emulators but those of the older consoles use JIT, which on an iPhone means a debugger attached to the app. The Xbox 360 part has the means:
 the pairing, the on-device VPN and the helper extension. Rather than a second set, a part that needs JIT asks Xenith
 (`emulatorNeedsJIT:` in [`XenithEmulatorPart.h`](XenithEmulatorPart.h)), and Xenith asks the part that declares
 `providesJIT`. That part attaches the debugger and answers once it is attached; the asking emulator then prepares
 its own code region with the debugger's help and lets it go. So the pairing is made once, in XeniOS's settings, and
 serves all of them.
 
-Two things the PlayStation 2 part changes in ARMSX2 for this:
+**One room, one emulator at a time.** On iOS 27 the debugger reaches no higher than 8 GB, and what it has prepared can be
+neither unmapped nor mapped over while the app runs (the kernel answers "Permission denied"). The space there is short:
+the app's own images start at 4 GB, the system's shared cache at about 6 GB. Up to version 88 each emulator had a share
+of its own for the session, and after a few of them there was none left for the next.
 
-- **When JIT counts as available.** ARMSX2 trusts the process's "debugged" flag, which stays set after the Xbox 360
-  emulator had JIT. Preparing a region then, with no debugger attached, ends the app. The part counts JIT as
-  available only while Xenith's helper is attached for it, or once its region is registered.
-- **Where the code region goes.** StikDebug drops the high bits of the region's address on iOS 27, so the region is
-  placed below 8 GB, in room reserved when the part loads, and given back to that room when ARMSX2 frees it.
+Prepared memory can be written, though, through a second, writable mapping of the same pages. So Xenith has one room of
+at most 512 MB, taken as it starts, before the parts load and fill the space, and every emulator's code region begins at
+the room's start (`ios-app/jit_room.cpp`):
 
-The Wii U part has the same problem with more room to find. Cemu's recompiler asks for one large arena and, beside
-it, a few small regions. Below 8 GB the app's own images start at 4 GB, the system's shared cache at about 6 GB, and
-ARMSX2 keeps 320 MB of its own, so the room left changes from launch to launch. The part's changes to the core
-(`wiiu/stage.py`):
+- `XenithJITRoomBorrow` gives an emulator its region: as much as it asks for, down to the least it can run with. It gets
+  the same one again later in the session.
+- `XenithJITRoomPrepare` has the debugger prepare what no emulator had prepared before, in 64 MB pieces, each answer
+  checked. Once the whole region is prepared, a game needs no debugger.
+- Before another emulator's turn, the code the last one left there is put aside and what the next one had there is put
+  back (`JITRoomTurn`; only pages that are not empty), so an emulator finds its code where it left it.
 
-- **A room of the size that fits.** On its first game, the part asks Xenith for its share of the JIT room (below) and
-  reserves 16 MB of its own for the small regions. The arena takes the size of that share; Cemu already tries
-  smaller arenas in turn.
-- **Prepared in pieces.** The debugger prepares the arena in 64 MB pieces, each in about 70 to 95 ms on an iPhone Duo,
-  and the small regions' room once, when the first one is asked for.
-- **Never a region the debugger places itself.** Asked to choose, StikDebug puts it above 8 GB, where on iOS 27 it
-  never answers and the game hangs on its loading screen. With no room, the part says so in the report and the
-  arena gets no JIT memory rather than an address the debugger cannot use.
+`tools/jit_room_test.cpp` plays 60 turns of eight emulators in changing order on a Mac, runs the code each one wrote, and
+checks that every piece is asked for once. The parts call the room through [`XenithJITRoom.h`](XenithJITRoom.h). The log
+has a line starting with `JIT room:` for each step.
 
-**One room, shared out.** GameCube and Wii and Wii U both need their code below 8 GB, and the room there is used up
-quickly: the app's images, the system's shared cache, ARMSX2's 320 MB. Code the debugger has prepared can be
-neither unmapped nor mapped over again on iOS 27 (the kernel answers "Permission denied"), so a room cannot be lent
-to one emulator and then to the next. Xenith therefore takes one room, as it starts, before the parts load and
-fill the space: the top of the largest free gap between 4 and 8 GB, at most 1024 MB, leaving 640 MB below it for the
-parts' libraries and ARMSX2's region (`TakeJITRoom` in `ios-app/emulators.mm`). On an iPhone Duo that gave rooms of 608
-to 912 MB. It hands out shares of it (`XenithJITRoomBorrow`): GameCube and Wii up to 288 MB in 16 MB steps, Wii U up
-to 256 MB in 128 MB steps, PSP 64 MB in 16 MB steps, Switch up to 512 MB in 64 MB steps, each keeping back the
-smallest share the others need (96, 128, 32 and 128 MB) until they have asked. A part asks on its first game and
-keeps its share for the session, so all of them can be played in one session.
+What the parts change for it:
+
+- **PlayStation 2.** ARMSX2 trusts the process's "debugged" flag, which stays set after another emulator had JIT.
+  Preparing a region then, with no debugger attached, ends the app. The part counts JIT as available only while
+  Xenith's helper is attached for it, or once its region is prepared.
+- **Wii U.** Cemu asks for one large arena and, beside it, a few small regions, for which 16 MB of its region are kept.
+  Cemu already tries smaller arenas in turn.
+- **Never a region the debugger places itself.** Asked to choose, StikDebug puts it above 8 GB, where on iOS 27 it never
+  answers and the game hangs on its loading screen.
 
 Every step is written to EspressU's report (`Documents/Emulators/Wii U/Logs/EspressU-Report.txt`), lines starting
 with `JIT:`, and a watchdog writes a line every 5 seconds while the debugger has not answered.
@@ -247,7 +245,7 @@ the part in Xenith's `Frameworks` folder.
 
 What the part changes in DolphiniOS, besides its settings, bundle and folders (`wii/stage.py`):
 
-- its code region is placed below 8 GB, in its share of Xenith's JIT room (see "One room, shared out"), from 96 to
+- its code region is placed below 8 GB, in Xenith's JIT room (see "One room, one emulator at a time"), from 96 to
   288 MB, asked for on its first game and kept for the session. The ARM JIT's four code spaces (64 MB each in DolphiniOS) take a quarter of it, less 32 MB
   for the vertex loaders, in 16 MB steps. The debugger prepares the room in 64 MB pieces with StikJIT's universal
   script, as for the other parts, in place of DolphiniOS's own `brk #0x69` script, and is let go after;
@@ -280,6 +278,84 @@ console's tab, with the cover DolphiniOS fetches from GameTDB. A game imported w
 when it lies outside Xenith's folder. DolphiniOS's own screens are used for its settings, a game's properties and its
 in-game bar (pull down from the top: **Stop** ends the game and returns to the library).
 
+## The small consoles' part
+
+`retro/build.sh iphoneos <out>` builds the part for NES, SNES, Game Boy, Game Boy Color, Game Boy
+Advance, Nintendo DS, Nintendo 3DS, PlayStation, Mega Drive, Master System, Game Gear, PC Engine and arcade machines, all of it
+Xenith's own code around libretro cores, each a framework of its own next to it. The first of each console is used
+unless the player chooses another in the game's menu:
+
+| Console | Cores |
+|---|---|
+| NES | Nestopia, Bismuth |
+| SNES | bsnes, Snes9x, Mesen-S |
+| Game Boy, Game Boy Color | mGBA, Gambatte, VBA-M, Mesen-S |
+| Game Boy Advance | mGBA, VBA-M, gpSP |
+| Nintendo DS | melonDS DS, DeSmuME |
+| Nintendo 3DS | Azahar |
+| PlayStation | PCSX-ReARMed, Beetle PSX HW |
+| Mega Drive | ClownMDEmu, PicoDrive |
+| Master System, Game Gear | Gearsystem, PicoDrive |
+| PC Engine, PC Engine CD | Beetle PCE |
+| Arcade | FinalBurn Neo, MAME (the first that knows the set) |
+
+Not in this repository, and taken from `local/emulators/retro`:
+
+- `cores`: the cores' iOS builds, `<name>.libretro.framework`. Nestopia, bsnes and mGBA have to be there.
+- `manic`: the console skins, shaders, palettes and icons of [Manic EMU](https://github.com/Manic-EMU/ManicEMU)
+  (AGPL-3.0), and in `System` the arcade cores' cheat files. Without them the part has only Xenith's plain layout and no shaders or palettes.
+- `librashader`: the static library that runs the shaders, built from [librashader](https://github.com/SnowflakePowered/librashader).
+
+| File | What it holds |
+|---|---|
+| `player.mm` | a game's thread, the core's callbacks, sound, saves, states, rewind, speed, cheats |
+| `discs.mm` | discs, arcade sets and system files: what they are, and their import; `arcade.tsv` lists the sets, `libchdr/` reads `.chd` |
+| `hardware.mm` | Vulkan, through MoltenVK, for Azahar and Beetle PSX; `vulkan/` holds its headers |
+| `senses.mm` | motion sensors, the microphone, and the code region of the DS and 3DS cores |
+| `picture.mm` | the picture on Metal, and librashader's shaders |
+| `controls.mm` | skins (`.manicskin`, `.deltaskin`), Xenith's layout, extra buttons, the editor |
+| `menu.mm` | the menu over a game and its pages; the library's settings page is made of the same |
+| `settings.mm` | settings for a console, and for one game over them |
+| `netplay.mm`, `achievements.mm` | two players in one network; RetroAchievements through `rcheevos` |
+| `XenithRetro.mm` | the part itself: consoles, files, the window, controllers |
+
+A core runs on a thread of its own, paced by the console's own frame rate; the sound's speed gives way by up to half a
+percent to stay in step. Games are in `Documents/Emulators/Retro Consoles/ROMs`, cartridge saves in `Saves/<console>`,
+save states in `States/<console>`; cores share a game's save, and each has its own states. Most cores show the
+cartridge's memory, which is written within two seconds of a change. bsnes does not: it writes its save only when a game
+is unloaded, so the part unloads the game and puts it back where it was each time the menu opens or Xenith leaves the
+screen.
+
+In netplay both devices run the game and send each other only the buttons, three frames ahead. The one that joins starts
+from the other's state. Every 120 frames they compare the console's memory, and the first sends its state again if it
+differs.
+
+**Two screens.** The DS and 3DS cores draw both screens into one picture; the part cuts it in two and puts each where the
+skin has it, or side by side, above each other, or alone with Xenith's own controls. The lower one takes touches. 3DS
+games have to be decrypted, and Azahar has to be told where the screens go at the resolution chosen, or its picture has
+one pixel for each of the console's.
+
+**JIT for the DS and 3DS.** melonDS DS and Azahar ask the system for executable memory and tell the debugger themselves.
+`core_jit.py` changes the copies of the two cores as the part is built: their calls go to Xenith's room instead (16 MB
+and 256 MB), and their own `brk` instructions are taken out. It stops when a core is not the one it knows. Without JIT,
+or with it turned off in the game's menu, both cores interpret, as DeSmuME always does here.
+
+**Discs and arcade sets** are in folders of their own, `ROMs/ps1`, `ROMs/pce` and `ROMs/arcade`, as their endings belong to no
+one console. A disc of several files has a folder, which goes when the game is deleted. The cores read these games from the
+file, so the part never has them in memory. The consoles' own files are in `Documents/System/<console>` of the part.
+
+What the new cores need of the part:
+
+- FinalBurn Neo is started once in a session and kept, as a second start ends the app. MAME is shut down after every game:
+  a second game without that stands still.
+- PCSX-ReARMed asks to be traced (`ptrace(PT_TRACE_ME)`) as it starts. Then a signal stops the app for good instead of ending
+  it, and no debugger can be attached for the other emulators' JIT. `core_trace.py` takes that one call out of the copy.
+- Beetle PCE has no controller plugged in until it is told so.
+- Beetle PSX draws into 16-bit Vulkan images, which `hardware.mm` widens. Its own JIT is off.
+
+The cores' licenses are in `retro/licenses`. Snes9x, Bismuth, FinalBurn Neo and PicoDrive do not allow commercial use, and Snes9x's terms do not go
+with the GPL's in one distributed app: leave any out of `cores` and the part does without it.
+
 ## The PSP part
 
 `psp/build.sh` builds PPSSPP's own iOS app with its CMake project and Ninja, as PPSSPP's README gives it, then links
@@ -293,7 +369,7 @@ memory stick is `Documents/Emulators/PSP`, and it registers no external display 
 as one).
 
 JIT is all Xenith's. PPSSPP's own tricks for it (a ptrace child, the "debugged" flag) never run. On its first game of
-a session the part takes its 64 MB share of the room, asks Xenith for the debugger, has it prepare the share, maps it a
+a session the part takes its region of the room (64 MB), asks Xenith for the debugger, has it prepare the region, maps it a
 second time as writable memory and lets the debugger go. All of PPSSPP's executable memory then comes from that
 region: its two MIPS JITs (24 MB each, the PSP's CPU and its media engine) and its vertex decoder JIT, which write
 through the writable address and run at the other (PPSSPP's Switch build works the same way). No memory protection
@@ -323,9 +399,9 @@ core had ignored the folder it was given and used the app's `Documents`; `stage.
 it. Keys come as `prod.keys` and `title.keys` or in the `.zip` they came in; the part reads each and refuses a file
 that is neither. Firmware is installed by MeloNX from a `.zip`, a folder or an `.xci`.
 
-JIT is Xenith's. On its first game the part asks for its share of the room (up to 512 MB), has the debugger prepare it
+JIT is Xenith's. On its first game the part asks for its region of the room (up to 512 MB), has the debugger prepare it
 in 64 MB pieces, maps it a second time as writable memory and lets the debugger go. MeloNX's code cache
-(`DualMappedJitAllocator`) then takes its blocks from that region (`XenithMeloNXJITTake`), 16 MB less than the share
+(`DualMappedJitAllocator`) then takes its blocks from that region (`XenithMeloNXJITTake`), 16 MB less than all of it
 for its other small regions. `stage.py` stops the core from asking StikDebug to detach, which Xenith has already done.
 
 A game is left with a tab halfway down the left edge (the first tap opens it, the second returns to the library) or

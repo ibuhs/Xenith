@@ -13,7 +13,8 @@ std::vector<Game> LoadCatalog(NSString* path) {
   for (NSDictionary* entry in entries) {
     Game game{.id = Text(entry[@"id"]), .app = Text(entry[@"app"]), .launch = Text(entry[@"launch"]), .console = entry[@"app"] ? Text(entry[@"console"]) : "xbox360", .title = Text(entry[@"title"]), .genre = Text(entry[@"genre"]),
               .year = [entry[@"year"] intValue],
-              .art_focus = entry[@"artFocus"] ? [entry[@"artFocus"] doubleValue] : 0.5, .second_renderer = Text(entry[@"secondRenderer"]), .image = Text(entry[@"image"]),
+              .art_focus = entry[@"artFocus"] ? [entry[@"artFocus"] doubleValue] : 0.5, .second_renderer = Text(entry[@"secondRenderer"]),
+              .original_by_default = [entry[@"originalByDefault"] boolValue] == YES, .image = Text(entry[@"image"]),
               .title_id = Text(entry[@"titleId"]), .version = Text(entry[@"version"]),
               .play_disc = [entry[@"playDisc"] intValue]};
     game.native = [entry[@"native"] boolValue] == YES;

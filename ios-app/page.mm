@@ -142,6 +142,10 @@
   [_rows addArrangedSubview:[self inset:label]];
 }
 
+- (void)view:(UIView*)view {
+  [_rows addArrangedSubview:[self inset:view]];
+}
+
 - (UIStackView*)name:(NSString*)name line:(NSString*)line {
   UILabel* title = style::Label(style::Text(16, UIFontWeightMedium), UIColor.whiteColor, 0);
   title.text = name;
@@ -220,7 +224,13 @@
   ]];
   control.isAccessibilityElement = YES;
   control.accessibilityTraits = UIAccessibilityTraitButton;
-  control.accessibilityLabel = [@[ name, line ?: @"", value ?: @"" ] componentsJoinedByString:@", "];
+  NSMutableArray<NSString*>* spoken = [NSMutableArray arrayWithObject:name];
+  for (NSString* part in @[ line ?: @"", value ?: @"" ]) {
+    if (part.length) {
+      [spoken addObject:part];
+    }
+  }
+  control.accessibilityLabel = [spoken componentsJoinedByString:@", "];
   UIAction* open = [UIAction actionWithHandler:^(UIAction*) { action(); }];
   [control addAction:open forControlEvents:UIControlEventTouchUpInside];
   [control addAction:open forControlEvents:UIControlEventPrimaryActionTriggered];

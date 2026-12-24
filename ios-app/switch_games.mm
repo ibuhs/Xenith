@@ -253,6 +253,16 @@ void RemoveSwitchData(const Game& game) {
   }
 }
 
+std::vector<fs::path> SwitchExportFiles(const Game& game) {
+  std::vector<fs::path> files = SwitchData(game);
+  std::erase_if(files, [](const fs::path& path) {
+    std::string name = path.filename().string();
+    std::ranges::transform(name, name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    return name == "temp";
+  });
+  return files;
+}
+
 NSURL* SwitchLog() { return [NSURL fileURLWithPath:Str((Root() / "log.txt").string())]; }
 
 void SetSwitchEvents(SwitchEvents events) { g_events = std::move(events); }

@@ -79,7 +79,9 @@ endif ()
 # The runtime has its own operator new and delete. The system's C++ library only uses them too when
 # the main program defines them; a port gets that from the game's code in it, this app has none.
 add_executable(xenith MACOSX_BUNDLE main.mm host.mm library.mm app_page.mm added_apps.mm play_time.mm page.mm settings.mm storage.mm dialogs.mm
-  linked_folder.mm save_backup.mm controller_input.mm catalog.mm switch_games.mm emulators.mm importer.cpp game_files.cpp save_archive.cpp
+  linked_folder.mm save_backup.mm controller_input.mm catalog.mm switch_games.mm emulators.mm jit_room.cpp importer.cpp game_files.cpp save_archive.cpp save_sets.cpp save_history.mm
+  play_menu.mm controls_page.mm achievements.mm pads.cpp pad_rules.cpp
+  statistics.mm performance.cpp collections.mm launch_requests.mm import_page.mm
   "${REXGLUE_SDK}/lib/cmake/rexglue/rexglue_host_alloc_stub.cpp")
 set_target_properties(xenith PROPERTIES
   MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
@@ -87,8 +89,9 @@ set_target_properties(xenith PROPERTIES
   INSTALL_RPATH "@executable_path/Frameworks")
 target_include_directories(xenith PRIVATE "${REXGLUE_IOS_SOURCE}/include" "${REXGLUE_SDK}/include"
   "${REXGLUE_IOS_SOURCE}/thirdparty/sdl3/include")
+target_compile_definitions(xenith PRIVATE REX_PHYSICAL_OFFSET_IN_CODE=1)  # as the runtime was built
 target_link_libraries(xenith PRIVATE ${linked} "-framework Foundation" "-framework UIKit"
-  "-framework CoreGraphics" "-framework QuartzCore" "-framework GameController" "-framework UniformTypeIdentifiers" "-framework PhotosUI" z)
+  "-framework CoreGraphics" "-framework QuartzCore" "-framework GameController" "-framework UniformTypeIdentifiers" "-framework PhotosUI" "-framework CoreSpotlight" "-framework Intents" "-framework CoreMotion" z)
 
 add_library(xenith_remoteio SHARED remoteio.mm)
 set_target_properties(xenith_remoteio PROPERTIES OUTPUT_NAME rexapu-remoteio INSTALL_RPATH "@loader_path")

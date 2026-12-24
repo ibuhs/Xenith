@@ -28,6 +28,10 @@ void AnswerWithController(UIAlertController* alert, PadButton button);
 NSString* WithControllerHint(NSString* message, NSString* yes, NSString* no);
 
 // `picked` is not called when the player cancels.
-void PickFiles(UIViewController* from, NSArray<UTType*>* types, bool several, void (^picked)(NSArray<NSURL*>* urls));
+// `cancelled` runs when the page was closed without a choice.
+void PickFiles(UIViewController* from, NSArray<UTType*>* types, bool several, void (^picked)(NSArray<NSURL*>* urls),
+               void (^cancelled)(void) = nil);
 void SaveFile(UIViewController* from, NSURL* file);
+// Copies files or folders to where the player chooses in the Files app; `ended` runs after the copy or a cancel.
+void ExportFiles(UIViewController* from, NSArray<NSURL*>* files, void (^ended)(void));
 void ShareFiles(UIViewController* from, NSArray<NSURL*>* files);
