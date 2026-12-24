@@ -121,7 +121,7 @@ Xenith also runs Nintendo Switch games that you build yourself from your own fil
 
 A Switch game already is ARM64 code, so it runs directly on the phone. The engine is [nxnative](https://github.com/seedds/nxnative) with the changes of [NX2Apple](https://github.com/LNPANDY/NX2Apple) and a few of our own. [switch/ports](switch/ports/README.md) explains how to build a game. **Remove Game Data** on a game's page frees its data and compiled shaders and keeps its saves, cheats and settings.
 
-Seventeen more Switch games are ready to build as apps of their own: [Switch games as their own apps](#switch-games-as-their-own-apps).
+Twenty more Switch games are ready to build as apps of their own: [Switch games as their own apps](#switch-games-as-their-own-apps).
 
 Switch games you dumped yourself can also be played with the MeloNX emulator, below; they sit in the same tab with the **Emulated** ribbon.
 
@@ -192,6 +192,7 @@ These Nintendo Switch games run on another engine, [NX 18](https://github.com/ke
 
 | Game | On an iPhone Duo | Built-in cheats |
 | --- | --- | --- |
+| [**Assassin's Creed III Remastered**](https://github.com/ibuhs/AssassinsCreed3RemasterediOS) (with Liberation) | 59.1 FPS on average on a warm phone | None |
 | [**Crysis 2 Remastered**](https://github.com/ibuhs/Crysis2RemasterediOS) | 59.5 FPS on average on a warm phone, 29.9 on a hot one | 4 |
 | [**Crysis 3 Remastered**](https://github.com/ibuhs/Crysis3RemasterediOS) | 59.8 FPS on average on a cool to warm phone, 39.6 then 29.5 on a hot one | 6 |
 | [**Crysis Remastered**](https://github.com/ibuhs/CrysisRemasterediOS) | 30.0 FPS on average on a hot phone | 13 |
@@ -202,6 +203,7 @@ These Nintendo Switch games run on another engine, [NX 18](https://github.com/ke
 | [**Hogwarts Legacy**](https://github.com/ibuhs/HogwartsiOS) | 54.7 FPS on average on a warm phone, 27.8 on a hot one | 27 |
 | [**Hyrule Warriors: Age of Calamity**](https://github.com/ibuhs/AgeOfCalamityiOS) | 59 to 60 FPS for most of a short session on a cool phone | 126 |
 | [**Mario Kart World**](https://github.com/ibuhs/MarioKartWorldiOS) (Switch 2) | 54.1 FPS on average on a warm phone, a steady 30 on a hot one | None |
+| [**Need for Speed: Hot Pursuit Remastered**](https://github.com/ibuhs/HotPursuitRemasterediOS) | 59.9 FPS on average on a warm phone | None |
 | [**Pokémon Pokopia**](https://github.com/ibuhs/PokopiaiOS) (Switch 2) | Played for 14 minutes on a warm phone. 59 to 60 FPS on a Mac | None |
 | [**Stray**](https://github.com/ibuhs/StrayiOS) | 58.3 FPS on average on a warm phone, 29.6 on a hot one | 13 |
 | [**Super Smash Bros. Ultimate**](https://github.com/ibuhs/SmashUltimateiOS) | 59.6 FPS on average on a warm phone | 25 |
@@ -209,6 +211,7 @@ These Nintendo Switch games run on another engine, [NX 18](https://github.com/ke
 | [**The Legend of Zelda: Tears of the Kingdom**](https://github.com/ibuhs/TearsOfTheKingdomiOS) | 58 to 60 FPS on a cool phone, a steady 30 on a hot one | 122 |
 | [**The Witcher 3: Wild Hunt**](https://github.com/ibuhs/WildHuntiOS) (3.7, US release) | 59 to 60 FPS in a short session on a cool phone | 9 |
 | [**The Witcher 3: Wild Hunt, Complete Edition**](https://github.com/ibuhs/Witcher3iOS) | 59.6 FPS on average on a cool to warm phone, a steady 30 on a hot one | 10 |
+| [**Wolfenstein II: The New Colossus**](https://github.com/ibuhs/Wolfenstein2iOS) | 29.9 FPS on average on a warm phone, the game's own rate | 10 |
 
 They need an iPhone 18 or later, or an iPhone Duo, on iOS 27.2 or later. To open one from Xenith, add it to the App Store tab with [**Add by Shortcut**](#app-store-games).
 
