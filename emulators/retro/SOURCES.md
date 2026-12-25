@@ -2,7 +2,8 @@
 
 The part in this folder is Xenith's own code around [libretro](https://www.libretro.com) cores. The cores are separate projects under their own
 licences, and each is a framework of its own inside the app. Handy, ProSystem and ScummVM are built from their source by the scripts next to
-this page. The others are the iOS builds that [Manic EMU](https://github.com/Manic-EMU/ManicEMU) ships. `core_jit.py` changes the copies of melonDS DS
+this page. The others are the iOS builds that [Manic EMU](https://github.com/Manic-EMU/ManicEMU) ships. [`fetch.sh`](fetch.sh) gets
+them all at fixed versions, and `fetch.sh --sources <folder>` clones the source of each instead. `core_jit.py` changes the copies of melonDS DS
 and Azahar, and `core_trace.py` that of PCSX-ReARMed, as [the emulators' guide](../README.md#the-small-consoles-part) explains.
 
 | Console | Core | Source | Licence | In the released IPA |

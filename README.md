@@ -48,6 +48,19 @@ This product includes work by EspressU (https://espressu.dev). This product incl
 | [**`Xenith-Emulators-Only.ipa`**](https://github.com/ibuhs/Xenith/releases/latest/download/Xenith-Emulators-Only.ipa) | 30 of the 34 systems: Xbox 360, PlayStation 1 and 2, PSP, Switch, GameCube, Wii, Nintendo 64, DS, 3DS, Dreamcast, Saturn and all the smaller ones, plus Xbox Cloud Gaming, GeForce NOW, Amazon Luna and PlayStation Remote Play | GPL-3.0 as a whole |
 | [**`Xenith-WiiU-Emulators-Only.ipa`**](https://github.com/ibuhs/Xenith/releases/latest/download/Xenith-WiiU-Emulators-Only.ipa) | Wii U (EspressU) and Xbox 360 (XeniOS), plus Xbox Cloud Gaming, GeForce NOW and Amazon Luna | Non-commercial, under the EspressU Licence |
 
+### What is in each IPA
+
+| | `Xenith-Emulators-Only.ipa` | `Xenith-WiiU-Emulators-Only.ipa` |
+| --- | --- | --- |
+| **Microsoft** | Xbox 360 | Xbox 360 |
+| **Sony** | PlayStation, PlayStation 2, PSP | – |
+| **Nintendo** | NES, SNES, Nintendo 64, GameCube, Wii, Switch, Game Boy, Game Boy Color, Game Boy Advance, DS, 3DS, Virtual Boy | **Wii U** |
+| **Sega** | Master System, Mega Drive, Game Gear, Saturn, Dreamcast | – |
+| **Atari** | 2600, 7800, Lynx | – |
+| **Others** | PC Engine, Neo Geo Pocket, WonderSwan, Arcade, DOS, ScummVM | – |
+| **Streaming** | Xbox Cloud Gaming, GeForce NOW, Amazon Luna, PlayStation Remote Play | Xbox Cloud Gaming, GeForce NOW, Amazon Luna |
+| **In neither** | PlayStation Vita, the original Xbox, the native Xbox 360 ports and native Switch games: only in an app you build yourself | |
+
 The two can be installed side by side; each keeps its own games and saves. There are two because the emulators' licenses do not all go together. For the same reason the first one leaves out four small cores whose licenses forbid commercial use (Snes9x, Bismuth, FinalBurn Neo, PicoDrive); every one of their consoles has another core in it. PlayStation Vita and the original Xbox are only in an app you build yourself.
 
 ### Install
@@ -526,12 +539,13 @@ bash emulators/psp/build.sh
 bash emulators/switch/build.sh
 bash emulators/xbox/build.sh iphoneos   # fetches its source; after the GameCube and Wii part, whose MoltenVK it uses
 bash emulators/vita/build.sh            # PlayStation Vita; fetches its source
-bash emulators/retro/build.sh iphoneos local/emulators/ios   # the classic consoles; the cores come first, see below
+bash emulators/retro/fetch.sh           # the classic consoles: fetches their cores (after the PlayStation 2 part)
+bash emulators/retro/build.sh iphoneos local/emulators/ios
 ```
 
 Each copies its emulator's source to `local/emulators`, makes Xenith's changes there and builds the part. They need Xcode with its Metal toolchain, CMake, Ninja and Python 3, the PlayStation 2 part also [Rust](https://rustup.rs), and the Wii U part XcodeGen, pkg-config, autoconf, automake and libtool. The GameCube and Wii part needs only Xcode, CMake and Ninja; Xcode fetches two small Swift packages for it (AltKit and a collection layout). The PSP part needs Xcode, CMake and Ninja, the Switch part Xcode and the [.NET 10 SDK](https://dotnet.microsoft.com), whose NuGet restore fetches the C# libraries MeloNX uses. The first build of each fetches a few things the emulators' own builds fetch: X360iOS's script downloads `slangc` from Slang's releases, ARMSX2's build clones librashader and its Rust crates, and EspressU's fetches vcpkg and builds the libraries its core links (Boost, SDL, OpenSSL, curl and others). The Xbox 360 part also builds its host shader compiler from the same source the first time. Expect the first builds to take a long time.
 
-The classic consoles' part is Xenith's own code around libretro cores. The cores are not in this repository: put their iOS builds into `local/emulators/retro/cores` first. [Its guide](emulators/README.md#the-small-consoles-part) says what goes where, and [SOURCES.md](emulators/retro/SOURCES.md) where each core comes from.
+The classic consoles' part is Xenith's own code around libretro cores. The cores are not in this repository (MAME alone would double its size), but nothing has to be collected by hand: `fetch.sh` downloads all of them at fixed versions and checks them. [Its guide](emulators/README.md#the-small-consoles-part) says what goes where, and [SOURCES.md](emulators/retro/SOURCES.md) where each core comes from.
 
 The Xbox 360 part's JIT setup, which the other emulator parts use too, brings two app extensions, `org.xenith.ios.Tunnel` (a packet tunnel) and `org.xenith.ios.JITHelper`. Signing them needs App IDs of their own. The app then needs the extended virtual addressing, increased memory limit, increased debugging memory limit and Network Extension entitlements.
 
@@ -568,7 +582,7 @@ Everything generated lands in `local/`, which git ignores. The finished app cont
 ### An app with only the emulators
 
 ```sh
-bash tools/build-edition.sh xenith   # everything but Wii U, GPL-3.0
+bash tools/build-edition.sh xenith   # 30 systems, GPL-3.0
 bash tools/build-edition.sh wiiu     # Wii U and Xbox 360, non-commercial
 ```
 

@@ -335,12 +335,22 @@ unless the player chooses another in the game's menu:
 `CorePath` in `player.mm` makes the app's folder the current one there and gives the core a path from it on. The cores that
 move the current folder themselves, or join paths, keep the whole one.
 
-Not in this repository, and taken from `local/emulators/retro`:
+**What is not in this repository**, one command fetches, about 550 MB, into `local/emulators/retro`:
 
-- `cores`: the cores' iOS builds, `<name>.libretro.framework`. Nestopia, bsnes and mGBA have to be there.
-- `manic`: the shaders, palettes and icons of [Manic EMU](https://github.com/Manic-EMU/ManicEMU)
-  (AGPL-3.0), and in `System` the arcade cores' cheat files. Without them the part has no shaders or palettes.
-- `librashader`: the static library that runs the shaders, built from [librashader](https://github.com/SnowflakePowered/librashader).
+```sh
+bash emulators/ps2/build.sh      # first, for librashader, if it has not been built yet
+bash emulators/retro/fetch.sh
+bash emulators/retro/build.sh iphoneos local/emulators/ios
+```
+
+`fetch.sh` takes everything at fixed versions and checks each core against its SHA-256:
+
+- `cores`: the cores' iOS builds, `<name>.libretro.framework`, from [Manic EMU's repository](https://github.com/Manic-EMU/ManicEMU); Handy, ProSystem and ScummVM it builds from their source. Nestopia, bsnes and mGBA have to be there, the others may be left out.
+- `manic`: Manic EMU's shaders (`shaders.txt` lists them), palettes and icons (AGPL-3.0), and in `System` the arcade cores' cheat files.
+- `librashader`: the static library that runs the shaders, built from [librashader](https://github.com/SnowflakePowered/librashader) with the PlayStation 2 part.
+- `moltenvk`: from the copy of DolphiniOS here.
+
+`fetch.sh --sources <folder>` clones the source code of every core instead, for working on one.
 
 | File | What it holds |
 |---|---|

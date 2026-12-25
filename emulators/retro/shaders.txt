@@ -1,0 +1,58 @@
+cel/Cartoon.slangp
+cel/shaders/advcartoon.slang
+cel/shaders/MMJ_Cel/MMJ_Cel_Shader_MP_Blur_H.slang
+cel/shaders/MMJ_Cel/MMJ_Cel_Shader_MP_Blur_V.slang
+cel/shaders/MMJ_Cel/MMJ_Cel_Shader_MP_Color.slang
+cel/shaders/MMJ_Cel/MMJ_Cel_Shader_MP_Outline.slang
+cel/shaders/MMJ_Cel/MMJ_Cel_Shader.slang
+crt/CRT v1.slangp
+crt/CRT v2.slangp
+crt/Geom CRT Border.slangp
+crt/Geom CRT.slangp
+crt/shaders/crt-consumer/bezel.png
+crt/shaders/crt-Cyclon.slang
+crt/shaders/crt-lottes-fast.slang
+crt/shaders/hyllian/crt-hyllian-3d.slang
+crt/shaders/hyllian/crt-hyllian-curvature.slang
+crt/shaders/hyllian/crt-hyllian-fast.slang
+crt/shaders/hyllian/crt-hyllian-glow/crt-hyllian.slang
+crt/shaders/hyllian/crt-hyllian-glow/resolve2.slang
+crt/shaders/hyllian/crt-hyllian-multipass/crt-hyllian-pass0.slang
+crt/shaders/hyllian/crt-hyllian-multipass/crt-hyllian-pass1.slang
+crt/shaders/hyllian/crt-hyllian-pass0.slang
+crt/shaders/hyllian/crt-hyllian-pass1.slang
+crt/shaders/hyllian/crt-hyllian-sinc-curvature.slang
+crt/shaders/hyllian/crt-hyllian-sinc-pass0.slang
+crt/shaders/hyllian/crt-hyllian-sinc.slang
+crt/shaders/hyllian/crt-hyllian.slang
+crt/shaders/hyllian/support/delinearize.slang
+crt/shaders/hyllian/support/linearize.slang
+crt/shaders/hyllian/support/LUT/some-grade.png
+crt/shaders/hyllian/support/multiLUT-modified.slang
+crt/shaders/hyllian/support/ntsc/shaders/ntsc-adaptive-lite/ntsc-lite-pass1.slang
+crt/shaders/hyllian/support/ntsc/shaders/ntsc-adaptive-lite/ntsc-lite-pass2.slang
+crt/shaders/yeetron.slang
+film/Film.slangp
+film/resources/film_noise1.png
+film/shaders/film_noise.slang
+handdeld/Dot.slangp
+handdeld/LCD v1.slangp
+handdeld/LCD v2.slangp
+handdeld/shaders/color/gba-color-old.slang
+handdeld/shaders/color/gba-color.slang
+handdeld/shaders/color/gbc-color.slang
+handdeld/shaders/color/gbc-dev.slang
+handdeld/shaders/color/gbc-gambatte-color.slang
+handdeld/shaders/color/nds-color.slang
+handdeld/shaders/color/NSO-gba-color.slang
+handdeld/shaders/color/NSO-gbc-color.slang
+handdeld/shaders/color/palm-color.slang
+handdeld/shaders/color/psp-color.slang
+handdeld/shaders/color/sp101-color.slang
+handdeld/shaders/color/SwitchOLED-color.slang
+handdeld/shaders/color/vba-color.slang
+handdeld/shaders/dot.slang
+handdeld/shaders/lcd-cgwg/lcd-grid-v2.slang
+handdeld/shaders/lcd-cgwg/lcd-grid.slang
+reshade/shaders/LUT/cmyk-16.png
+reshade/shaders/LUT/LUT.slang
