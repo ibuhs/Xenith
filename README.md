@@ -45,23 +45,23 @@ This product includes work by EspressU (https://espressu.dev). This product incl
 
 | IPA | What is inside | License |
 | --- | --- | --- |
-| [**`Xenith-Emulators-Only.ipa`**](https://github.com/ibuhs/Xenith/releases/latest/download/Xenith-Emulators-Only.ipa) | 30 of the 34 systems: Xbox 360, PlayStation 1 and 2, PSP, Switch, GameCube, Wii, Nintendo 64, DS, 3DS, Dreamcast, Saturn and all the smaller ones, plus Xbox Cloud Gaming, GeForce NOW, Amazon Luna and PlayStation Remote Play | GPL-3.0 as a whole |
-| [**`Xenith-WiiU-Emulators-Only.ipa`**](https://github.com/ibuhs/Xenith/releases/latest/download/Xenith-WiiU-Emulators-Only.ipa) | Wii U (EspressU) and Xbox 360 (XeniOS), plus Xbox Cloud Gaming, GeForce NOW and Amazon Luna | Non-commercial, under the EspressU Licence |
+| [**`Xenith-Emulators-Only.ipa`**](https://github.com/ibuhs/Xenith/releases/latest/download/Xenith-Emulators-Only.ipa) | 31 of the 34 systems: Xbox 360, PlayStation 1 and 2, PSP, PlayStation Vita, Switch, GameCube, Wii, Nintendo 64, DS, 3DS, Dreamcast, Saturn and all the smaller ones, plus Xbox Cloud Gaming, GeForce NOW, Amazon Luna and PlayStation Remote Play | GPL-3.0 as a whole |
+| [**`Xenith-WiiU-Emulators-Only.ipa`**](https://github.com/ibuhs/Xenith/releases/latest/download/Xenith-WiiU-Emulators-Only.ipa) | Wii U (EspressU) and Xbox 360 (XeniOS), and the non-commercial cores for NES, SNES, Mega Drive, Master System, Game Gear and arcade | Non-commercial, under the EspressU Licence |
+| [**`Xenith-Xbox-Emulators-Only.ipa`**](https://github.com/ibuhs/Xenith/releases/latest/download/Xenith-Xbox-Emulators-Only.ipa) | The original Xbox (xemu) and Xbox 360 (XeniOS) | GPL-2.0 as a whole |
 
 ### What is in each IPA
 
-| | `Xenith-Emulators-Only.ipa` | `Xenith-WiiU-Emulators-Only.ipa` |
-| --- | --- | --- |
-| **Microsoft** | Xbox 360 | Xbox 360 |
-| **Sony** | PlayStation, PlayStation 2, PSP | – |
-| **Nintendo** | NES, SNES, Nintendo 64, GameCube, Wii, Switch, Game Boy, Game Boy Color, Game Boy Advance, DS, 3DS, Virtual Boy | **Wii U** |
-| **Sega** | Master System, Mega Drive, Game Gear, Saturn, Dreamcast | – |
-| **Atari** | 2600, 7800, Lynx | – |
-| **Others** | PC Engine, Neo Geo Pocket, WonderSwan, Arcade, DOS, ScummVM | – |
-| **Streaming** | Xbox Cloud Gaming, GeForce NOW, Amazon Luna, PlayStation Remote Play | Xbox Cloud Gaming, GeForce NOW, Amazon Luna |
-| **In neither** | PlayStation Vita, the original Xbox, the native Xbox 360 ports and native Switch games: only in an app you build yourself | |
+| | `Xenith-Emulators-Only` | `Xenith-WiiU-Emulators-Only` | `Xenith-Xbox-Emulators-Only` |
+| --- | --- | --- | --- |
+| **Microsoft** | Xbox 360 | Xbox 360 | **Xbox**, Xbox 360 |
+| **Sony** | PlayStation, PlayStation 2, PSP, PlayStation Vita | – | – |
+| **Nintendo** | NES, SNES, Nintendo 64, GameCube, Wii, Switch, Game Boy, Game Boy Color, Game Boy Advance, DS, 3DS, Virtual Boy | **Wii U**, NES, SNES | – |
+| **Sega** | Master System, Mega Drive, Game Gear, Saturn, Dreamcast | Master System, Mega Drive, Game Gear | – |
+| **Atari** | 2600, 7800, Lynx | – | – |
+| **Others** | PC Engine, Neo Geo Pocket, WonderSwan, Arcade (MAME), DOS, ScummVM | Arcade (FinalBurn Neo) | – |
+| **Streaming** | Xbox Cloud Gaming, GeForce NOW, Amazon Luna, PlayStation Remote Play | Xbox Cloud Gaming, GeForce NOW, Amazon Luna | Xbox Cloud Gaming, GeForce NOW, Amazon Luna |
 
-The two can be installed side by side; each keeps its own games and saves. There are two because the emulators' licenses do not all go together. For the same reason the first one leaves out four small cores whose licenses forbid commercial use (Snes9x, Bismuth, FinalBurn Neo, PicoDrive); every one of their consoles has another core in it. PlayStation Vita and the original Xbox are only in an app you build yourself.
+**Together they hold every emulator of Xenith and every core.** Only the native Xbox 360 ports and native Switch games are never in a download. The three can be installed side by side; each keeps its own games and saves. There are three because the emulators' licenses do not all go together: the Wii U emulator and four small cores (Snes9x, Bismuth, FinalBurn Neo, PicoDrive) may not be used commercially, which the GPL does not allow beside it, and the original Xbox emulator is under version 2 of the GPL only. The PlayStation Vita emulator in the IPA opens decrypted games (`.vpk`, `.zip`); encrypted ones (`.pkg`) need an app you build yourself, as the library that decrypts them states no license.
 
 ### Install
 
@@ -114,7 +114,7 @@ Set it up once, and it serves **every** emulator. The debugger can only prepare 
 | --- | --- | :---: | --- |
 | **Xbox 360** | [75 native ports](#games) | no | |
 | | [XeniOS](https://github.com/xenios-jp/XeniOS) | yes | |
-| **Xbox** ¹ | [xemu](https://xemu.app), as in DukeX | yes | Boot ROM and BIOS |
+| **Xbox** ³ | [xemu](https://xemu.app), as in DukeX | yes | Boot ROM and BIOS |
 | **PlayStation** | PCSX-ReARMed, Beetle PSX | no | BIOS for a few games |
 | **PlayStation 2** | [ARMSX2](https://github.com/ARMSX2/ARMSX2) | yes | BIOS |
 | **PSP** | [PPSSPP](https://www.ppsspp.org) | faster | |
@@ -151,7 +151,7 @@ Set it up once, and it serves **every** emulator. The debugger can only prepare 
 | **DOS** | DOSBox Pure | no | |
 | **ScummVM** adventures | ScummVM | no | |
 
-*faster*: plays without JIT, and faster with it. ¹ Only in an app you build yourself. ² In the Wii U IPA, or an app you build yourself.
+*faster*: plays without JIT, and faster with it. ¹ Decrypted games only in the IPA. ² In the Wii U IPA. ³ In the Xbox IPA.
 System files and keys come from your own consoles; Xenith has none. [What each emulator takes and can do](#emulated-games).
 
 ## Features
@@ -331,7 +331,7 @@ Nintendo 64 (`.z64`, `.n64`, `.v64`), Atari 2600 (`.a26`) and 7800 (`.a78`), Ata
 
 The Xbox emulator, xemu in the iPhone version of [DukeX](https://github.com/MaftyManicEMU/DukeX), takes `.iso` and `.xiso` discs. It needs the boot ROM and the BIOS of your own Xbox, which its two tiles ask for, and JIT. Each game gets a hard disk of its own with its saves.
 
-The PlayStation Vita emulator, [Hinoki](https://github.com/oledz-i/Hinoki), an iOS app around Vita3K, takes `.vpk`, `.zip` and `.pkg` files (a `.pkg` needs its license as well). It needs JIT and the firmware of your own console: the **Import Firmware** tile takes its `.PUP` file. It is only in an app you build yourself.
+The PlayStation Vita emulator, [Hinoki](https://github.com/oledz-i/Hinoki), an iOS app around Vita3K, takes `.vpk`, `.zip` and `.pkg` files (a `.pkg` needs its license as well). It needs JIT and the firmware of your own console: the **Import Firmware** tile takes its `.PUP` file. The app in the released IPA takes decrypted games only (`.vpk`, `.zip`).
 
 The Switch emulator MeloNX takes `.nsp`, `.xci` and `.nro` files. It needs the keys and firmware of your own Switch: the Switch tab shows an **Import Keys** and an **Import Firmware** tile until both are in place, and takes `prod.keys` and `title.keys` or the `.zip` they came in, and the firmware as a `.zip`. New keys or firmware can be imported later from MeloNX Settings. During a game, a tab halfway down the left edge, or LB + RB + Menu held on a controller, takes you back to the library.
 
@@ -582,11 +582,13 @@ Everything generated lands in `local/`, which git ignores. The finished app cont
 ### An app with only the emulators
 
 ```sh
-bash tools/build-edition.sh xenith   # 30 systems, GPL-3.0
-bash tools/build-edition.sh wiiu     # Wii U and Xbox 360, non-commercial
+bash emulators/vita/build.sh --free local/emulators/vita-free   # PlayStation Vita without the library that has no license
+bash tools/build-edition.sh xenith   # 31 systems, GPL-3.0
+bash tools/build-edition.sh wiiu     # Wii U, Xbox 360 and the four non-commercial cores
+bash tools/build-edition.sh xbox     # Xbox and Xbox 360, GPL-2.0
 ```
 
-These build an app without any port, Switch game or disc art, from the emulator parts and streaming apps of steps 5 and 3, and pack it as an IPA in `local/editions`: the ones in [Releases](https://github.com/ibuhs/Xenith/releases). They are signed ad hoc, only so that sideloading tools see which entitlements the app asks for. The bundle IDs are `org.xenith.app` and `org.xenith.wiiu`, and each uses three App IDs (the app, the VPN and the JIT helper).
+These build an app without any port, Switch game or disc art, from the emulator parts and streaming apps of steps 5 and 3, and pack it as an IPA in `local/editions`: the ones in [Releases](https://github.com/ibuhs/Xenith/releases). They are signed ad hoc, only so that sideloading tools see which entitlements the app asks for. The bundle IDs are `org.xenith.app`, `org.xenith.wiiu` and `org.xenith.xbox`, and each uses three App IDs (the app, the VPN and the JIT helper).
 
 The script leaves out the ports' runtime (`-DXENITH_EMULATORS_ONLY=ON`), which lets the app run inside LiveContainer, and the parts and cores whose licenses do not allow them there. `MELONX_FRAMEWORKS` names a folder with MeloNX's core and libraries when they are not among the parts.
 
@@ -651,9 +653,9 @@ The PSP emulator part is built from PPSSPP, which is under the [GPL-2.0-or-later
 
 The Switch emulator part is built from MeloNX and Ryujinx. Ryujinx's code is under the [MIT License](emulators/switch/MeloNX/LICENSE.txt); MeloNX's README says MeloNX is under the GPL-3.0. Its libraries are listed with their licenses in [THIRDPARTY.md](emulators/switch/MeloNX/distribution/legal/THIRDPARTY.md). Its source in [emulators/switch/MeloNX](emulators/switch/MeloNX) stays under those licenses, and every file Xenith's build changes says so, with the date. Taken as the GPL-3.0, it covers the whole app: it goes with the PlayStation 2 part but not with the Wii U part.
 
-The classic consoles' part is Xenith's own code around libretro cores, which keep their own licenses: [SOURCES.md](emulators/retro/SOURCES.md) lists each with its source, and [licenses](emulators/retro/licenses) has the texts. Its shaders, palettes and icons are Manic EMU's, under the AGPL-3.0. Most cores are under the GPL, so it goes with the PlayStation 2 part but not with the Wii U part. Snes9x, Bismuth, FinalBurn Neo and PicoDrive forbid commercial use and stay out of an app given to others under the GPL.
+The classic consoles' part is Xenith's own code around libretro cores, which keep their own licenses: [SOURCES.md](emulators/retro/SOURCES.md) lists each with its source, and [licenses](emulators/retro/licenses) has the texts. Its shaders, palettes and icons are Manic EMU's, under the AGPL-3.0. Most cores are under the GPL, so it goes with the PlayStation 2 part but not with the Wii U part. Snes9x, Bismuth, FinalBurn Neo and PicoDrive forbid commercial use: they are in the Wii U IPA, not in the one under the GPL.
 
-The original Xbox part (xemu and QEMU, GPL-2.0) and the PlayStation Vita part (Vita3K, GPL-2.0) are fetched by their build scripts and are not in the released apps.
+The original Xbox part (xemu and QEMU, GPL-2.0) and the PlayStation Vita part (Vita3K, GPL-2.0) are fetched by their build scripts. xemu has an IPA of its own, as QEMU is under version 2 of the GPL only; its source is attached to the same release. The PlayStation Vita part is in the main IPA without psvpfstools, which states no license.
 
 PlayStation Remote Play in [apps/playstation](apps/playstation) is built on Pylux and Chiaki and is licensed under the [AGPL-3.0 with an OpenSSL exception](apps/playstation/Vendor/Chiaki/AGPL-3.0-only-OpenSSL.txt). Anyone who passes on an app that contains it has to follow that license. The engine's own dependencies have their licenses in [Vendor/Chiaki/Licenses](apps/playstation/Vendor/Chiaki/Licenses).
 

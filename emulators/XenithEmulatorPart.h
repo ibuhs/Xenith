@@ -83,6 +83,8 @@ static XenithEmulatorGameKey const XenithEmulatorGameNote = @"note";
 // The emulator's page for one game (its patches, content, conversions and so on), in the same way.
 + (void)openGame:(NSString*)game closed:(void (^)(void))closed;
 @optional
+// Of a part with several consoles: whether this app has what plays this one. Without it, it plays all of its consoles.
++ (BOOL)playsConsole:(NSString*)console;
 // Whether this part holds Xenith's JIT setup: the pairing record, the VPN and the helper extension. One part does.
 + (BOOL)providesJIT;
 // Attaches the debugger to the app for another emulator, even when this one's JIT is already set up; `done` on the

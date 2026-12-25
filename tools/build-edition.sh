@@ -2,18 +2,22 @@
 # Builds an app with only the emulators and the streaming tiles, and packs it as an IPA for sideloading (AltStore,
 # SideStore, Sideloadly and the like, which sign it with the player's own Apple ID).
 #
-#     tools/build-edition.sh xenith|wiiu [out folder]
+#     tools/build-edition.sh xenith|wiiu|xbox [out folder]
 #
 # No native port, no Switch game built from game files, no art from a disc goes in: the IPA holds no game code and
 # can be given to others under the licences of what it contains. The emulators' licences do not all go together
-# (emulators/README.md, Licences), so there are two editions:
+# (emulators/README.md, Licences), so there are three editions, which together have every emulator of Xenith:
 #
 #   xenith   XeniOS (Xbox 360), ARMSX2 (PlayStation 2), DolphiniOS (GameCube and Wii), PPSSPP (PSP), MeloNX (Switch),
+#            Hinoki (PlayStation Vita, without psvpfstools, which has no licence: emulators/vita/build.sh --free),
 #            the classic consoles with their libretro cores, cloud gaming and PlayStation Remote Play. GPL-3.0 as a whole.
-#            Left out: the cores whose licences forbid commercial use, which the GPL does not allow beside it (LEFT_OUT
-#            below; each of their consoles has another core), and the parts whose licences are not settled (PlayStation
-#            Vita and Xbox).
-#   wiiu     XeniOS (Xbox 360), EspressU (Wii U) and Xbox Cloud Gaming. Non-commercial, under EspressU's licence.
+#            Left out: the cores whose licences forbid commercial use, which the GPL does not allow beside it
+#            (NONCOMMERCIAL below; each of their consoles has another core here).
+#   wiiu     Everything that is non-commercial: EspressU (Wii U), and Snes9x, Bismuth, FinalBurn Neo and PicoDrive (SNES,
+#            NES, arcade, Mega Drive, Master System, Game Gear). XeniOS (Xbox 360) and cloud gaming. None of the GPL's
+#            cores, and without Manic EMU's icons, shaders and palettes (AGPL-3.0).
+#   xbox     xemu (the original Xbox), under version 2 of the GPL only, which cannot be joined with version 3. XeniOS
+#            (Xbox 360) and cloud gaming.
 #
 # The emulator parts and the streaming apps must be built first (emulators/*/build.sh, tools/build-apps.sh), into
 # local/emulators/ios and local/build-apps/ios. MeloNX's core and libraries are taken from MELONX_FRAMEWORKS (the Frameworks
@@ -25,28 +29,38 @@
 # entitlements it asks for; they sign it again.
 set -euo pipefail
 T=$(cd "$(dirname "$0")/.." && pwd)
-EDITION=${1:?usage: build-edition.sh xenith|wiiu [out folder]}
+EDITION=${1:?usage: build-edition.sh xenith|wiiu|xbox [out folder]}
 OUT=${2:-$T/local/editions}
 PARTS=${XENITH_EMULATORS:-$T/local/emulators/ios}
 APPS=${XENITH_APPS:-$T/local/build-apps/ios}
 case $EDITION in
   xenith) ID=org.xenith.app;  NAME=Xenith;        FILE=Xenith
-          FRAMEWORKS="XenithXbox360 XenithPS2 XenithWii MoltenVK XenithPSP XenithMeloNX XenithRetro"; STREAMING="xbox geforce luna playstation";;
+          FRAMEWORKS="XenithXbox360 XenithPS2 XenithWii MoltenVK XenithPSP XenithMeloNX XenithRetro XenithVita"; STREAMING="xbox geforce luna playstation";;
   wiiu)   ID=org.xenith.wiiu; NAME="Xenith Wii U"; FILE=Xenith-WiiU
-          FRAMEWORKS="XenithXbox360 XenithWiiU Cemu"; STREAMING="xbox geforce luna";;
-  *) echo "unknown edition $EDITION: xenith or wiiu" >&2; exit 1;;
+          FRAMEWORKS="XenithXbox360 XenithWiiU Cemu XenithRetro"; STREAMING="xbox geforce luna";;
+  xbox)   ID=org.xenith.xbox; NAME="Xenith Xbox"; FILE=Xenith-Xbox
+          FRAMEWORKS="XenithXbox360 XenithXbox XenithXboxCore MoltenVK"; STREAMING="xbox geforce luna";;
+  *) echo "unknown edition $EDITION: xenith, wiiu or xbox" >&2; exit 1;;
 esac
 W=$OUT/$EDITION; rm -rf "$W/parts" "$W/apps" "$W/switch" "$W/stage" "$W/Payload"; mkdir -p "$W/parts/bundle" "$W/apps" "$W/switch"
 
 # The parts of this edition, and what each needs in the app beside it.
-LEFT_OUT="snes9x bismuth fbneo picodrive"
+NONCOMMERCIAL="snes9x bismuth fbneo picodrive"
 if [ "$EDITION" = xenith ]; then
   for core in "$PARTS"/*.libretro.framework; do
     name=$(basename "$core" .libretro.framework)
-    case " $LEFT_OUT " in *" $name "*) ;; *) FRAMEWORKS="$FRAMEWORKS $name.libretro";; esac
+    case " $NONCOMMERCIAL " in *" $name "*) ;; *) FRAMEWORKS="$FRAMEWORKS $name.libretro";; esac
   done
 fi
-for fw in $FRAMEWORKS; do cp -cRp "$PARTS/$fw.framework" "$W/parts/"; done
+if [ "$EDITION" = wiiu ]; then for name in $NONCOMMERCIAL; do FRAMEWORKS="$FRAMEWORKS $name.libretro"; done; fi
+FREE_VITA=${XENITH_FREE_VITA:-$T/local/emulators/vita-free}  # emulators/vita/build.sh --free <there>
+for fw in $FRAMEWORKS; do
+  FROM=$PARTS; [ $fw != XenithVita ] || FROM=$FREE_VITA
+  cp -cRp "$FROM/$fw.framework" "$W/parts/"
+done
+if [ -d "$W/parts/XenithVita.framework" ] && LC_ALL=C grep -qa "F00DNativeKeyEncryptor" "$W/parts/XenithVita.framework/XenithVita"; then
+  echo "this XenithVita has psvpfstools in it: build it with emulators/vita/build.sh --free $FREE_VITA" >&2; exit 1
+fi
 bundled() { mkdir -p "$W/parts/bundle/$(dirname "$1")"; cp -cRp "$PARTS/bundle/$1" "$W/parts/bundle/$1"; }
 bundled Extensions; bundled PlugIns; bundled Frameworks/StikJIT.framework   # the Xbox 360 part's JIT setup
 if [ "$EDITION" = xenith ]; then                                            # MeloNX's core and libraries
@@ -61,6 +75,12 @@ if [ "$EDITION" = xenith ]; then                                            # Me
   # What belongs to the cores left out.
   rm -f "$W"/parts/XenithRetro.framework/Licenses/{Snes9x,Bismuth,FinalBurn,PicoDrive}*
   rm -rf "$W"/parts/XenithRetro.framework/System/fbneo
+fi
+if [ "$EDITION" = wiiu ]; then  # the classic part with these four cores alone, and nothing under the GPL or AGPL
+  R=$W/parts/XenithRetro.framework
+  rm -rf "$R/Shaders" "$R/Palettes" "$R/Assets.car" "$R/System"
+  find "$R/Licenses" -type f ! -name 'Snes9x*' ! -name 'Bismuth*' ! -name 'FinalBurn*' ! -name 'PicoDrive*' ! -name 'librashader*' \
+    ! -name 'libchdr*' ! -name 'libretro*' ! -name 'rcheevos*' ! -name 'MoltenVK*' -delete
 fi
 for app in $STREAMING; do cp -p "$APPS/libapp_$app.dylib" "$W/apps/"; done
 

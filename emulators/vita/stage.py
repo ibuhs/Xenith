@@ -4,7 +4,9 @@
 Hinoki itself is not changed. Every change names the text it replaces and stops when the source no longer has it exactly
 once, so a newer Hinoki is either staged completely or not at all. Files are copied as clones (no extra space) and a
 changed file is written only when its text differs, so a second run does not make the build start over.
-  usage: stage.py <Hinoki folder, with its submodules (see fetch.sh)> <work folder>
+  usage: stage.py [--free] <Hinoki folder, with its submodules (see fetch.sh)> <work folder>
+--free leaves psvpfstools out, which has no licence, for an app that is given to others: games in .vpk and .zip work,
+encrypted ones (.pkg, and dumps with a licence file) do not.
 
 Hinoki is under the GPL-2.0-or-later, as Vita3K is, which asks that a changed file says so, and when: every file
 changed here gets CHANGED_NOTE after its first comment block.
@@ -509,7 +511,10 @@ def classes(source: Path) -> list[str]:
     return own + CLASSES
 
 
-def build_files(stage: Stage) -> None:
+def build_files(stage: Stage, free: bool) -> None:
+    if free:
+        stage.change("external/CMakeLists.txt", ("add_subdirectory(psvpfstools)",
+                     "add_subdirectory(psvpfstools/libb64)\nadd_subdirectory(${CMAKE_SOURCE_DIR}/xenith/nopfs ${CMAKE_BINARY_DIR}/nopfs)"))
     stage.change("CMakeLists.txt", ("\tset(CMAKE_OSX_DEPLOYMENT_TARGET 15.0)", "\tset(CMAKE_OSX_DEPLOYMENT_TARGET 26.0)"))
     name = "vita3k/CMakeLists.txt"
     stage.cut(name, "execute_process(\n\tCOMMAND git rev-list HEAD --count", "set(VITA3K_OFFICIAL_UPDATE_BUILD 0)",
@@ -925,16 +930,18 @@ def drawing(stage: Stage) -> None:
 
 
 def main() -> None:
-    if len(sys.argv) != 3:
+    free = "--free" in sys.argv
+    given = [each for each in sys.argv[1:] if each != "--free"]
+    if len(given) != 2:
         sys.exit(__doc__)
-    source, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+    source, out = Path(given[0]).resolve(), Path(given[1]).resolve()
     if not (source / IOS / "main_ios.cpp").exists():
         sys.exit(f"stage.py: no Hinoki source in {source}")
     if not (source / "external/dynarmic/CMakeLists.txt").exists():
         sys.exit(f"stage.py: {source} is without its submodules (see fetch.sh)")
     stage = Stage(source, out)
     copy_tree(source, out)
-    build_files(stage)
+    build_files(stage, free)
     jit(stage)
     main_program(stage)
     interface(stage)
@@ -949,6 +956,12 @@ def main() -> None:
           + "".join(f"#define {name} XenithVita{name}\n" for name in classes(source)))
     for name in XENITH:
         write(out / IOS / "xenith" / name, (HERE / name).read_text())
+    write(out / IOS / "xenith/XenithVitaPackages.h",
+          f"// Whether encrypted games (.pkg) can be imported: not without psvpfstools (stage.py --free).\n#define XENITH_VITA_PACKAGES {int(not free)}\n")
+    if free:
+        for file in sorted((HERE / "nopfs").rglob("*.*")):
+            if file.is_file():
+                write(out / "xenith/nopfs" / file.relative_to(HERE / "nopfs"), file.read_text())
     for name in ("XenithEmulatorPart.h", "XenithJITRoom.h"):
         write(out / IOS / "xenith" / name, (HERE.parent / name).read_text())
     print(f"Hinoki staged in {out.name}: {len(stage.changed)} files changed")

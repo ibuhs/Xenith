@@ -1,6 +1,8 @@
 #!/bin/bash
 # Builds Xenith's PS Vita emulator part from Hinoki's source: XenithVita.framework, which Xenith loads when it opens.
-#   usage: build.sh [<out folder>]          default: local/emulators/ios
+#   usage: build.sh [--free] [<out folder>]          default: local/emulators/ios
+# --free builds it without psvpfstools, which has no licence: for an app given to others (tools/build-edition.sh). It
+# then takes .vpk and .zip games, but no encrypted ones (.pkg).
 # Hinoki's source is in emulators/vita/Hinoki (tools/vendor_emulators.py copies it there), or HINOKI_SOURCE, or what
 # fetch.sh brought to local/emulators/vita/Hinoki. It is only read: it is copied to local/emulators/vita/source and
 # changed there by stage.py. XENITH_EMULATOR_WORK moves the work folders (default: local/emulators), VITA_JOBS the number
@@ -8,6 +10,7 @@
 # Needs Xcode, CMake and glslangValidator (Homebrew: cmake glslang). The first build fetches, all with a fixed version:
 # vcpkg with Boost, curl, OpenSSL and zlib, FFmpeg for iOS from Vita3K's ffmpeg-core, zstd, and MoltenVK 1.4.1.
 set -euo pipefail
+FREE=; if [ "${1:-}" = --free ]; then FREE=--free; shift; fi
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../.." && pwd)
 WORK=${XENITH_EMULATOR_WORK:-$ROOT/local/emulators}/vita; OUT=${1:-$ROOT/local/emulators/ios}
 SOURCE=${HINOKI_SOURCE:-$HERE/Hinoki}
@@ -17,7 +20,7 @@ mkdir -p "$WORK" "$OUT"; WORK=$(cd "$WORK" && pwd); OUT=$(cd "$OUT" && pwd); SOU
 JOBS=${VITA_JOBS:-$(sysctl -n hw.ncpu)}
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 
-python3 "$HERE/stage.py" "$SOURCE" "$WORK/source"
+python3 "$HERE/stage.py" $FREE "$SOURCE" "$WORK/source"
 SRC=$WORK/source
 
 # The frame generation shaders, which Hinoki's own build compiles the same way.
@@ -62,13 +65,15 @@ pinned ffmpeg-ios-arm64-eaf918c.zip 0336febb4a0f48bb47eb5430a585f4a56fc40d61d78c
 # Hinoki's app, unsigned; then its program becomes the part. xenith/prefix.h gives SDL's and Hinoki's Objective-C classes
 # names of their own in every C-family file.
 PREFIX="-include $SRC/xenith/prefix.h"
-if [ ! -f "$B/Vita3K.xcodeproj/project.pbxproj" ]; then
+MODE=$(cat "$B/xenith-mode" 2>/dev/null || true)  # the two kinds have different lists of files
+if [ ! -f "$B/Vita3K.xcodeproj/project.pbxproj" ] || [ "$MODE" != "$FREE" ]; then
   cmake -S "$SRC" -B "$B" -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_SYSTEM_PROCESSOR=arm64 \
     -DCMAKE_TOOLCHAIN_FILE="$V/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=arm64-ios \
     -DVCPKG_OVERLAY_TRIPLETS="$WORK/triplets" -DUSE_LTO=NEVER -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_XCODE_GENERATE_SCHEME=OFF \
     -DCMAKE_C_FLAGS="$PREFIX" -DCMAKE_CXX_FLAGS="$PREFIX" -DCMAKE_OBJC_FLAGS="$PREFIX" -DCMAKE_OBJCXX_FLAGS="$PREFIX" \
     > "$WORK/cmake.log" 2>&1 || { grep -A8 -E "CMake Error|error:" "$WORK/cmake.log" | head -40; exit 1; }
+  echo "$FREE" > "$B/xenith-mode"
 fi
 xcodebuild -project "$B/Vita3K.xcodeproj" -target vita3k -configuration Release -sdk iphoneos -parallelizeTargets -jobs "$JOBS" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= COMPILER_INDEX_STORE_ENABLE=NO -IDEBuildingContinueBuildingAfterErrors=YES build > "$WORK/xcode.log" 2>&1 ||

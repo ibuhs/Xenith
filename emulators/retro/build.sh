@@ -5,8 +5,8 @@
 #
 #   build.sh iphoneos|iphonesimulator <out> [<folder with the cores>]
 #
-# The cores are <name>.libretro.framework folders for iOS; local/emulators/retro/cores is the default. nestopia, bsnes and
-# mgba have to be there; the others (CORES below) are offered in the menu when they are. For the simulator the same code is
+# The cores are <name>.libretro.framework folders for iOS; local/emulators/retro/cores is the default. Any of them
+# may be missing: a console is offered when one of its cores is there. For the simulator the same code is
 # marked as the simulator's, for tests: the cores call only the system's libraries.
 #
 # azahar and melondsds make code while they run: core_jit.py has them take the memory for it from Xenith. azahar draws with
@@ -15,6 +15,7 @@
 # local/emulators/retro/librashader: ios.a and sim.a, the RetroArch shader library (simulator_archive.py makes sim.a).
 # libchdr: a copy of PPSSPP's (BSD licence), to look into .chd discs. arcade.tsv: the sets the arcade cores know.
 # local/emulators/retro/manic: Shaders, Palettes, System (cheat files for arcade games) and icons of Manic EMU (AGPL-3.0, not part of this repository).
+# fetch.sh gets them.
 # Without them the part has Xenith's own controls, no built-in shaders or palettes, and the system's symbols.
 # Files already in <out> are written over, nothing there is deleted.
 set -euo pipefail
@@ -99,9 +100,7 @@ for core in nestopia bsnes mgba bismuth snes9x mesen-s gambatte vbam gpsp melond
   gearsystem mednafen.pce fbneo mame mupen64plus.next flycast mednafen.saturn yabause mednafen.wswan mednafen.ngp mednafen.vb handy \
   stella prosystem dosbox.pure scummvm; do
   FROM=$CORES/$core.libretro.framework; [ $core != scummvm ] || FROM=$LOCAL/scummvm/$core.libretro.framework; TO=$OUT/$core.libretro.framework
-  if [ ! -d "$FROM" ]; then
-    case $core in nestopia|bsnes|mgba) echo "missing: $FROM"; exit 1 ;; *) continue ;; esac
-  fi
+  if [ ! -d "$FROM" ]; then echo "without $core (no $FROM)" >&2; continue; fi
   CORES_THERE+=("$TO")
   mkdir -p "$TO"
   cp "$FROM/Info.plist" "$TO/"

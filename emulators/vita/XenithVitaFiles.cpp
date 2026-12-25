@@ -2,6 +2,7 @@
 // emulator in turn, so a file with a common name (.zip, .pkg, .bin) is only taken for what is in it.
 
 #include "XenithVitaGlue.h"
+#include "XenithVitaPackages.h"
 
 #include <miniz.h>
 
@@ -11,6 +12,8 @@
 #include <cstring>
 #include <filesystem>
 #include <string>
+
+bool XenithVitaTakesPackages(void) { return XENITH_VITA_PACKAGES; }
 
 namespace {
 

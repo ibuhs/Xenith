@@ -26,6 +26,8 @@ void XenithVitaGiveUp(void);
 // What a file is, from what is in it: 0 nothing of the PS Vita's, 1 firmware (.PUP), 2 a game (.vpk, or a .zip of one),
 // 3 a package (.pkg), 5 a licence (work.bin, .rif, .zrif).
 int XenithVitaKind(const char* path);
+// Whether this build can import encrypted games (.pkg, a licence): see emulators/vita/stage.py, --free.
+bool XenithVitaTakesPackages(void);
 
 #ifdef __cplusplus
 }

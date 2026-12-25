@@ -133,12 +133,16 @@ struct XenithVitaSettingsPage: View {
                     LabeledContent("Firmware", value: firmware.main ? "Installed" : "Not imported")
                     LabeledContent("Font package", value: firmware.fonts ? "Installed" : "Not imported")
                     Button("Import a File…") { picking = true }.disabled(part != nil)
-                    Button("Add a Licence (zRIF)…") { asking = true }.disabled(part != nil)
+                    if XenithVitaTakesPackages() {
+                        Button("Add a Licence (zRIF)…") { asking = true }.disabled(part != nil)
+                    }
                     if let part { ProgressView(value: part) }
                 } header: {
                     Text("Files")
                 } footer: {
-                    Text("Firmware (.PUP), games (.vpk, .zip, .pkg) and licences (work.bin, .rif, .zrif), from your own PS Vita. A .pkg needs its licence first, or a .zrif file next to it.")
+                    Text(XenithVitaTakesPackages()
+                        ? "Firmware (.PUP), games (.vpk, .zip, .pkg) and licences (work.bin, .rif, .zrif), from your own PS Vita. A .pkg needs its licence first, or a .zrif file next to it."
+                        : "Firmware (.PUP) and decrypted games (.vpk, .zip), from your own PS Vita.")
                 }
                 GraphicsSettings(values: values)
                 Section("Renderer") { RendererPicker(key: "v3k.renderer", inherits: false) }

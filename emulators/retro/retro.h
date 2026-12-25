@@ -81,10 +81,12 @@ struct Machine {
   bool files = false;     // it may need files of the console's own (System Files), and its games are in a folder of theirs
   bool large_states = false;  // tens of megabytes: kept when a game is left, but not many times a second (Rewind)
   bool desk = false;      // a computer: with a keyboard, and the picture is touched as with a mouse
+  const CoreKind* first = nullptr;  // of all its cores, also when this app does not have that one: states are named by it
 };
 const Machine* MachineFor(NSString* file);
 const Machine* MachineNamed(NSString* id);
-extern const std::array<Machine, 24> kMachines;
+// Those this app has a core for, each with only the cores that are there: an edition may leave some out.
+const std::vector<Machine>& Machines();
 
 extern NSString* g_documents;  // Documents/Emulators/Retro Consoles: ROMs, Saves, States, Skins, Shaders, Manuals
 extern NSString* g_library;    // Library/Emulators/Retro Consoles: covers
@@ -92,6 +94,7 @@ extern id<XenithEmulatorHost> g_host;
 
 NSString* Folder(NSString* parent, NSString* name);  // made when it is not there
 struct Core;
+NSString* CoreFile(const std::string& name);  // the core's program in this app, whether or not it is there
 std::string CorePath(NSString* path, const Core* core);  // as a core is told it: short where the app's own folder is not
 void Trace(NSString* line);
 NSBundle* Part();                                    // this framework, with skins, shaders and palettes

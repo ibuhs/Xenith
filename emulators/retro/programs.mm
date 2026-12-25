@@ -205,7 +205,7 @@ NSString* CleanName(NSString* name) {
 
 bool IsProgramZip(NSString* path) {
   static NSMutableDictionary<NSString*, NSNumber*>* const known = [NSMutableDictionary dictionary];
-  if (!Packs(path)) {
+  if (!Packs(path) || !MachineNamed(@"dos")) {
     return false;
   }
   if (Among(path.pathExtension, @[ @"dosz" ])) {
@@ -230,6 +230,9 @@ bool IsProgramZip(NSString* path) {
 }
 
 bool TakesFolder(NSURL* folder) {
+  if (!MachineNamed(@"dos")) {
+    return false;
+  }
   if (!IsFolder(folder.path)) {
     return IsProgramZip(folder.path);
   }
@@ -260,6 +263,9 @@ void BringScummFiles() {  // its fonts, themes and what some engines need: read 
 
 ScummGame ScummIn(NSString* folder) {
   ScummGame game{nil, nil};
+  if (!MachineNamed(@"scummvm")) {
+    return game;
+  }
   __block bool asked = false;
   ScummGame* const to = &game;  // this thread waits below
   while (!asked) {

@@ -982,7 +982,7 @@ RetroPage* CorePage() {
         }
       }];
       const std::string name = each->id;
-      row.detail = !strcmp(g_machine->id, "arcade") ? (each == g_machine->cores[0] ? @"Used for the games it knows, unless you choose another" : @"Used for the other games")
+      row.detail = !strcmp(g_machine->id, "arcade") && g_machine->cores[1] ? (each == g_machine->first ? @"Used for the games it knows, unless you choose another" : @"Used for the other games")
                    : name == "mednafen.saturn" ? @"Exact. Needs a Saturn's system file (BIOS), and is used as soon as there is one"
                    : name == "yabause" ? @"Runs without a system file; some games do not start with it"
                    : name == "mednafen.psx.hw" ? @"Sharper pictures. Needs a PlayStation's system file (BIOS)"

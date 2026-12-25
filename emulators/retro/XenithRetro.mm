@@ -61,7 +61,7 @@ constexpr CoreKind kNestopia{"nestopia", "Nestopia", CoreKind::kHere}, kBismuth{
 constexpr Twin kDS{{{0, 0, 1, 0.5, 4.0 / 3}, {0, 0.5, 1, 0.5, 4.0 / 3}}}, k3DS{{{0, 0, 1, 0.5, 5.0 / 3}, {0, 0.5, 0.8, 0.5, 4.0 / 3}}};
 }  // namespace
 
-const std::array<Machine, 24> kMachines{{
+static const std::array<Machine, 24> kMachines{{
     {"nes", "NES", {&kNestopia, &kBismuth}, {"nes"}, "Nintendo_-_Nintendo_Entertainment_System", false, false, 2, 7},
     {"snes", "SNES", {&kBsnes, &kSnes9x, &kMesenS}, {"sfc", "smc"}, "Nintendo_-_Super_Nintendo_Entertainment_System", true, true, 2, 3},
     {"gb", "Game Boy", {&kMgba, &kGambatte, &kVbam, &kMesenS}, {"gb"}, "Nintendo_-_Game_Boy", false, false, 1, 4},
@@ -90,6 +90,24 @@ const std::array<Machine, 24> kMachines{{
     {"scummvm", "ScummVM", {&kScumm}, {}, "ScummVM", false, false, 1, 0, nullptr, false, false, size_t(8) << 30, true, true, true},
 }};
 
+const std::vector<Machine>& Machines() {
+  static const std::vector<Machine> there = [] {
+    std::vector<Machine> found;
+    for (Machine machine : kMachines) {
+      machine.first = machine.cores[0];
+      const auto end = std::stable_partition(machine.cores.begin(), machine.cores.end(), [](const CoreKind* core) {
+        return core && [NSFileManager.defaultManager fileExistsAtPath:CoreFile(core->id)];
+      });
+      std::fill(end, machine.cores.end(), nullptr);
+      if (machine.cores[0]) {
+        found.push_back(machine);
+      }
+    }
+    return found;
+  }();
+  return there;
+}
+
 const Machine* MachineFor(NSString* file) {
   // Discs and arcade sets have endings of no one console: their folder says whose they are.
   if (const NSRange roms = [file rangeOfString:@"/Retro Consoles/ROMs/"]; roms.location != NSNotFound) {
@@ -99,7 +117,7 @@ const Machine* MachineFor(NSString* file) {
     }
   }
   const std::string ending = file.pathExtension.lowercaseString.UTF8String ?: "";
-  for (const Machine& machine : kMachines) {
+  for (const Machine& machine : Machines()) {
     for (const char* each : machine.endings) {
       if (each && ending == each) {
         return &machine;
@@ -110,7 +128,7 @@ const Machine* MachineFor(NSString* file) {
 }
 
 const Machine* MachineNamed(NSString* id) {
-  for (const Machine& machine : kMachines) {
+  for (const Machine& machine : Machines()) {
     if ([id isEqualToString:@(machine.id)]) {
       return &machine;
     }
@@ -1401,6 +1419,10 @@ void FetchCovers() {
   Folder(g_documents, @"ROMs");
 }
 
++ (BOOL)playsConsole:(NSString*)console {
+  return MachineNamed(console) != nullptr;
+}
+
 + (BOOL)needsJIT {
   return NO;
 }
@@ -1665,7 +1687,7 @@ static void BringArcadeFiles(NSString* game) {
   RetroPage* page = [RetroPage title:@"Retro Consoles" rows:^{
     NSMutableArray* rows = [NSMutableArray array];
     [rows addObject:[RetroMenuRow heading:@"Settings for all games of a console. During play, the menu has the same and more, also for one game only."]];
-    for (const Machine& machine : kMachines) {
+    for (const Machine& machine : Machines()) {
       const Machine* each = &machine;
       [rows addObject:[RetroMenuRow title:@(machine.name) symbol:@"gamecontroller" value:nil action:^{
         UseSettings(each, nil);
@@ -1717,6 +1739,9 @@ static void BringArcadeFiles(NSString* game) {
       }
     }
     for (NSString* console in @[ @"ps1", @"pce", @"dc", @"saturn", @"arcade", @"dos", @"scummvm" ]) {  // discs, sets and programs, each console's in its own folder
+      if (!MachineNamed(console)) {
+        continue;
+      }
       NSString* own = [folder stringByAppendingPathComponent:console];
       const bool arcade = [console isEqualToString:@"arcade"];
       for (NSString* name in [[NSFileManager.defaultManager contentsOfDirectoryAtPath:own error:nil]

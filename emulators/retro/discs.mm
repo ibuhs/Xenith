@@ -489,11 +489,14 @@ const ArcadeSet* ArcadeNamed(NSString* path) {
 void ArcadeFailed(NSString* game, const CoreKind& core) { g_failed_arcade.insert(FailureOf(game, core)); }
 
 const CoreKind* ArcadeCore(NSString* game) {
-  const Machine& machine = *MachineNamed(@"arcade");
+  const Machine* const machine = MachineNamed(@"arcade");
+  if (!machine) {
+    return nullptr;
+  }
   const ArcadeSet* set = game ? ArcadeNamed(game) : nullptr;
-  for (const CoreKind* each : machine.cores) {
+  for (const CoreKind* each : machine->cores) {
     if (each && !(game && g_failed_arcade.contains(FailureOf(game, *each))) &&
-        (!set || (each == machine.cores[0] ? set->fbneo : set->mame))) {
+        (!set || (each == machine->first ? set->fbneo : set->mame))) {
       return each;
     }
   }
@@ -536,7 +539,7 @@ NSString* DigestOf(NSData* data) {
 struct Known {
   NSString *machine, *name;
 };
-Known SystemFileOf(NSString* path) {
+Known AnySystemFileOf(NSString* path) {
   const off_t size = SizeOf(path);
   NSString* name = path.lastPathComponent.lowercaseString;
   const bool ps1 = (size == 512 << 10 || size == 4 << 20) && [Ending(name) isEqualToString:@"bin"];
@@ -560,6 +563,11 @@ Known SystemFileOf(NSString* path) {
     return {@"ps1", [name stringByReplacingOccurrencesOfString:@"-" withString:@""]};
   }
   return {};
+}
+
+Known SystemFileOf(NSString* path) {  // only of a console this app plays
+  const Known known = AnySystemFileOf(path);
+  return known.machine && MachineNamed(known.machine) ? known : Known{};
 }
 
 bool KeepSystemFile(NSString* path, const Known& known) {
@@ -687,7 +695,11 @@ bool IsDiscZip(NSData* zip) {
 }
 
 namespace {
-NSArray<NSString*>* DiscConsoles() { return @[ @"ps1", @"pce", @"dc", @"saturn", @"dos" ]; }
+NSArray<NSString*>* DiscConsoles() {  // those this app plays
+  static NSArray<NSString*>* const all = [@[ @"ps1", @"pce", @"dc", @"saturn", @"dos" ]
+      filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString* id, NSDictionary*) { return MachineNamed(id) != nullptr; }]];
+  return all;
+}
 bool HasDiscs(const std::string& console) { return !console.empty() && [DiscConsoles() containsObject:@(console.c_str())]; }
 }  // namespace
 

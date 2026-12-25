@@ -122,7 +122,7 @@ const CoreKind& ChosenCore() {
     const CoreKind* core = ArcadeCore(g_game);
     return core ? *core : *g_machine->cores[0];
   }
-  if (strcmp(g_machine->id, "saturn") == 0 && SystemFileProblem(*g_machine, *g_machine->cores[0], g_game)) {
+  if (strcmp(g_machine->id, "saturn") == 0 && g_machine->cores[1] && SystemFileProblem(*g_machine, *g_machine->cores[0], g_game)) {
     return *g_machine->cores[1];  // it plays without the console's system file
   }
   return *g_machine->cores[0];

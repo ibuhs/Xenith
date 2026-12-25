@@ -62,6 +62,11 @@ std::set<std::string> g_broken;
 
 bool Broken(const std::string& core) { return g_broken.contains(core); }
 
+NSString* CoreFile(const std::string& name) {
+  return [NSBundle.mainBundle.privateFrameworksPath
+      stringByAppendingFormat:@"/%s.libretro.framework/%s.libretro", name.c_str(), name.c_str()];
+}
+
 Core* LoadCore(const std::string& name) {
   if (Broken(name)) {
     return nullptr;
@@ -69,8 +74,7 @@ Core* LoadCore(const std::string& name) {
   if (const auto found = g_cores.find(name); found != g_cores.end()) {
     return &found->second;
   }
-  NSString* path = [NSBundle.mainBundle.privateFrameworksPath
-      stringByAppendingFormat:@"/%s.libretro.framework/%s.libretro", name.c_str(), name.c_str()];
+  NSString* path = CoreFile(name);
   void* library = dlopen(path.fileSystemRepresentation, RTLD_NOW | RTLD_LOCAL);
   if (!library) {
     Trace([NSString stringWithFormat:@"%s did not load: %s", name.c_str(), dlerror() ?: ""]);
@@ -798,7 +802,7 @@ NSString* StateFolder() { return Folder(Folder(g_documents, @"States"), @(g_run-
 // core cannot read them, so its own say whose they are.
 NSString* StateStem() {
   NSString* name = g_run->path.lastPathComponent.stringByDeletingPathExtension;
-  return g_run->kind == g_run->machine->cores[0] ? name : [name stringByAppendingFormat:@"~%s", g_run->kind->id];
+  return g_run->kind == g_run->machine->first ? name : [name stringByAppendingFormat:@"~%s", g_run->kind->id];
 }
 NSString* StateFile(NSString* what) {
   return [StateFolder() stringByAppendingPathComponent:[NSString stringWithFormat:@"%@.%@.state", StateStem(), what]];

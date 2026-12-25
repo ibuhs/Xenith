@@ -410,6 +410,8 @@ not in this repository, because one library it needs, psvpfsparser, states no li
 the changes: only the running game's interface is kept, its folders are in `Documents/Emulators/PlayStation Vita`, and its Objective-C
 classes get names of their own, as Xenith has another SDL. `vita/build.sh` builds the libraries with vcpkg at a fixed
 version and `vita/relink.py` turns the app link into `XenithVita.framework`. Its JIT memory is a share of Xenith's room.
+`vita/build.sh --free <folder>` leaves that library out (`vita/nopfs` answers in its place that nothing was decrypted), for an
+app given to others: it takes `.vpk` and `.zip` games, not encrypted ones (`.pkg`).
 Hinoki ends the process when a game's threads do not stop, which ends Xenith too.
 
 ## The PSP part
@@ -485,3 +487,5 @@ folder that the part links (FFmpeg's LGPL-2.1 among them); the same holds for it
 The Switch part's `Licenses` folder holds Ryujinx's MIT licence, MeloNX's notice and the list of libraries MeloNX
 uses. MeloNX's README says it is under the GPL-3.0, while its `LICENSE.txt` is Ryujinx's MIT text; taken as the
 GPL-3.0, it goes with the PlayStation 2 part but not with the Wii U part.
+The original Xbox part is under version 2 of the GPL only, as some of QEMU's files are, so it has an app of its own.
+`tools/build-edition.sh` builds the three apps that together hold every part.

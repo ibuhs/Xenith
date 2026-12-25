@@ -41,6 +41,8 @@ UIImage* EmulatedPicture(const Game& game, bool wide);
 NSString* EmulatorName(const Game& game);  // the one that plays it, as chosen
 
 bool HasEmulator(const std::string& console);
+// Whether the part with this name plays the console: an edition of the app may have it without some of its cores.
+bool EmulatorPlays(const std::string& part, const std::string& console);
 std::string PlayingEmulator(const Game& game);  // the console of the part that plays it
 
 struct EmulatorEvents {

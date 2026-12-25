@@ -680,6 +680,11 @@ NSString* EmulatorName(const Game& game) {
 
 bool HasEmulator(const std::string& console) { return PartNamed(console) != nullptr; }
 
+bool EmulatorPlays(const std::string& part, const std::string& console) {
+  Part* found = PartNamed(part);
+  return found && (![found->part respondsToSelector:@selector(playsConsole:)] || [found->part playsConsole:@(console.c_str())]);
+}
+
 std::string PlayingEmulator(const Game& game) {
   Part* part = PartOf(game);
   return part ? part->emulator.console : game.emulator;

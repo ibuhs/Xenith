@@ -37,7 +37,7 @@ const std::vector<ConsoleFacts>& PlayableConsoles() {
         continue;
       }
 #endif
-      if (native || (!one.part.empty() && HasEmulator(one.part)) || (one.id == "switch" && HasSwitchPart())) {
+      if (native || (!one.part.empty() && EmulatorPlays(one.part, one.id)) || (one.id == "switch" && HasSwitchPart())) {
         found.push_back(one);
       }
     }

@@ -141,6 +141,12 @@ public final class XenithVita: NSObject, XenithEmulatorPart {
             return
         }
         let scoped = file.startAccessingSecurityScopedResource()
+        let encrypted = "This version of Xenith cannot open encrypted PS Vita games. Use a decrypted copy (.vpk or .zip) of your game."
+        if !XenithVitaTakesPackages(), [3, 5].contains(XenithVitaKind(file.path)) {
+            if scoped { file.stopAccessingSecurityScopedResource() }
+            done(encrypted, "")
+            return
+        }
         progress(0)
         queue.async {
             let told = Told(progress)
@@ -150,7 +156,8 @@ public final class XenithVita: NSObject, XenithEmulatorPart {
                 Unmanaged<Told>.fromOpaque(context).takeUnretainedValue().tell(Double(percent) / 100)
             }, Unmanaged.passUnretained(told).toOpaque(), &message)
             withExtendedLifetime(told) {}
-            let text = takeString(message) ?? ""
+            var text = takeString(message) ?? ""
+            if !worked, !XenithVitaTakesPackages(), text.contains("license") { text = encrypted }
             if scoped { file.stopAccessingSecurityScopedResource() }
             DispatchQueue.main.async {
                 trace("import of \(file.lastPathComponent): \(worked ? "done" : "failed"). \(text)")
