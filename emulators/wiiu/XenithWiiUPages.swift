@@ -348,6 +348,13 @@ final class XenithWiiUPages: NSObject {
     }
 
     /// 0 nothing, 1 starting, 2 running, 3 paused, 4 an error shown.
+    /// The gallery and TV mode (DisplayRouter, changed by stage.py).
+    @objc static var picture: UIView? { DisplayRouter.shared.xenithPicture }
+
+    @objc static func showPicture(in place: UIView?) { DisplayRouter.shared.xenithShow(in: place) }
+
+    @objc static func openMenu() { HomeMenuRouter.shared.post(.homeButton) }
+
     @objc static var phase: Int {
         guard XenithWiiUState.shared.game != nil else { return 0 }
         switch manager.emulationState {

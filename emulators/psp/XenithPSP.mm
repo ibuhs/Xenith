@@ -29,6 +29,7 @@
 #include <zlib.h>
 
 #include "XenithJITRoom.h"
+#include "XenithPSPPad.h"
 
 #import "XenithEmulatorPart.h"
 #import "ViewController.h"
@@ -42,8 +43,20 @@
 
 extern "C" void XenithPSPStartProcess(void);
 extern "C" void XenithPSPOpenScreen(const char* game);  // XenithPSPScreens.cpp
+extern "C" void XenithPSPTakePicture(const char* file, void (*done)(void* context, bool written), void* context);
+void XenithPSPOutputIn(UIView* place, CGRect frame);  // ExternalDisplaySceneDelegate.mm, added by stage.py
 
 @interface XenithPSP : NSObject <XenithEmulatorPart>
+@end
+
+// What the part uses of Xenith's skins (ios-app/pad_skins.h), found by name.
+@protocol XenithPadPictures
++ (BOOL)dresses:(NSString*)console;
++ (UIImage*)deck:(CGSize)size console:(NSString*)console controls:(NSArray<NSDictionary*>*)controls;
++ (UIImage*)button:(NSString*)kind label:(NSString*)label color:(NSInteger)color size:(CGSize)size console:(NSString*)console;
++ (NSDictionary<NSString*, NSValue*>*)places:(CGSize)size bottom:(CGFloat)bottom console:(NSString*)console keys:(NSArray<NSString*>*)keys;
++ (UIControl*)skinKey:(NSString*)console;
++ (CGRect)skinPlace:(CGSize)size controls:(NSArray<NSDictionary*>*)controls;
 @end
 
 namespace {
@@ -81,6 +94,8 @@ NSString* GamesFile() {
 }
 
 static std::atomic<int> g_picture{0};
+static __weak UIView* g_tv_place = nil;
+static std::atomic<int> g_tv_picture{-1};  // while the game is on a television: 0 Fit, 1 Fill
 
 static void ReadPicture() {
   NSUserDefaults* defaults = [[NSUserDefaults alloc] initWithSuiteName:@"org.xenith.emulator.psp"];
@@ -96,6 +111,101 @@ static void WatchPicture() {
     [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
                                                 usingBlock:^(NSNotification*) { ReadPicture(); }];
   });
+}
+
+// ---- the upright skin (XenithPSPPad.cpp draws it) ---
+
+std::mutex g_skin_lock;
+std::shared_ptr<const XenithPSPSkin> g_skin;  // the last one made
+std::string g_skin_asked;                     // the key of the one being made
+int g_skin_choice = 0;                        // counts up whenever the player chooses another skin
+std::atomic<int> g_skin_chosen{-1};           // whether there is one; -1: ask
+UIControl* g_skin_key;                        // the key that changes it, main thread only
+std::atomic<double> g_skin_seen{0};           // when the skin was last drawn
+
+void ForgetSkin() {
+  std::lock_guard guard(g_skin_lock);
+  ++g_skin_choice;
+  g_skin.reset();
+  g_skin_asked.clear();
+  g_skin_chosen = -1;
+}
+
+void WatchSkin() {
+  [NSNotificationCenter.defaultCenter addObserverForName:@"XenithPadSkinChanged" object:nil queue:nil
+                                              usingBlock:^(NSNotification*) { ForgetSkin(); }];
+}
+
+XenithPSPPicture Pixels(UIImage* image) {
+  XenithPSPPicture out;
+  CGImageRef from = image.CGImage;
+  if (!from) {
+    return out;
+  }
+  out.width = int(CGImageGetWidth(from));
+  out.height = int(CGImageGetHeight(from));
+  out.rgba.resize(size_t(out.width) * out.height * 4);
+  CGColorSpaceRef colors = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  CGContextRef to = CGBitmapContextCreate(out.rgba.data(), out.width, out.height, 8, size_t(out.width) * 4, colors,
+                                          uint32_t(kCGImageAlphaPremultipliedLast) | uint32_t(kCGBitmapByteOrder32Big));
+  CGColorSpaceRelease(colors);
+  if (!to) {
+    return {};
+  }
+  CGContextDrawImage(to, CGRectMake(0, 0, out.width, out.height), from);
+  CGContextRelease(to);
+  return out;
+}
+
+std::vector<XenithPSPPlace> g_change_place;  // of the key that changes the skin, main thread only
+
+// Main thread, as the skins' drawing is UIKit's.
+void MakeSkin(const std::string& key, int width, int height, const std::vector<XenithPSPControl>& controls) {
+  auto skin = std::make_shared<XenithPSPSkin>();
+  skin->key = key;
+  Class<XenithPadPictures> pads = NSClassFromString(@"XenithPads");
+  if (pads && [pads dresses:@"psp"]) {
+    const CGFloat points = 1 / (g_window.screen ?: UIScreen.mainScreen).nativeScale;
+    NSMutableArray* all = [NSMutableArray array];
+    for (const XenithPSPControl& control : controls) {
+      [all addObject:@{@"kind" : @(control.kind), @"label" : @(control.label), @"color" : @(control.color),
+                       @"frame" : [NSValue valueWithCGRect:CGRectMake(control.x * points, control.y * points,
+                                                                      control.w * points, control.h * points)]}];
+    }
+    const CGSize size = CGSizeMake(width * points, height * points);
+    CGRect change = CGRectNull;
+    for (const XenithPSPPlace& place : g_change_place) {
+      change = CGRectMake(place.x * points, place.y * points, place.w * points, place.h * points);
+    }
+    for (NSDictionary* control in all) {  // the player's own layout may have something there
+      if (CGRectIntersectsRect(change, [control[@"frame"] CGRectValue])) {
+        change = CGRectNull;
+        break;
+      }
+    }
+    if (CGRectIsNull(change)) {
+      change = [pads skinPlace:size controls:all];
+    }
+    if (!CGRectIsNull(change)) {
+      [all addObject:@{@"kind" : @"small", @"label" : @"skin", @"color" : @0, @"frame" : [NSValue valueWithCGRect:change]}];
+      skin->change[0] = change.origin.x, skin->change[1] = change.origin.y;
+      skin->change[2] = change.size.width, skin->change[3] = change.size.height;
+    }
+    skin->deck = Pixels([pads deck:CGSizeMake(width * points, height * points) console:@"psp" controls:all]);
+    for (const XenithPSPControl& control : controls) {
+      const CGFloat part = strcmp(control.kind, "stick") ? 1 : kXenithPSPCap;
+      skin->looks.push_back(strcmp(control.kind, "other")
+                                ? Pixels([pads button:@(control.kind) label:@(control.label) color:control.color
+                                                 size:CGSizeMake(control.w * points * part, control.h * points * part)
+                                              console:@"psp"])
+                                : XenithPSPPicture());
+    }
+    skin->dressed = !skin->deck.rgba.empty();
+  }
+  std::lock_guard guard(g_skin_lock);
+  if (g_skin_asked == key) {
+    g_skin = skin;
+  }
 }
 
 void Trace(NSString* line) {
@@ -364,6 +474,7 @@ void EndGame() {
     }
     Trace([@"ended: " stringByAppendingString:game.lastPathComponent]);
     [g_host emulatorGameEnded:game];
+    ForgetSkin();  // its pictures are a few megabytes
   }
 }
 
@@ -829,6 +940,7 @@ NSData* Head(NSURL* file, NSUInteger offset, NSUInteger length) {
 
 + (void)openWithDocuments:(NSURL*)documents library:(NSURL*)library host:(id<XenithEmulatorHost>)host {
   WatchPicture();
+  WatchSkin();
   g_documents = Folder(documents.path, @"");
   g_library = Folder(library.path, @"");
   g_host = host;
@@ -911,6 +1023,32 @@ NSData* Head(NSURL* file, NSUInteger offset, NSUInteger length) {
   } else {
     System_PostUIMessage(UIMessage::REQUEST_GAME_STOP);  // the game's exit callback runs, then its main screen
   }
+}
+
+// TV mode: PPSSPP draws the game to a second output of its own there, at the television's size, and the controls here.
++ (void)showPictureIn:(UIView*)place fill:(BOOL)fill {
+  g_tv_picture.store(place ? fill : -1, std::memory_order_relaxed);
+  g_tv_place = place;
+  XenithPSPOutputIn(place, place.bounds);
+}
+
++ (void)openMenu {
+  if (g_game) {
+    System_PostUIMessage(UIMessage::REQUEST_GAME_PAUSE);
+  }
+}
+
++ (void)takePicture:(void (^)(UIImage*))done {
+  if (!g_in_game) {
+    done(nil);
+    return;
+  }
+  static NSString* const file = [NSTemporaryDirectory() stringByAppendingPathComponent:@"psp-screenshot.png"];
+  XenithPSPTakePicture(file.fileSystemRepresentation, [](void* context, bool written) {
+    void (^answer)(UIImage*) = (__bridge_transfer id)context;
+    UIImage* picture = written ? [UIImage imageWithData:[NSData dataWithContentsOfFile:file]] : nil;
+    dispatch_async(dispatch_get_main_queue(), ^{ answer(picture); });
+  }, (__bridge_retained void*)[done copy]);
 }
 
 + (BOOL)isRunning {
@@ -1113,7 +1251,102 @@ NSData* Head(NSURL* file, NSUInteger offset, NSUInteger length) {
 // over the screen), 2 Zoom (its shape kept, what does not fit cut off). PPSSPP asks for it with every frame it places
 // (GPU/Common/PresentationCommon.cpp), so it is read when a game starts, not then.
 extern "C" int XenithPSPPictureMode(void) {
-  return g_picture.load(std::memory_order_relaxed);
+  const int tv = g_tv_picture.load(std::memory_order_relaxed);
+  return tv >= 0 ? tv : g_picture.load(std::memory_order_relaxed);
+}
+
+std::shared_ptr<const XenithPSPSkin> XenithPSPSkinFor(int width, int height, const std::vector<XenithPSPControl>& controls) {
+  std::lock_guard guard(g_skin_lock);
+  char text[160];
+  snprintf(text, sizeof(text), "%d %d %d", g_skin_choice, width, height);
+  std::string key = text;
+  for (const XenithPSPControl& control : controls) {
+    snprintf(text, sizeof(text), "|%s %s %.0f %.0f %.0f %.0f", control.kind, control.label, control.x, control.y, control.w, control.h);
+    key += text;
+  }
+  if (g_skin && g_skin->key == key) {
+    return g_skin;
+  }
+  if (g_skin_asked != key) {
+    g_skin_asked = key;
+    const std::vector<XenithPSPControl> all = controls;  // the block would keep only the reference
+    dispatch_async(dispatch_get_main_queue(), ^{
+      MakeSkin(key, width, height, all);
+    });
+  }
+  return nullptr;
+}
+
+bool XenithPSPSkinChosen() {
+  int chosen = g_skin_chosen;
+  if (chosen < 0) {
+    chosen = [(Class<XenithPadPictures>)NSClassFromString(@"XenithPads") dresses:@"psp"];
+    g_skin_chosen = chosen;
+  }
+  return chosen;
+}
+
+std::vector<XenithPSPPlace> XenithPSPPlaces(int width, int height, float bottom, const std::vector<std::string>& keys) {
+  const CGFloat pixels = UIScreen.mainScreen.nativeScale;
+  NSMutableArray<NSString*>* names = [NSMutableArray array];
+  for (const std::string& key : keys) {
+    [names addObject:@(key.c_str())];
+  }
+  std::vector<XenithPSPPlace> places, change;
+  NSDictionary<NSString*, NSValue*>* found = [(Class<XenithPadPictures>)NSClassFromString(@"XenithPads")
+       places:CGSizeMake(width / pixels, height / pixels) bottom:bottom / pixels console:@"psp" keys:names];
+  for (NSString* name in found) {
+    const CGRect at = found[name].CGRectValue;
+    (([name isEqualToString:@"skin"]) ? change : places)
+        .push_back({name.UTF8String, float(at.origin.x * pixels), float(at.origin.y * pixels), float(at.size.width * pixels),
+                    float(at.size.height * pixels)});
+  }
+  dispatch_async(dispatch_get_main_queue(), ^{ g_change_place = change; });
+  return places;
+}
+
+// The key is over PPSSPP's picture for as long as the skin is drawn in it: not in menus, nor on a lying screen.
+static void WatchSkinKey() {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 5), dispatch_get_main_queue(), ^{
+    if (!g_skin_key) {
+      return;
+    }
+    if (CACurrentMediaTime() - g_skin_seen > 0.4) {
+      [g_skin_key removeFromSuperview];
+      g_skin_key = nil;
+    } else {
+      WatchSkinKey();
+    }
+  });
+}
+
+void XenithPSPSkinShown(const std::shared_ptr<const XenithPSPSkin>& skin, int top) {
+  const double now = CACurrentMediaTime();
+  static std::shared_ptr<const XenithPSPSkin> shown;  // PPSSPP's drawing thread only
+  const bool gone = now - g_skin_seen > 0.3;
+  g_skin_seen = now;
+  if (shown == skin && !gone) {
+    return;
+  }
+  shown = skin;
+  const std::shared_ptr<const XenithPSPSkin> of = skin;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    UIView* view = g_window.rootViewController.view;
+    if (!view || of->change[2] <= 0) {
+      [g_skin_key removeFromSuperview];
+      g_skin_key = nil;
+      return;
+    }
+    if (!g_skin_key) {
+      g_skin_key = [(Class<XenithPadPictures>)NSClassFromString(@"XenithPads") skinKey:@"psp"];
+      WatchSkinKey();
+    }
+    const CGFloat pixels = (g_window.screen ?: UIScreen.mainScreen).nativeScale;
+    g_skin_key.frame = CGRectMake(of->change[0], top / pixels + of->change[1], of->change[2], of->change[3]);
+    if (g_skin_key.superview != view) {
+      [view addSubview:g_skin_key];
+    }
+  });
 }
 
 extern "C" bool XenithPSPJITReady(void) {
@@ -1241,6 +1474,7 @@ extern "C" void XenithPSPRestart(const char* args) {
       return;
     }
     Trace(@"PPSSPP restarts");
+    XenithPSPOutputIn(nil, CGRectZero);  // its output goes with the old PPSSPP
     [sharedViewController willResignActive];
     [sharedViewController shutdown];
     g_window.rootViewController = nil;
@@ -1250,6 +1484,9 @@ extern "C" void XenithPSPRestart(const char* args) {
     if (g_shown) {
       g_window.rootViewController = [[PPSSPPViewController alloc] init];
       [sharedViewController didBecomeActive];
+    }
+    if (UIView* place = g_tv_place) {
+      XenithPSPOutputIn(place, place.bounds);
     }
   });
 }

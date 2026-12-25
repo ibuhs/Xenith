@@ -4,11 +4,12 @@
 
 #include "importer.h"
 #import "page.h"
+#import "room.h"
 
 UIImage* Cover(const xenith::Game& game);
 
-// What the games take on the phone, the largest first.
-@interface StoragePage : RowsPage
+// What the games take on the phone, which of them have not been touched in months, and a way to take those off it.
+@interface StoragePage : RoomPage
 - (instancetype)initWithOpenGame:(void (^)(const xenith::Game&))openGame;
 @end
 

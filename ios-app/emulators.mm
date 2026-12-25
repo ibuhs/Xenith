@@ -15,9 +15,11 @@
 
 #import "../emulators/XenithEmulatorPart.h"
 #import "app_page.h"
+#import "continue_row.h"
 #import "dialogs.h"
 #import "host.h"
 #import "linked_folder.h"
+#import "outside_jit.h"
 #import "style.h"
 
 namespace fs = std::filesystem;
@@ -32,12 +34,14 @@ struct Known {
   NSString* framework;  // and the class it exports
 };
 const Known kKnown[] = {
+    {{"xbox", @"Xbox", @"xemu"}, @"XenithXbox"},  // before the Xbox 360, whose emulator takes an Xbox disc too
     {{"xbox360", @"Xbox 360", @"XeniOS"}, @"XenithXbox360"},
     {{"ps2", @"PlayStation 2", @"ARMSX2"}, @"XenithPS2"},
     {{"wiiu", @"Wii U", @"EspressU"}, @"XenithWiiU"},
     {{"wii", @"GameCube and Wii", @"DolphiniOS"}, @"XenithWii"},
     {{"psp", @"PSP", @"PPSSPP"}, @"XenithPSP"},
     {{"switch", @"Switch", @"MeloNX"}, @"XenithMeloNX"},
+    {{"vita", @"PlayStation Vita", @"Hinoki"}, @"XenithVita"},
     {{"retro", @"Retro Consoles", @"Libretro"}, @"XenithRetro"},  // NES, SNES, PlayStation, Mega Drive, arcade and more
 };
 
@@ -214,6 +218,9 @@ void ReadGames() {
 // Main thread.
 void Changed() {
   ReadGames();
+  for (Part& part : g_parts) {  // asked for again: a cover may have come since the emulator had none
+    std::erase_if(part.pictures, [](const auto& picture) { return !picture.second; });
+  }
   [NSNotificationCenter.defaultCenter postNotificationName:xenith::EmulatorGamesChanged object:nil];
 }
 
@@ -303,9 +310,11 @@ void Cover(const Game* game, NSString* path, NSString* status) {
     return;
   }
   if (!g_cover) {
+    xenith::KeepPictureOfRunningGame("closing");  // before the cover is over it
     UIWindowScene* scene = nil;
     for (UIScene* each in UIApplication.sharedApplication.connectedScenes) {
-      if ([each isKindOfClass:UIWindowScene.class] && (!scene || each.activationState == UISceneActivationStateForegroundActive)) {
+      if ([each isKindOfClass:UIWindowScene.class] && [each.session.role isEqual:UIWindowSceneSessionRoleApplication] &&
+          (!scene || each.activationState == UISceneActivationStateForegroundActive)) {
         scene = (UIWindowScene*)each;
       }
     }
@@ -333,6 +342,10 @@ void Cover(const Game* game, NSString* path, NSString* status) {
 @implementation EmulatorHost
 // JIT for any emulator, from the part that holds the pairing, the VPN and the helper (the Xbox 360 one).
 - (void)emulatorNeedsJIT:(void (^)(BOOL, NSString*))done {
+  if (xenith::JITFromStikDebug()) {
+    xenith::AskStikDebug(done);
+    return;
+  }
   for (const Part& part : g_parts) {
     if ([part.part respondsToSelector:@selector(providesJIT)] && [part.part providesJIT] &&
         [part.part respondsToSelector:@selector(attachJIT:)]) {
@@ -377,6 +390,7 @@ void Cover(const Game* game, NSString* path, NSString* status) {
 }
 
 - (void)emulatorGameEnded:(NSString*)path {
+  xenith::KeepPictureOfRunningGame("ended");
   Cover(nullptr, nil, nil);
   SetAppOrientations(nullptr);
   Part* part = g_running;
@@ -679,6 +693,21 @@ void PlayEmulatedGame(const Game& game) {
   if (!part || g_running) {
     return;
   }
+  // XeniOS turns on its JIT itself, with the pairing record and the VPN. Where those cannot work the debugger has to be
+  // there before it looks; after its first game of the session it needs none.
+  static bool xbox_ready = false;
+  if (part->emulator.console == "xbox360" && JITFromStikDebug() && !xbox_ready && !DebuggerAttached()) {
+    const Game* asked = &game;
+    AskStikDebug(^(BOOL attached, NSString* problem) {
+      if (attached) {
+        xbox_ready = true;
+        PlayEmulatedGame(*asked);
+      } else if (g_events.attention) {
+        g_events.attention(asked, [@"Xbox 360 games need JIT: " stringByAppendingString:problem ?: @"it is not on."]);
+      }
+    });
+    return;
+  }
   g_running = part;
   JITRoomTurn(part->emulator.console);  // its code as it left it, after another emulator's game
   SaveSignals(part);
@@ -699,6 +728,8 @@ void QuitEmulatedGame() {
 }
 
 bool EmulatedGameRunning() { return g_game != nullptr; }
+const Game* RunningEmulatedGame() { return g_game; }
+Class RunningEmulatorPart() { return g_game && g_running ? g_running->part : nil; }
 
 bool EmulatorPageIsOpen() { return g_page_open; }
 
@@ -740,7 +771,8 @@ void OpenEmulatedGamePage(const Game& game, void (^closed)(void)) {
 // The folder of a disc game of the small consoles (ROMs/<console>/<game>/), which is all its own; else empty.
 static fs::path FolderOfDisc(const fs::path& file) {
   const fs::path folder = file.parent_path(), console = folder.parent_path().filename(), roms = folder.parent_path().parent_path();
-  return (console == "ps1" || console == "pce") && roms.filename() == "ROMs" && roms.parent_path().filename() == "Retro Consoles" ? folder : fs::path();
+  const bool folders = console == "ps1" || console == "pce" || console == "saturn" || console == "dc" || console == "scummvm";
+  return folders && roms.filename() == "ROMs" && roms.parent_path().filename() == "Retro Consoles" ? folder : fs::path();
 }
 
 std::vector<fs::path> EmulatedGameFiles(const Game& game) {
@@ -751,6 +783,9 @@ std::vector<fs::path> EmulatedGameFiles(const Game& game) {
   }
   const fs::path file = game.file;
   if (const fs::path folder = FolderOfDisc(file); !folder.empty()) {
+    if (file.extension() == ".scummvm") {
+      return {folder};  // a game of many files, some in folders of their own
+    }
     for (const auto& each : fs::directory_iterator(folder, ec)) {
       if (each.is_regular_file(ec) && !each.path().filename().string().starts_with(".")) {
         files.push_back(each.path());

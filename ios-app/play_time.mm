@@ -7,6 +7,7 @@
 #include <mutex>
 #include <regex>
 #include <string>
+#include <vector>
 
 #import "host.h"
 
@@ -24,8 +25,28 @@ Clock::time_point g_counted;  // up to here
 
 NSString* Key(const std::string& id) { return [NSString stringWithFormat:@"PlayTime.%s", id.c_str()]; }
 
+NSString* const kElsewhere = @"PlayElsewhere";  // {device: {game: {seconds, sessions, days}}}
+
+// One game's numbers from the other devices.
+std::vector<NSDictionary*> Elsewhere(const std::string& id) {
+  std::vector<NSDictionary*> all;
+  NSDictionary* devices = [NSUserDefaults.standardUserDefaults dictionaryForKey:kElsewhere];
+  for (NSString* device in devices) {
+    NSDictionary* games = devices[device];
+    NSDictionary* one = [games isKindOfClass:NSDictionary.class] ? games[@(id.c_str())] : nil;
+    if ([one isKindOfClass:NSDictionary.class]) {
+      all.push_back(one);
+    }
+  }
+  return all;
+}
+
+double Number(id value) { return [value isKindOfClass:NSNumber.class] ? [value doubleValue] : 0; }
+
 NSString* DaysKey(const std::string& id) { return [NSString stringWithFormat:@"PlayDays.%s", id.c_str()]; }
 NSString* SessionsKey(const std::string& id) { return [NSString stringWithFormat:@"PlaySessions.%s", id.c_str()]; }
+
+NSString* HeatKey(const std::string& id) { return [NSString stringWithFormat:@"PlayHeat.%s", id.c_str()]; }
 
 void AddDay(const std::string& id, const std::string& day, double seconds) {
   NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
@@ -39,6 +60,13 @@ void Add(const std::string& id, double seconds) {
   NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
   AddDay(id, DayName(NSDate.date), seconds);
   [defaults setDouble:[defaults doubleForKey:Key(id)] + seconds forKey:Key(id)];
+  // How warm the phone was meanwhile, for "Runs Cool": [seconds counted, of those with a hot phone].
+  NSArray<NSNumber*>* heat = [defaults arrayForKey:HeatKey(id)];
+  const bool hot = NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateSerious;
+  const double before = heat.count == 2 ? Number(heat[0]) : 0, hot_before = heat.count == 2 ? Number(heat[1]) : 0;
+  // The last hours count: a newer version may run cooler.
+  const double keep = before > 4 * 3600 ? 0.5 : 1;
+  [defaults setObject:@[ @(before * keep + seconds), @(hot_before * keep + (hot ? seconds : 0)) ] forKey:HeatKey(id)];
 }
 
 // Time played since the last count, to be added once g_lock is let go: saving it tells every
@@ -85,10 +113,51 @@ std::map<std::string, double> PlayDays(const std::string& id) {
   for (NSString* day in stored) {
     days[day.UTF8String] = stored[day].doubleValue;
   }
+  for (NSDictionary* one : Elsewhere(id)) {
+    NSDictionary* other = [one[@"days"] isKindOfClass:NSDictionary.class] ? one[@"days"] : nil;
+    for (NSString* day in other) {
+      days[day.UTF8String] += Number(other[day]);
+    }
+  }
   return days;
 }
 
-long PlaySessions(const Game& game) { return long([NSUserDefaults.standardUserDefaults integerForKey:SessionsKey(game.id)]); }
+int RunsCool(const std::string& id) {
+  NSArray<NSNumber*>* heat = [NSUserDefaults.standardUserDefaults arrayForKey:HeatKey(id)];
+  if (heat.count != 2 || Number(heat[0]) < 600) {
+    return -1;
+  }
+  return Number(heat[1]) < Number(heat[0]) * 0.2;
+}
+
+long PlaySessions(const Game& game) {
+  long all = long([NSUserDefaults.standardUserDefaults integerForKey:SessionsKey(game.id)]);
+  for (NSDictionary* one : Elsewhere(game.id)) {
+    all += long(Number(one[@"sessions"]));
+  }
+  return all;
+}
+
+NSDictionary* PlayHere() {
+  NSMutableDictionary* games = [NSMutableDictionary dictionary];
+  NSDictionary* all = [NSUserDefaults.standardUserDefaults persistentDomainForName:NSBundle.mainBundle.bundleIdentifier];
+  for (NSString* key in all) {
+    if ([key hasPrefix:@"PlayTime."]) {
+      NSString* id = [key substringFromIndex:9];
+      games[id] = @{@"seconds" : all[key], @"sessions" : all[SessionsKey(id.UTF8String)] ?: @0, @"days" : all[DaysKey(id.UTF8String)] ?: @{}};
+    }
+  }
+  return games;
+}
+
+void SetPlayElsewhere(NSString* device, NSDictionary* play) {
+  NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+  NSMutableDictionary* devices = [[defaults dictionaryForKey:kElsewhere] mutableCopy] ?: [NSMutableDictionary dictionary];
+  if (![devices[device] isEqual:play]) {
+    devices[device] = play;
+    [defaults setObject:devices forKey:kElsewhere];
+  }
+}
 
 void StartPlayClock(const Game& game) {
   NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
@@ -125,7 +194,13 @@ void StopPlayClock() {
   g_playing.clear();
 }
 
-NSTimeInterval PlayTime(const Game& game) { return [NSUserDefaults.standardUserDefaults doubleForKey:Key(game.id)]; }
+NSTimeInterval PlayTime(const Game& game) {
+  NSTimeInterval all = [NSUserDefaults.standardUserDefaults doubleForKey:Key(game.id)];
+  for (NSDictionary* one : Elsewhere(game.id)) {
+    all += Number(one[@"seconds"]);
+  }
+  return all;
+}
 
 NSString* PlayTimeText(const Game& game) {
   const long minutes = long(PlayTime(game) / 60);

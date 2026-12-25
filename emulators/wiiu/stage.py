@@ -124,6 +124,7 @@ extension URL {
 # Declared in the bridging header; defined by Xenith's side of the part (XenithWiiU.mm), with weak stand-ins in
 # XenithWiiUHooks.m so that EspressU's own app still links from the staged sources.
 BRIDGE_DECLARATIONS = """
+#import <UIKit/UIKit.h>
 // Xenith (see Xenith's emulators/wiiu): what Xenith's side of the part gives EspressU's Swift code.
 #ifdef __cplusplus
 extern "C" {
@@ -137,13 +138,59 @@ void XenithWiiUPlay(NSString* _Nonnull path);
 bool XenithWiiUJITReady(void);
 /// A file of a game's meta folder, such as bootTvTex.tga (in the core, IOSCoverArt.cpp); free() it.
 void* _Nullable XenithWiiUMetaFile(const char* _Nonnull game, const char* _Nonnull name, size_t* _Nonnull size);
+/// Xenith's skin for the controls of an upright game (ios-app/pad_skins.h): whether one is chosen, the case, a button.
+BOOL XenithWiiUPadDresses(void);
+UIImage* _Nullable XenithWiiUPadDeck(CGSize size, NSArray<NSDictionary<NSString*, id>*>* _Nonnull controls);
+UIImage* _Nullable XenithWiiUPadButton(NSString* _Nonnull kind, NSString* _Nonnull label, NSInteger color, CGSize size);
+/// Where the controls go on a case of that size, the key that changes the skin, and a free place for it.
+NSDictionary<NSString*, NSValue*>* _Nullable XenithWiiUPadPlaces(CGSize size, CGFloat bottom, NSArray<NSString*>* _Nonnull keys);
+UIView* _Nullable XenithWiiUPadSkinKey(void);
+CGRect XenithWiiUPadSkinPlace(CGSize size, NSArray<NSDictionary<NSString*, id>*>* _Nonnull controls);
 #ifdef __cplusplus
 }
 #endif
 """
 
-OBJC_HOOKS = """// Xenith: weak stand-ins for what Xenith's side of the part (emulators/wiiu/XenithWiiU.mm) defines.
-#import <Foundation/Foundation.h>
+OBJC_HOOKS = """// Xenith: weak stand-ins for what Xenith's side of the part (emulators/wiiu/XenithWiiU.mm) defines, and
+// Xenith's upright skins, found by name in its program.
+#import <UIKit/UIKit.h>
+
+@protocol XenithPadsCalls
++ (BOOL)dresses:(NSString*)console;
++ (UIImage*)deck:(CGSize)size console:(NSString*)console controls:(NSArray<NSDictionary*>*)controls;
++ (UIImage*)button:(NSString*)kind label:(NSString*)label color:(NSInteger)color size:(CGSize)size console:(NSString*)console;
++ (NSDictionary<NSString*, NSValue*>*)places:(CGSize)size bottom:(CGFloat)bottom console:(NSString*)console keys:(NSArray<NSString*>*)keys;
++ (UIControl*)skinKey:(NSString*)console;
++ (CGRect)skinPlace:(CGSize)size controls:(NSArray<NSDictionary*>*)controls;
+@end
+
+static Class<XenithPadsCalls> Pads(void) {
+    return (Class<XenithPadsCalls>)NSClassFromString(@"XenithPads");
+}
+
+BOOL XenithWiiUPadDresses(void) {
+    return [Pads() dresses:@"wiiu"];
+}
+
+UIImage* XenithWiiUPadDeck(CGSize size, NSArray<NSDictionary<NSString*, id>*>* controls) {
+    return [Pads() deck:size console:@"wiiu" controls:controls];
+}
+
+UIImage* XenithWiiUPadButton(NSString* kind, NSString* label, NSInteger color, CGSize size) {
+    return [Pads() button:kind label:label color:color size:size console:@"wiiu"];
+}
+
+NSDictionary<NSString*, NSValue*>* XenithWiiUPadPlaces(CGSize size, CGFloat bottom, NSArray<NSString*>* keys) {
+    return [Pads() places:size bottom:bottom console:@"wiiu" keys:keys];
+}
+
+UIView* XenithWiiUPadSkinKey(void) {
+    return [Pads() skinKey:@"wiiu"];
+}
+
+CGRect XenithWiiUPadSkinPlace(CGSize size, NSArray<NSDictionary<NSString*, id>*>* controls) {
+    return Pads() ? [Pads() skinPlace:size controls:controls] : CGRectNull;
+}
 
 __attribute__((weak)) const char* XenithWiiUFolder(int which) {
     NSSearchPathDirectory directory = which == 0 ? NSDocumentDirectory : NSApplicationSupportDirectory;
@@ -453,7 +500,38 @@ def main() -> None:
     # stayed on the other screen. EspressU's settings can still turn its external display support on.
     change(source, out, f"{APP}/DisplayRouter.swift",
            ("    static let enabledKey = \"espressu.display.externalDisplaySystemEnabled\"\n    static let defaultEnabled = true\n",
-            "    static let enabledKey = \"espressu.display.externalDisplaySystemEnabled\"\n    static let defaultEnabled = false  // Xenith\n"))
+            "    static let enabledKey = \"espressu.display.externalDisplaySystemEnabled\"\n    static let defaultEnabled = false  // Xenith\n"),
+           # TV mode: EspressU's own support for a second screen, with a view of Xenith's on the television in place
+           # of a scene of EspressU's: the TV picture there, and the GamePad's screen with the controls here.
+           ("            ExternalDisplaySceneAccessory.registerIfNeeded()\n", "            // Xenith has the only accessory\n"),
+           ("    private var externalWindow: UIWindow?\n",
+            "    private var externalWindow: UIWindow?\n\n"
+            "    /// Xenith's view on the television, or nil for the game on the phone.\n"
+            "    private weak var xenithPlace: UIView?\n\n"
+            "    var xenithPicture: UIView? { tvRenderViewStorage }\n\n"
+            "    func xenithShow(in place: UIView?) {\n"
+            "        let same = place != nil && xenithPlace === place\n"
+            "        xenithPlace = place\n"
+            "        applyPlacement(reason: \"Xenith's TV mode\")\n"
+            "        if same { applyContainerResize() }\n"
+            "    }\n"),
+           ("        let external = systemEnabled ? externalScreen() : nil\n"
+            "        let scene = external.flatMap { externalWindowScene(for: $0) }\n",
+            "        let external = xenithPlace?.window?.screen ?? (systemEnabled ? externalScreen() : nil)\n"
+            "        let scene = xenithPlace?.window?.windowScene ?? external.flatMap { externalWindowScene(for: $0) }\n"),
+           ("    private func externalDisplayHost(screen: UIScreen, scene: UIWindowScene) -> UIView? {\n",
+            "    private func externalDisplayHost(screen: UIScreen, scene: UIWindowScene) -> UIView? {\n"
+            "        if let xenithPlace { return xenithPlace }\n"),
+           ("            let expected: UIView? = padGoesExternal ? externalWindow : deviceContainer\n",
+            "            let expected: UIView? = padGoesExternal ? (xenithPlace ?? externalWindow) : deviceContainer\n"),
+           ("                view.frame = externalWindow?.bounds ?? .zero\n",
+            "                view.autoresizingMask = [.flexibleWidth, .flexibleHeight]\n"
+            "                view.frame = xenithPlace?.bounds ?? externalWindow?.bounds ?? .zero\n"),
+           ("        if tvOnExternalDisplay, let window = externalWindow {\n",
+            "        if tvOnExternalDisplay, let place = xenithPlace {\n"
+            "            return (place.bounds.size, (place.window?.screen ?? UIScreen.main).effectiveRenderScale)\n"
+            "        }\n"
+            "        if tvOnExternalDisplay, let window = externalWindow {\n"))
 
     # The in-game buttons (Menu, with Quit game) stay on screen by default, as they are the way back to Xenith's
     # library; EspressU's settings can still fade them out.
@@ -509,10 +587,136 @@ def main() -> None:
            ("    static func apply() {\n        guard isPhone else { return }\n",
             "    static func apply() {\n        guard isPhone, inGame else { return }  // Xenith\n"))
 
+    # Xenith's skin for an upright game (XenithWiiUSkin.swift): the case fills the screen below the pictures, which
+    # leave room for the controls, and Crema's controls stay inside it.
+    change(source, out, f"{APP}/Crema/CremaLayout.swift",
+           ("    var elements = CremaElementOverrides()\n}\n",
+            "    var elements = CremaElementOverrides()\n"
+            "    /// Xenith: whether the controls are on the case below the pictures, which then starts at `topInset`.\n"
+            "    var xenithDeck = false\n}\n"),
+           ("    static let portraitMinimumHeight: CGFloat = 378\n",
+            "    static let portraitMinimumHeight: CGFloat = 378\n"
+            "    /// Xenith: the height of all controls of an upright screen, in units.\n"
+            "    static let xenithDeckUnits: CGFloat = 10.35\n"),
+           # The cutout of a phone with its camera in a corner is above the case.
+           ("        let minX = max(safe.left, 0) + margin\n        let maxX = size.width - max(safe.right, 0) - margin\n",
+            "        let left = settings.xenithDeck ? 0 : max(safe.left, 0)  // Xenith\n"
+            "        let right = settings.xenithDeck ? 0 : max(safe.right, 0)\n"
+            "        let minX = left + margin\n        let maxX = size.width - right - margin\n"),
+           ("        let boundsMinX = max(safe.left, 0)\n        let boundsMaxX = size.width - max(safe.right, 0)\n",
+            "        let boundsMinX = left  // Xenith\n        let boundsMaxX = size.width - right\n"),
+           ("    var frames: [CremaElement: CGRect] = [:]\n",
+            "    var frames: [CremaElement: CGRect] = [:]\n"
+            "    /// Xenith: the key that changes its skin.\n    var xenithKey: CGRect?\n"),
+           ("        guard size.width > 0, size.height > 0 else { return CremaLayout() }\n",
+            "        guard size.width > 0, size.height > 0 else { return CremaLayout() }\n"
+            "        if let placed = xenithMake(size: size, safe: safe, topInset: topInset, settings: settings) { return placed }  // Xenith\n"),
+           ("        let u = min(wanted, max(fitting, 26)) * CGFloat(min(max(settings.scale, 0.4), 2))\n",
+            "        let chosen = min(wanted, max(fitting, 26)) * CGFloat(min(max(settings.scale, 0.4), 2))\n"
+            "        // Xenith: small enough for the case, and by default for the two sides not to meet in the middle.\n"
+            "        let side = (maxX - minX) / 11.4 * CGFloat(max(settings.scale, 1))\n"
+            "        let u = settings.xenithDeck ? min(chosen, side, max((bottom - topInset - 10) / xenithDeckUnits, 8)) : chosen\n"))
+    change(source, out, f"{APP}/Crema/CremaPad.swift",
+           ("    var editing = false\n    var selection: Binding<CremaElement?> = .constant(nil)\n",
+            "    var editing = false\n    var selection: Binding<CremaElement?> = .constant(nil)\n"
+            "    var xenithDeck = false  // Xenith: `topInset` is where the case begins\n"
+            "    var xenithSkin = 0\n"),
+           ("                elements: CremaElementOverrides(json: elementsJSON) ?? CremaElementOverrides()),\n",
+            "                elements: CremaElementOverrides(json: xenithMoves.wrappedValue) ?? CremaElementOverrides(),\n"
+            "                xenithDeck: xenithDeck),\n"
+            "            xenithSkin: xenithSkin,\n"),
+           ("elementsJSON: $elementsJSON)\n", "elementsJSON: xenithMoves)\n"),
+           # What the player moves on the case is kept apart from what they moved without it: the two arrangements differ.
+           ("    var body: some View {\n        CremaRepresentable(\n",
+            "    @AppStorage(ControllerLayoutSettings.xenithDeckKey) private var deckJSON = ControllerLayoutSettings.defaultElements\n"
+            "    private var xenithMoves: Binding<String> { xenithDeck ? $deckJSON : $elementsJSON }  // Xenith\n\n"
+            "    var body: some View {\n        CremaRepresentable(\n"),
+           ("private struct CremaRepresentable: UIViewRepresentable {\n    let settings: CremaSettings\n",
+            "private struct CremaRepresentable: UIViewRepresentable {\n    let settings: CremaSettings\n    let xenithSkin: Int\n"),
+           ("        view.settings = settings\n", "        view.settings = settings\n        view.xenithSkin = xenithSkin\n"))
+    change(source, out, f"{APP}/ControllerLayout.swift",
+           ("    static let hapticsKey = ", "    static let xenithDeckKey = \"espressu.controls.elements.xenithDeck\"  // Xenith: on its case\n"
+            "    static let hapticsKey = "),
+           ("stickSpacingKey, shoulderOffsetKey, elementsKey] {", "stickSpacingKey, shoulderOffsetKey, elementsKey, xenithDeckKey] {"))
+    change(source, out, f"{APP}/Crema/CremaElementPanel.swift",
+           ("    let onDone: () -> Void\n\n    @AppStorage(ControllerLayoutSettings.elementsKey) private var elementsJSON = ControllerLayoutSettings.defaultElements\n",
+            "    let onDone: () -> Void\n\n    @AppStorage private var elementsJSON: String\n"),
+           ("    private var overrides: CremaElementOverrides {\n",
+            "    // Xenith: the controls on its case have moves of their own.\n"
+            "    init(selection: Binding<CremaElement?>, xenithDeck: Bool, onDone: @escaping () -> Void) {\n"
+            "        _selection = selection\n        self.onDone = onDone\n"
+            "        _elementsJSON = AppStorage(wrappedValue: ControllerLayoutSettings.defaultElements,\n"
+            "                                   xenithDeck ? ControllerLayoutSettings.xenithDeckKey : ControllerLayoutSettings.elementsKey,\n"
+            "                                   store: .xenithWiiU)\n    }\n\n"
+            "    private var overrides: CremaElementOverrides {\n"))
+    change(source, out, f"{APP}/Crema/CremaSurfaceView.swift",
+           ("    var padOpacity: CGFloat = 0.85 { didSet { content.opacity = Float(padOpacity) } }\n",
+            "    var padOpacity: CGFloat = 0.85 { didSet { content.opacity = xenithLook == nil ? Float(padOpacity) : 1 } }\n"
+            "    /// Xenith: the skin the controls are drawn with (XenithWiiUSkin.swift), 0 for Crema's own drawing.\n"
+            "    var xenithSkin = 0 { didSet { if oldValue != xenithSkin { builtFor = nil; setNeedsLayout() } } }\n"
+            "    private var xenithLook: XenithPadLook?\n    private var xenithChange: UIView?\n"),
+           ("    private var knobLayers: [CremaSide: CAShapeLayer] = [:]\n", "    private var knobLayers: [CremaSide: CALayer] = [:]\n"),
+           ("        let u = layout.unit\n\n        for ring in layout.rings {\n",
+            "        let u = layout.unit\n\n"
+            "        xenithLook = xenithSkin > 0 ? XenithPadLook(layout, top: topInset, size: bounds.size) : nil  // Xenith\n"
+            "        content.opacity = xenithLook == nil ? Float(padOpacity) : 1\n"
+            "        if let frame = xenithLook?.change, let key = xenithChange ?? XenithWiiUPadSkinKey() {\n"
+            "            if key.superview !== self { addSubview(key) }\n"
+            "            key.frame = frame\n            xenithChange = key\n"
+            "        } else {\n            xenithChange?.removeFromSuperview()\n            xenithChange = nil\n        }\n"
+            "        if let look = xenithLook {\n"
+            "            look.layers.forEach { content.addSublayer($0) }\n"
+            "            knobLayers = look.knobs\n"
+            "            CATransaction.commit()\n            refreshVisuals()\n            refreshEditOverlay()\n            return\n        }\n\n"
+            "        for ring in layout.rings {\n"),
+           ("            layer.fillColor = held.contains(key) ? Self.heldFill : (restFills[key] ?? Self.restFill)\n        }\n",
+            "            layer.fillColor = held.contains(key) ? Self.heldFill : (restFills[key] ?? Self.restFill)\n        }\n"
+            "        xenithLook?.show(held)  // Xenith\n"),
+           ("        if isEditing { return self }\n        if layout.ring(at: point)",
+            "        if isEditing { return self }\n"
+            "        if let key = xenithChange, key.frame.insetBy(dx: -4, dy: -4).contains(point) { return key }  // Xenith\n"
+            "        if layout.ring(at: point)"),
+           ("        knob.position = CGPoint(x: ring.centre.x + inside.x, y: ring.centre.y + inside.y)\n",
+            "        let reach: CGFloat = xenithLook == nil ? 1 : 0.55  // Xenith: a wide cap stays over its hollow\n"
+            "        knob.position = CGPoint(x: ring.centre.x + inside.x * reach, y: ring.centre.y + inside.y * reach)\n"))
+    change(source, out, f"{APP}/ContentView.swift",
+           ("    @State private var cremaScreens = CremaScreenState()\n",
+            "    @State private var cremaScreens = CremaScreenState()\n"
+            "    @ObservedObject private var xenithSkin = XenithWiiUSkin.shared  // Xenith\n"
+            "    @State private var xenithPicturesBottom: CGFloat?\n"
+            "    /// Where the case below the pictures begins; nil without a skin and on a lying screen.\n"
+            "    private var xenithDeckTop: CGFloat? { xenithSkin.on ? xenithPicturesBottom : nil }\n"),
+           ("CremaElementPanel(selection: $selectedControl, onDone: finishEditingSingleControls)\n",
+            "CremaElementPanel(selection: $selectedControl, xenithDeck: xenithDeckTop != nil, onDone: finishEditingSingleControls)\n"
+            "                    .id(xenithDeckTop != nil)\n"),
+           ("                    topInset: isPhonePortrait ? 0 : topBarHeight,\n",
+            "                    topInset: xenithDeckTop ?? (isPhonePortrait ? 0 : topBarHeight),  // Xenith\n"),
+           ("                    selection: $selectedControl\n                )\n",
+            "                    selection: $selectedControl,\n"
+            "                    xenithDeck: xenithDeckTop != nil,\n"
+            "                    xenithSkin: xenithDeckTop != nil && !isEditingControlLayout ? xenithSkin.revision : 0\n"
+            "                )\n"),
+           ("                .onAppear { PadDiagnostics.shared.report(activePad: .crema) }\n                }\n"
+            "                .dynamicTypeSize(...DynamicTypeSize.xLarge)\n            }\n",
+            "                .onAppear { PadDiagnostics.shared.report(activePad: .crema) }\n                }\n"
+            "                .dynamicTypeSize(...DynamicTypeSize.xLarge)\n            }"
+            " else if let top = xenithDeckTop {\n                XenithBareDeck(top: top, revision: xenithSkin.revision)\n            }\n"),
+           ("            if phonePortrait {\n", "            if phonePortrait || (portrait && xenithSkin.on) {  // Xenith: also on an iPad\n"),
+           ("                    .frame(width: size.width)\n            }\n",
+            "                    .frame(width: size.width)\n                    .xenithPicture(xenithSkin.on)\n            }\n"),
+           ("        .trackCremaScreens($cremaScreens)\n",
+            "        .trackCremaScreens($cremaScreens)\n"
+            "        .onPreferenceChange(XenithPicturesBottom.self) { bottom in\n"
+            "            if xenithPicturesBottom != bottom { xenithPicturesBottom = bottom }\n        }\n"),
+           ("        let full = size.width * 9.0 / 16.0\n",
+            "        if xenithSkin.on {\n"
+            "            return XenithWiiUSkin.pictureHeight(main: main, both: visibleScreens.count > 1, in: size)\n        }\n"
+            "        let full = size.width * 9.0 / 16.0\n"))
+
     write(out / f"{APP}/Xenith/XenithWiiUStorage.swift", SWIFT_STORAGE)
     write(out / f"{APP}/Xenith/XenithWiiUHooks.m", OBJC_HOOKS)
-    write(out / f"{APP}/Xenith/XenithWiiUPages.swift",
-          (Path(__file__).parent / "XenithWiiUPages.swift").read_text(encoding="utf-8"))
+    for name in ("XenithWiiUPages.swift", "XenithWiiUSkin.swift"):
+        write(out / f"{APP}/Xenith/{name}", (Path(__file__).parent / name).read_text(encoding="utf-8"))
 
     # Everywhere in its Swift code: the part's settings, bundle and folders.
     for path in sorted((out / IOS).rglob("*.swift")):

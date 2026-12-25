@@ -83,14 +83,14 @@ def replace_once(text: str, old: str, new: str, where: str) -> str:
 
 
 def add_upright(text: str, file: Path) -> str:
-    """Lets a game be played on an upright iPhone Duo (game-host/upright_layout.h)."""
+    """Lets a game be played on an upright screen (game-host/upright_layout.h)."""
     if file.name in ("main.mm", "launch.mm"):
         return replace_once(text, '"LandscapeLeft LandscapeRight"',
                             '[XenithApp() uprightGames] ? "Portrait LandscapeLeft LandscapeRight"\n'
                             '                                         : "LandscapeLeft LandscapeRight"', str(file))
     # What the upright layout needs besides the port's own controls. Games without recorded shaders
     # have no screen for building them, and NFS Rivals has one steering control instead of sticks.
-    fields = "  UIView* _xenithPad;\n  CGRect _xenithPicture;\n"
+    fields = "  UIView* _xenithPad;\n  BOOL _xenithBare;\n  CGRect _xenithPicture;\n"
     if "_prebuildScreen;" not in text:
         fields += ("  UIView* _prebuildScreen;\n  UILabel* _prebuildTitle;\n  UILabel* _prebuildDetail;\n"
                    "  UIProgressView* _prebuildBar;\n")
@@ -283,6 +283,20 @@ def catalog_entry(game: dict, port: Path) -> dict:
     return entry
 
 
+def app_icons(icon: Path, shown: Path) -> None:
+    """The icons Settings offers: an asset catalog for the build (AppIcons.xcassets in the stage) and small pictures."""
+    tool, catalog = ROOT / "tools" / "app_icons.swift", STAGE / "AppIcons.xcassets"
+    done = shown / "icons.json"  # written last
+    if done.exists() and done.stat().st_mtime > max(tool.stat().st_mtime, icon.stat().st_mtime) and catalog.is_dir():
+        return
+    for folder in (catalog, shown):
+        shutil.rmtree(folder, ignore_errors=True)
+    with tempfile.TemporaryDirectory() as folder:
+        program = Path(folder) / "app_icons"
+        subprocess.run(["swiftc", "-O", str(tool), "-o", str(program)], check=True)
+        subprocess.run([str(program), str(icon), str(catalog), str(shown)], check=True)
+
+
 def cut_out(icon: Path, target: Path, side: int = 256) -> None:
     """The icon's glowing mark without its black ground: how bright a point is becomes how solid it is."""
     with tempfile.TemporaryDirectory() as folder:
@@ -342,15 +356,19 @@ def licenses() -> list:
         third / "Xenalloy-LICENSE")
     add("Xbox 360 Games", "ReXGlue SDK", "Runs the translated games", "https://github.com/rexglue/rexglue-sdk",
         third / "ReXGlue-LICENSE")
+    add("Network Drives", "libsmb2", "Reads games from a network drive, LGPL-2.1", "https://github.com/sahlberg/libsmb2",
+        ROOT / "local/network/iphoneos/LICENCE-LGPL-2.1.txt")
     # The emulators' own lists, as each part carries them; the first is the list in XeniOS's style.
     for part in sorted(EMULATORS.glob("*.framework")):
-        group = {"XenithXbox360": "Xbox 360 Emulator (XeniOS)",
+        group = {"XenithXbox": "Xbox Emulator (xemu, through DukeX)",
+                 "XenithXbox360": "Xbox 360 Emulator (XeniOS)",
                  "XenithPS2": "PlayStation 2 Emulator (ARMSX2)",
                  "XenithWiiU": "Wii U Emulator (EspressU)",
                  "XenithWii": "GameCube and Wii Emulator (DolphiniOS)",
                  "XenithPSP": "PSP Emulator (PPSSPP)",
+                 "XenithVita": "PlayStation Vita Emulator (Hinoki)",
                  "XenithMeloNX": "Switch Emulator (MeloNX)",
-                 "XenithRetro": "NES, SNES and Game Boy Emulators (libretro)"}.get(part.stem, part.stem)
+                 "XenithRetro": "Retro Console Emulators (libretro)"}.get(part.stem, part.stem)
         listing = part / "Acknowledgements.json"
         if listing.is_file():
             entries = json.loads(listing.read_text(encoding="utf-8"))
@@ -422,6 +440,9 @@ def main() -> int:
             if picture:
                 backdrop.parent.mkdir(parents=True, exist_ok=True)
                 backdrop.write_bytes(picture)
+        # The achievements, from tools/achievements/all.py.
+        for one in (ROOT / "local" / "achievements" / game["id"]).glob("*"):
+            copy(one, bundle / "achievements" / game["id"] / one.name)
         for store in (port / "local" / "shader-store").glob("*.x*"):
             folder = "ShaderStore" if game["id"] == "tekken-6" else "shader-store"
             copy(store, bundle / "games" / game["id"] / folder / store.name)
@@ -465,9 +486,13 @@ def main() -> int:
     icon = next((ROOT / "local/AppIcon.xcassets/AppIcon.appiconset").glob("*.png"), None)
     if icon:
         cut_out(icon, bundle / "mark.png")
+        app_icons(icon, bundle / "icons")
     copy(ROOT / "ios-app" / "discord.png", bundle / "discord.png")
     copy(ROOT / "ios-app" / "suggested_apps.json", bundle / "suggested_apps.json")  # the Add App page's list
     copy(ROOT / "ios-app" / "github.png", bundle / "github.png")
+    for one in sorted((ROOT / "ios-app" / "consoles").iterdir()):  # photos, and whose they are
+        if one.suffix in (".heic", ".json"):
+            copy(one, bundle / "consoles" / one.name)
     write(bundle / "Licenses.json", json.dumps(licenses(), indent=1))
     write(bundle / "games.json", json.dumps(catalog, indent=1))
     write(STAGE / "games.cmake", "\n".join(cmake) + "\n")

@@ -1,7 +1,9 @@
-// Discs (PlayStation, PC Engine CD), arcade sets and system files: what a file is, and how it comes into the ROMs folder.
+// Discs (PlayStation, Saturn, Dreamcast, PC Engine CD), arcade sets, DOS programs, ScummVM's games and system files: what
+// a file is, and how it comes into the ROMs folder.
 //
-//   ROMs/<console>/<game>.chd|.pbp|.zip      one file
+//   ROMs/<console>/<game>.chd|.pbp|.cdi|.zip one file
 //   ROMs/<console>/<game>/<game>.cue|.m3u    with its tracks, or its discs, beside it
+//   ROMs/scummvm/<game>/<game>.scummvm       with the game's files beside it
 //   System/<console>/                        what the console itself needs
 //
 // arcade.tsv has the sets the two arcade cores know: name, F (FinalBurn Neo), M (MAME) or B (both), title, parent.
@@ -106,6 +108,32 @@ std::vector<CueTrack> TracksOf(NSString* cue) {
   return tracks;
 }
 
+// A Dreamcast disc's list: number, first sector, 4 for data, bytes a sector, file, offset.
+struct GdiTrack {
+  int number = 0, sector = 2352;
+  uint32_t first = 0;
+  bool data = false;
+  NSString* named;
+};
+std::vector<GdiTrack> GdiTracks(NSString* path) {
+  std::vector<GdiTrack> tracks;
+  for (NSString* line in LinesOf(path)) {
+    int number = 0, first = 0, kind = 0, sector = 0, name = 0;
+    if (sscanf(line.UTF8String, "%d %d %d %d %n", &number, &first, &kind, &sector, &name) < 4 || !name || first < 0) {
+      continue;  // the first line: how many there are
+    }
+    NSString* rest = [line substringFromIndex:NSUInteger(name)];
+    const NSRange quote = [rest hasPrefix:@"\""] ? [rest rangeOfString:@"\"" options:0 range:NSMakeRange(1, rest.length - 1)] : NSMakeRange(NSNotFound, 0);
+    const NSRange space = [rest rangeOfString:@" "];
+    NSString* named = quote.location != NSNotFound ? [rest substringWithRange:NSMakeRange(1, quote.location - 1)]
+                      : space.location != NSNotFound ? [rest substringToIndex:space.location] : rest;
+    if (named.length && (sector == 2048 || sector == 2352 || sector == 2336)) {
+      tracks.push_back({number, sector, uint32_t(first), kind == 4, named});
+    }
+  }
+  return tracks;
+}
+
 // The files a disc's description names, with the names it gives them.
 struct Piece {
   NSString *path, *name;
@@ -121,6 +149,11 @@ std::vector<Piece> PartsOf(NSString* path) {
         [seen addObject:name];
         parts.push_back({Beside(path, name), name});
       }
+    }
+  } else if ([ending isEqualToString:@"gdi"]) {
+    for (const GdiTrack& track : GdiTracks(path)) {
+      NSString* name = track.named.lastPathComponent;
+      parts.push_back({Beside(path, name), name});
     }
   } else if ([ending isEqualToString:@"ccd"]) {
     NSString* stem = path.lastPathComponent.stringByDeletingPathExtension;
@@ -199,6 +232,11 @@ bool Disc::OpenChd(NSString* path, int track) {
              &gap, gap_type, gap_sub, &after);
     } else if (chd_get_metadata(chd, CDROM_TRACK_METADATA_TAG, i, text, sizeof(text) - 1, &length, nullptr, nullptr) == CHDERR_NONE) {
       sscanf(text, "TRACK:%d TYPE:%63s SUBTYPE:%63s FRAMES:%d", &number, type, sub, &frames);
+    } else if (chd_get_metadata(chd, GDROM_TRACK_METADATA_TAG, i, text, sizeof(text) - 1, &length, nullptr, nullptr) == CHDERR_NONE) {
+      int pad = 0;
+      sscanf(text, "TRACK:%d TYPE:%63s SUBTYPE:%63s FRAMES:%d PAD:%d PREGAP:%d PGTYPE:%63s PGSUB:%63s POSTGAP:%d", &number, type, sub, &frames,
+             &pad, &gap, gap_type, gap_sub, &after);
+      dreamcast = true;
     } else {
       break;
     }
@@ -235,6 +273,18 @@ bool Disc::Open(NSString* path, int track) {
   if ([ending isEqualToString:@"cue"]) {
     return OpenCue(path, track);
   }
+  if ([ending isEqualToString:@"gdi"]) {
+    for (const GdiTrack& each : GdiTracks(path)) {
+      if (track ? each.number == track : each.data) {
+        first = each.first;
+        return OpenFile(Beside(path, each.named), 0, each.sector, each.sector == 2352 ? 16 : each.sector == 2336 ? 8 : 0);
+      }
+    }
+    return false;
+  }
+  if ([ending isEqualToString:@"cdi"]) {
+    return false;
+  }
   if ([ending isEqualToString:@"ccd"]) {
     const std::vector<Piece> parts = PartsOf(path);
     return track < 2 && !parts.empty() && OpenFile(parts[0].path, 0, 0, 0);
@@ -266,8 +316,22 @@ size_t Disc::Read(uint32_t sector, void* to, size_t bytes) {
 }
 
 bool IsDisc(NSString* path) {
-  return Among(Ending(path), @[ @"cue", @"ccd", @"m3u", @"chd", @"pbp", @"iso", @"img", @"bin" ]);
+  return Among(Ending(path), @[ @"cue", @"ccd", @"m3u", @"chd", @"pbp", @"iso", @"img", @"bin", @"gdi", @"cdi" ]);
 }
+
+namespace {
+// DiscJuggler's images end with their version and where their description is. Only the Dreamcast's still come as these.
+bool IsDiscJuggler(NSString* path) {
+  FILE* file = fopen(path.fileSystemRepresentation, "rb");
+  uint8_t end[8] = {};
+  const bool read = file && fseeko(file, -8, SEEK_END) == 0 && fread(end, 1, 8, file) == 8;
+  if (file) {
+    fclose(file);
+  }
+  return read && Word(end) >= 0x80000004 && Word(end) <= 0x80000006;
+}
+bool IsProgramName(NSString* name) { return Among(Ending(name), @[ @"exe", @"com", @"bat" ]) && ![name hasPrefix:@"."]; }
+}  // namespace
 
 std::string DiscConsole(NSString* path) {
   if ([Ending(path) isEqualToString:@"pbp"]) {  // a PlayStation game made for the PSP, not a PSP program
@@ -281,18 +345,41 @@ std::string DiscConsole(NSString* path) {
     }
     return good && (strncmp(mark, "PSISOIMG", 8) == 0 || strncmp(mark, "PSTITLEIMG", 10) == 0) ? "ps1" : "";
   }
+  if ([Ending(path) isEqualToString:@"cdi"]) {
+    return IsDiscJuggler(path) ? "dc" : "";
+  }
   Disc disc;
   std::array<uint8_t, 2048> sector{};
   if (!disc.Open(path)) {
     return "";
   }
+  if (disc.dreamcast || [Ending(path) isEqualToString:@"gdi"]) {
+    return "dc";
+  }
+  if (disc.Read(0, sector.data(), 2048) == 2048) {
+    if (memcmp(sector.data(), "SEGA SEGASATURN ", 16) == 0) {
+      return "saturn";
+    }
+    if (memcmp(sector.data(), "SEGA SEGAKATANA ", 16) == 0) {
+      return "dc";
+    }
+  }
+  if ([Ending(path) isEqualToString:@"cue"]) {  // a Dreamcast's: the third track is the first of the part a CD drive cannot read
+    Disc third;
+    std::array<uint8_t, 16> mark{};
+    if (third.Open(path, 3) && third.Read(0, mark.data(), 16) == 16 && memcmp(mark.data(), "SEGA SEGAKATANA ", 16) == 0) {
+      return "dc";
+    }
+  }
   if (disc.Read(1, sector.data(), 2048) == 2048 && memcmp(sector.data() + 0x20, "PC Engine CD-ROM SYSTEM", 23) == 0) {
     return "pce";
   }
-  if (disc.Read(16, sector.data(), 2048) != 2048 || memcmp(sector.data() + 1, "CD001", 5) != 0 || memcmp(sector.data() + 8, "PLAYSTATION", 11) != 0) {
+  if (disc.Read(16, sector.data(), 2048) != 2048 || memcmp(sector.data() + 1, "CD001", 5) != 0) {
     return "";
   }
-  // Both PlayStations' discs say so; the second one's start their program with BOOT2.
+  // Both PlayStations' discs say so; the second one's start their program with BOOT2. A disc with DOS programs is a PC's.
+  const bool sony = memcmp(sector.data() + 8, "PLAYSTATION", 11) == 0;
+  bool programs = false;
   const uint32_t root = Word(sector.data() + 158), length = std::min<uint32_t>(Word(sector.data() + 166), 32 * 2048);
   for (uint32_t at = 0; at < length; at += 2048) {
     if (disc.Read(root + at / 2048, sector.data(), 2048) != 2048) {
@@ -300,6 +387,11 @@ std::string DiscConsole(NSString* path) {
     }
     for (size_t entry = 0; entry + 33 < 2048 && sector[entry]; entry += sector[entry]) {
       const size_t name = sector[entry + 32];
+      if (!sony) {
+        NSString* file = entry + 33 + name <= 2048 ? [[NSString alloc] initWithBytes:&sector[entry + 33] length:name encoding:NSISOLatin1StringEncoding] : nil;
+        programs = programs || IsProgramName([file componentsSeparatedByString:@";"].firstObject);
+        continue;
+      }
       if (entry + 33 + name <= 2048 && name >= 10 && strncasecmp(reinterpret_cast<const char*>(&sector[entry + 33]), "SYSTEM.CNF", 10) == 0) {
         std::array<char, 2049> text{};
         disc.Read(Word(&sector[entry + 2]), text.data(), 2048);
@@ -307,12 +399,12 @@ std::string DiscConsole(NSString* path) {
       }
     }
   }
-  return "ps1";
+  return sony ? "ps1" : programs ? "dos" : "";
 }
 
 bool OpenedByCore(NSString* game) {
   const Machine* machine = MachineFor(game);
-  return machine && (machine->heavy || strcmp(machine->id, "arcade") == 0 || IsDisc(game));
+  return machine && (machine->heavy || machine->desk || strcmp(machine->id, "arcade") == 0 || IsDisc(game));
 }
 
 bool IsCDGame(NSString* game) {
@@ -339,7 +431,7 @@ uint32_t Fingerprint(NSString* game) {
 NSString* LaunchFile(NSString* folder) {
   NSArray<NSString*>* names = [[NSFileManager.defaultManager contentsOfDirectoryAtPath:folder error:nil]
       sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
-  for (NSString* ending in @[ @"m3u", @"cue", @"ccd", @"chd", @"pbp", @"iso", @"img", @"bin" ]) {
+  for (NSString* ending in @[ @"scummvm", @"m3u", @"gdi", @"cue", @"ccd", @"chd", @"cdi", @"pbp", @"iso", @"img", @"bin" ]) {
     for (NSString* name in names) {
       if ([Ending(name) isEqualToString:ending] && ![name hasPrefix:@"."]) {
         return [folder stringByAppendingPathComponent:name];
@@ -422,6 +514,9 @@ constexpr SystemFile kSystemFiles[] = {
     {"ps1", "psxonpsp660.bin", "c53ca5908936d412331790f4426c6c33"}, {"ps1", "ps1_rom.bin", "81bbe60ba7a3d1cea1d48c14cbcc647b"},
     {"pce", "syscard3.pce", "38179df8f4ac870017db21ebcbf53114"}, {"pce", "syscard2.pce", "3cdd6614a918616bfc41c862e889dd79"},
     {"pce", "syscard1.pce", "2b7ccb3d86baa18f6402c176f3065082"}, {"pce", "gexpress.pce", "6d2cb14fc3e1f65ceb135633d1694122"},
+    {"saturn", "sega_101.bin", "85ec9ca47d8f6807718151cbcca8b964"}, {"saturn", "mpr-17933.bin", "3240872c70984b6cbfda1586cab68dbe"},
+    {"saturn", "saturn_bios.bin", "af5828fdff51384f99b3c4926be27762"}, {"saturn", "mpr-18811-mx.ic1", "255113ba943c92a54facd25a10fd780c"},
+    {"saturn", "mpr-19367-mx.ic1", "1cd19988d1d72a3e7caa0b73234c96b4"}, {"dc", "dc_boot.bin", "e10c53c2f8b90bab96ead2d368858623"},
 };
 
 NSString* DigestOf(NSData* data) {
@@ -446,7 +541,8 @@ Known SystemFileOf(NSString* path) {
   NSString* name = path.lastPathComponent.lowercaseString;
   const bool ps1 = (size == 512 << 10 || size == 4 << 20) && [Ending(name) isEqualToString:@"bin"];
   const bool pce = (size == 256 << 10 || size == (256 << 10) + 512 || size == 32 << 10) && Among(Ending(name), @[ @"pce", @"bin", @"rom" ]);
-  if (!ps1 && !pce) {
+  const bool sega = (size == 512 << 10 || size == 2 << 20) && Among(Ending(name), @[ @"bin", @"rom", @"ic1" ]);
+  if (!ps1 && !pce && !sega) {
     return {};
   }
   NSString* sum = DigestOf([NSData dataWithContentsOfFile:path]);
@@ -469,7 +565,19 @@ Known SystemFileOf(NSString* path) {
 bool KeepSystemFile(NSString* path, const Known& known) {
   NSString* folder = SystemFolder(*MachineNamed(known.machine));
   NSData* data = [NSData dataWithContentsOfFile:path];
+  if ([known.machine isEqualToString:@"dc"]) {
+    folder = Folder(folder, @"dc");  // where Flycast looks
+  }
   bool good = data && [data writeToFile:[folder stringByAppendingPathComponent:known.name] atomically:YES];
+  // Beetle Saturn asks for the Japanese console's and the other one's; the one of this name is as good as either.
+  if (good && [known.name isEqualToString:@"saturn_bios.bin"]) {
+    for (NSString* name in @[ @"sega_101.bin", @"mpr-17933.bin" ]) {
+      NSString* named = [folder stringByAppendingPathComponent:name];
+      if (![NSFileManager.defaultManager fileExistsAtPath:named]) {
+        [data writeToFile:named atomically:YES];
+      }
+    }
+  }
   // Beetle PSX asks for one model of each region by name; another model of the same region does as well.
   static NSDictionary* const same = @{@"scph1001.bin" : @"scph5501.bin", @"scph7001.bin" : @"scph5501.bin", @"scph101.bin" : @"scph5501.bin",
                                       @"scph7003.bin" : @"scph5501.bin", @"scph1002.bin" : @"scph5502.bin", @"scph7002.bin" : @"scph5502.bin",
@@ -493,10 +601,19 @@ bool HasAny(const Machine& machine, NSArray<NSString*>* names) {
 
 }  // namespace
 
+bool AddSystemFile(NSString* path) {
+  const Known known = SystemFileOf(path);
+  return known.name && KeepSystemFile(path, known);
+}
+
 NSString* SystemFileProblem(const Machine& machine, const CoreKind& core, NSString* game) {
   if (!strcmp(core.id, "mednafen.psx.hw") && !HasAny(machine, @[ @"scph5500.bin", @"scph5501.bin", @"scph5502.bin", @"psxonpsp660.bin", @"ps1_rom.bin" ])) {
     return @"Beetle PSX needs the system file (BIOS) of a PlayStation, such as scph5501.bin. Import it as you import a game, or choose "
            @"PCSX-ReARMed under Switch Core, which plays most games without one.";
+  }
+  if (!strcmp(core.id, "mednafen.saturn") && !HasAny(machine, @[ @"sega_101.bin", @"mpr-17933.bin" ])) {
+    return @"Beetle Saturn needs the system file (BIOS) of a Saturn: sega_101.bin or mpr-17933.bin. Import it as you import a game, or choose "
+           @"Yabause under Switch Core, which plays some games without one.";
   }
   if (IsCDGame(game) && !HasAny(machine, @[ @"syscard3.pce", @"syscard2.pce", @"syscard1.pce", @"gexpress.pce" ])) {
     return @"PC Engine CD games need the console's System Card, syscard3.pce. Import it as you import a game.";
@@ -507,10 +624,8 @@ NSString* SystemFileProblem(const Machine& machine, const CoreKind& core, NSStri
 // ---- Import --------------------------------------------------------------------------------------------------------------
 
 bool MayBeOurs(NSString* name) {
-  return MachineFor(name) || IsDisc(name) || Among(Ending(name), @[ @"zip", @"7z", @"smd", @"rom" ]);
+  return MachineFor(name) || IsDisc(name) || Among(Ending(name), @[ @"zip", @"dosz", @"7z", @"smd", @"rom", @"ic1" ]);
 }
-
-namespace {
 
 bool IsArcade(NSString* path) {
   if (!Among(Ending(path), @[ @"zip", @"7z" ]) || !ArcadeNamed(path)) {
@@ -533,6 +648,8 @@ bool IsArcade(NSString* path) {
   }
   return !inside.empty();
 }
+
+namespace {
 
 NSString* CopyProblem(NSString* name) { return [NSString stringWithFormat:@"%@ could not be copied. Is there room for it?", name]; }
 
@@ -563,18 +680,23 @@ bool IsDiscZip(NSData* zip) {
   bool data = false, name = false;
   for (const Packed& each : FilesInZip(zip)) {
     NSString* ending = Ending(each.name);
-    name |= Among(ending, @[ @"cue", @"ccd", @"chd", @"m3u", @"pbp" ]);
+    name |= Among(ending, @[ @"cue", @"ccd", @"chd", @"m3u", @"pbp", @"gdi", @"cdi" ]);
     data |= Among(ending, @[ @"iso", @"img", @"bin" ]) && each.size > size_t(20) << 20;
   }
   return name || data;
 }
 
+namespace {
+NSArray<NSString*>* DiscConsoles() { return @[ @"ps1", @"pce", @"dc", @"saturn", @"dos" ]; }
+bool HasDiscs(const std::string& console) { return !console.empty() && [DiscConsoles() containsObject:@(console.c_str())]; }
+}  // namespace
+
 bool SameAsKept(NSURL* file) {
   const off_t size = SizeOf(file.path);
-  if (size <= 0 || !Among(Ending(file.path), @[ @"bin", @"img", @"iso", @"sub", @"wav", @"chd", @"cue", @"ccd", @"pbp" ])) {
+  if (size <= 0 || !Among(Ending(file.path), @[ @"bin", @"img", @"iso", @"sub", @"wav", @"raw", @"chd", @"cue", @"ccd", @"pbp", @"gdi", @"cdi" ])) {
     return false;
   }
-  for (NSString* console in @[ @"ps1", @"pce" ]) {
+  for (NSString* console in DiscConsoles()) {
     NSString* folder = [[g_documents stringByAppendingPathComponent:@"ROMs"] stringByAppendingPathComponent:console];
     for (NSString* game in [NSFileManager.defaultManager contentsOfDirectoryAtPath:folder error:nil]) {
       if (SizeOf([[folder stringByAppendingPathComponent:game] stringByAppendingPathComponent:file.lastPathComponent]) == size) {
@@ -591,7 +713,7 @@ NSArray<NSURL*>* WholeDisc(NSURL* file) {
   if (!IsDisc(file.path)) {
     return @[ file ];
   }
-  if (Among(Ending(file.path), @[ @"bin", @"img", @"iso" ])) {  // what describes it
+  if (Among(Ending(file.path), @[ @"bin", @"img", @"iso", @"raw" ])) {  // what describes it
     NSString* stem = file.path.stringByDeletingPathExtension;
     const NSRange track = [stem rangeOfString:@"\\s*\\(Track\\s*[0-9]+\\)$" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch];
     NSString* plain = track.location == NSNotFound ? stem : [stem substringToIndex:track.location];
@@ -624,7 +746,7 @@ NSArray<NSURL*>* WholeDisc(NSURL* file) {
     }
   }
   for (NSString* path in paths.array) {
-    if (Among(Ending(path), @[ @"cue", @"ccd" ])) {
+    if (Among(Ending(path), @[ @"cue", @"ccd", @"gdi" ])) {
       for (const Piece& piece : PartsOf(path)) {
         [paths addObject:piece.path];
       }
@@ -641,7 +763,7 @@ NSArray<NSURL*>* WholeDisc(NSURL* file) {
 
 void JoinDiscs() {
   NSFileManager* manager = NSFileManager.defaultManager;
-  for (NSString* console in @[ @"ps1", @"pce" ]) {
+  for (NSString* console in DiscConsoles()) {
     NSString* folder = Folder(Folder(g_documents, @"ROMs"), console);
     NSMutableDictionary<NSString*, NSMutableDictionary<NSNumber*, NSString*>*>* games = [NSMutableDictionary dictionary];
     for (NSString* name in [manager contentsOfDirectoryAtPath:folder error:nil]) {
@@ -710,7 +832,7 @@ void JoinDiscs() {
 
 bool TakesFile(NSURL* file) {
   NSString* path = file.path;
-  if (SystemFileOf(path).name || IsArcade(path) || SameAsKept(file)) {
+  if (SystemFileOf(path).name || IsArcade(path) || SameAsKept(file) || IsProgramZip(path)) {
     return true;
   }
   if ([Ending(path) isEqualToString:@"zip"]) {
@@ -721,8 +843,8 @@ bool TakesFile(NSURL* file) {
   }
   const std::string console = DiscConsole(path);
   // A .cue whose files cannot be read: taken, to be able to say what is missing.
-  return console == "ps1" || console == "pce" ||
-         ([Ending(path) isEqualToString:@"cue"] && !PartsOf(path).empty() && SizeOf(PartsOf(path)[0].path) < 0);
+  return HasDiscs(console) ||
+         (Among(Ending(path), @[ @"cue", @"gdi" ]) && !PartsOf(path).empty() && SizeOf(PartsOf(path)[0].path) < 0);
 }
 
 NSSet<NSString*>* ImportOthers(NSArray<NSURL*>* files, Import& result, void (^tell)(double)) {
@@ -745,7 +867,7 @@ NSSet<NSString*>* ImportOthers(NSArray<NSURL*>* files, Import& result, void (^te
         // The cores go by the name, in small letters.
         NSString* to = [Folder(roms, @"arcade") stringByAppendingPathComponent:name.lowercaseString];
         NSString* aside = [Folder(roms, @"arcade") stringByAppendingPathComponent:[@"." stringByAppendingString:NSUUID.UUID.UUIDString]];
-        const bool same = [manager fileExistsAtPath:to] && [manager contentsEqualAtPath:path andPath:to];
+        const bool same = [manager fileExistsAtPath:to] && SameFile(path, to, ^(double) {});
         if (same || (Copy(path, aside, ^(double) {}) && rename(aside.fileSystemRepresentation, to.fileSystemRepresentation) == 0)) {
           ArcadeNamed(path)->system ? ++result.system : ++result.added;  // another version of a set takes its place
         } else {
@@ -767,7 +889,7 @@ NSSet<NSString*>* ImportOthers(NSArray<NSURL*>* files, Import& result, void (^te
       if ([handled containsObject:path] || !IsDisc(path)) {
         continue;
       }
-      const bool list = [ending isEqualToString:@"m3u"], names = Among(ending, @[ @"cue", @"ccd" ]);
+      const bool list = [ending isEqualToString:@"m3u"], names = Among(ending, @[ @"cue", @"ccd", @"gdi" ]);
       if (round != (list ? 0 : names ? 1 : 2)) {
         continue;
       }
@@ -790,7 +912,7 @@ NSSet<NSString*>* ImportOthers(NSArray<NSURL*>* files, Import& result, void (^te
         continue;
       }
       const std::string console = DiscConsole(path);
-      if (console == "ps1" || console == "pce") {
+      if (HasDiscs(console)) {
         [handled addObject:path];
         discs.push_back(disc);
       } else if (console == "ps2") {

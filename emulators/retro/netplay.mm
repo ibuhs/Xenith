@@ -212,7 +212,7 @@ void RunWith(uint32_t frame) {
     return found == from.end() ? uint16_t(0) : found->second;
   };
   g_run->polled = {of(g_link.host ? g_link.mine : g_link.theirs), of(g_link.host ? g_link.theirs : g_link.mine), 0, 0};
-  g_run->core->retro_run();
+  RunCore(*g_run->core);
 }
 
 void Compare() {
@@ -393,7 +393,7 @@ void Join(NSString* address, int port) {
         g_run->undo = State();
         g_run->can_undo = !g_run->undo.empty();
         g_run->core->retro_cheat_reset();
-        g_run->core->retro_run();  // which is where the core takes the host's options
+        RunCore(*g_run->core);  // which is where the core takes the host's options
         if (!g_run->core->retro_unserialize(state.data(), state.size())) {
           close(fd);
           return;

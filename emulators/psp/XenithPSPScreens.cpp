@@ -6,6 +6,7 @@
 #include "Common/File/Path.h"
 #include "Common/System/System.h"
 #include "Common/UI/ScreenManager.h"
+#include "Core/Screenshot.h"
 #include "UI/GameScreen.h"
 #include "UI/GameSettingsScreen.h"
 
@@ -20,5 +21,12 @@ extern "C" void XenithPSPOpenScreen(const char *game) {
 		} else {
 			g_screenManager->push(new GameScreen(Path(path), false));
 		}
+	});
+}
+
+// The game's own picture as a PNG, without the controls (the gallery). `done` on some thread.
+extern "C" void XenithPSPTakePicture(const char *file, void (*done)(void *context, bool written), void *context) {
+	ScheduleScreenshot(Path(std::string(file)), ScreenshotFormat::PNG, ScreenshotType::Display, -1, [done, context](ScreenshotResult result) {
+		done(context, result == ScreenshotResult::Success);
 	});
 }

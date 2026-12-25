@@ -124,6 +124,8 @@ import UIKit
 extension Notification.Name {
     /// Sent with the number of a tab of ARMSX2's menu (0 Games, 1 BIOS, 2 Settings) to show it.
     static let xenithPS2ShowMenuTab = Notification.Name("XenithPS2ShowMenuTab")
+    /// Opens the running game's own menu.
+    static let xenithPS2OpenGameMenu = Notification.Name("XenithPS2OpenGameMenu")
 }
 
 @objc(XenithPS2Pages)
@@ -149,6 +151,30 @@ final class XenithPS2Pages: NSObject {
 
     @objc static func suppressAutomaticGameStartup() {
         SwiftUIHost.suppressAutomaticGameStartup()
+    }
+
+    /// TV mode: ARMSX2's own page for a second screen, in a view of Xenith's there; nil brings the game back.
+    private static var television: UIViewController?
+
+    @objc static func showPicture(in place: UIView?) {
+        if let television, television.view.superview !== place {
+            SwiftUIHost.setExternalDisplayConnected(false)
+            television.view.removeFromSuperview()
+            self.television = nil
+        }
+        guard let place else { return }
+        if television == nil {
+            let page = SwiftUIHost.createExternalDisplayController()
+            page.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            place.addSubview(page.view)
+            television = page
+            SwiftUIHost.setExternalDisplayConnected(true)
+        }
+        television?.view.frame = place.bounds
+    }
+
+    @objc static func openGameMenu() {
+        NotificationCenter.default.post(name: .xenithPS2OpenGameMenu, object: nil)
     }
 
     @objc static func showMenuTab(_ tab: Int) {
@@ -433,7 +459,31 @@ def main() -> None:
             "@interface NSBundle (XenithPS2)\n"
             "@property(class, readonly, nonnull) NSBundle* xenithPS2Bundle;\n@end\n"
             "NSArray<NSString*>* _Nonnull XenithPS2SearchPaths(NSSearchPathDirectory directory,\n"
-            "                                                  NSSearchPathDomainMask domain, BOOL expand);\n"))
+            "                                                  NSSearchPathDomainMask domain, BOOL expand);\n"
+            "// The upright skins, drawn by Xenith (ios-app/pad_skins.h); without it there are none.\n"
+            "@interface NSObject (XenithPads)\n"
+            "+ (BOOL)dresses:(NSString* _Nonnull)console;\n"
+            "+ (UIImage* _Nullable)deck:(CGSize)size console:(NSString* _Nonnull)console\n"
+            "                 controls:(NSArray<NSDictionary*>* _Nonnull)controls;\n"
+            "+ (UIImage* _Nullable)button:(NSString* _Nonnull)kind label:(NSString* _Nonnull)label color:(NSInteger)color\n"
+            "                        size:(CGSize)size console:(NSString* _Nonnull)console;\n"
+            "+ (NSDictionary<NSString*, NSValue*>* _Nullable)places:(CGSize)size bottom:(CGFloat)bottom\n"
+            "                                               console:(NSString* _Nonnull)console keys:(NSArray<NSString*>* _Nonnull)keys;\n"
+            "+ (UIControl* _Nullable)skinKey:(NSString* _Nonnull)console;\n"
+            "+ (CGRect)skinPlace:(CGSize)size controls:(NSArray<NSDictionary*>* _Nonnull)controls;\n@end\n"
+            "static inline NSDictionary<NSString*, NSValue*>* _Nullable XenithPS2SkinPlaces(CGSize size, CGFloat bottom,\n"
+            "                                                                               NSArray<NSString*>* _Nonnull keys) {\n"
+            "  return [NSClassFromString(@\"XenithPads\") places:size bottom:bottom console:@\"ps2\" keys:keys];\n}\n"
+            "static inline UIView* _Nullable XenithPS2SkinKey(void) { return [NSClassFromString(@\"XenithPads\") skinKey:@\"ps2\"]; }\n"
+            "static inline CGRect XenithPS2SkinPlace(CGSize size, NSArray<NSDictionary<NSString*, id>*>* _Nonnull controls) {\n"
+            "  Class pads = NSClassFromString(@\"XenithPads\");\n"
+            "  return pads ? [pads skinPlace:size controls:controls] : CGRectNull;\n}\n"
+            "static inline BOOL XenithPS2SkinDrawn(void) { return [NSClassFromString(@\"XenithPads\") dresses:@\"ps2\"]; }\n"
+            "static inline UIImage* _Nullable XenithPS2SkinDeck(CGSize size, NSArray<NSDictionary<NSString*, id>*>* _Nonnull controls) {\n"
+            "  return [NSClassFromString(@\"XenithPads\") deck:size console:@\"ps2\" controls:controls];\n}\n"
+            "static inline UIImage* _Nullable XenithPS2SkinButton(NSString* _Nonnull kind, NSString* _Nonnull label,\n"
+            "                                                     NSInteger color, CGSize size) {\n"
+            "  return [NSClassFromString(@\"XenithPads\") button:kind label:label color:color size:size console:@\"ps2\"];\n}\n"))
 
     # The app's settings, bundle and folders in its Objective-C code.
     for folder in ("Runtime", "Bridge"):
@@ -473,6 +523,14 @@ def main() -> None:
             "        Self.log(\"JIT available through Xenith\")\n"
             "        return true\n"
             "        #endif\n    }\n"))
+
+    change(source, out, f"{IOS}/Swift/Gameplay/GameplayOverlayHost.swift",
+           # The Menu button of Xenith's TV mode.
+           ("            .overlay {\n                runtimeQuickMenuOverlay\n            }\n",
+            "            .overlay {\n                runtimeQuickMenuOverlay\n            }\n"
+            "            .onReceive(NotificationCenter.default.publisher(for: .xenithPS2OpenGameMenu)) { _ in  // Xenith\n"
+            "                if overlay.overlayRoute == .hidden { overlay.overlayRoute = .paused }\n"
+            "            }\n"))
 
     change(source, out, f"{IOS}/Swift/App/RootView.swift",
            # Xenith opens ARMSX2's menu on its Settings tab for the emulator's settings.
@@ -531,6 +589,75 @@ def main() -> None:
             "    private func startPauseMusicIfNeeded() {\n"
             "        if XenithPS2HostProvidesJIT() || !XenithPS2HostProvidesJIT() { return }  // Xenith: no menu music\n"))
 
+    # A game held upright: the player's skin from Xenith behind and on ARMSX2's own controls (XenithPS2Skin.swift).
+    # They count as covered by a full skin, so ARMSX2 draws nothing itself; the sticks get the skin's cap as their knob.
+    face = "            if !padUsesFullSkin || {0} {{\n"
+    drawn = "            XenithPadFace(button: {1}, pressed: {0})  // Xenith\n\n" + face
+    change(source, out, f"{IOS}/Swift/Controls/ControllerButtons.swift",
+           (face.format("on"), drawn.format("on", "btn")),
+           (face.format("isPressed"), drawn.format("isPressed", "button")))
+    change(source, out, f"{IOS}/Swift/Controls/CompositeControls.swift",
+           (face.format("isPressed"), drawn.format("isPressed", "button")))
+    change(source, out, f"{IOS}/Swift/Controls/PressSurface.swift",
+           ("    let opacity: Double\n\n    private var maskImage: UIImage? {\n",
+            "    let opacity: Double\n    @Environment(\\.xenithPadSkin) private var xenithPadSkin  // Xenith\n\n"
+            "    private var maskImage: UIImage? {\n"),
+           ("        if isPressed, let image = maskImage {\n",
+            "        if xenithPadSkin == nil, isPressed, let image = maskImage {\n"))
+    change(source, out, f"{IOS}/Swift/Controls/ControllerGlyphs.swift",
+           ("    var descriptor: VPadSkinDescriptor? = nil\n\n    var body: some View {\n        if fileName.isEmpty {\n",
+            "    var descriptor: VPadSkinDescriptor? = nil\n"
+            "    @Environment(\\.xenithPadSkin) private var xenithPadSkin  // Xenith\n\n"
+            "    var body: some View {\n        if xenithPadSkin != nil {\n            EmptyView()\n"
+            "        } else if fileName.isEmpty {\n"))
+    change(source, out, f"{IOS}/Swift/Controls/VirtualControllerView.swift",
+           ("    private var v2CacheKey: String {\n",
+            "    // Xenith: the sticks that stay in one place have a well in the case; the others appear under the thumb.\n"
+            "    private func xenithStickStays(_ isLeft: Bool) -> Bool {\n"
+            "        let p = pos(isLeft ? \"lstick\" : \"rstick\", landscape: false)\n"
+            "        return (p.floating.map { !$0 } ?? dynamicSettings.legacyThumbsticks) && !(!isLeft && dynamicSettings.swipeCamera)\n"
+            "    }\n\n"
+            "    private func xenithControls(w: CGFloat, h: CGFloat) -> [PadEditorControlGeometry] {\n"
+            "        layoutSnapshot.controlGeometries(size: CGSize(width: w, height: h), landscape: false, analogStickScale: analogStickScale)\n"
+            "            .filter { ($0.id != \"lstick\" || xenithStickStays(true)) && ($0.id != \"rstick\" || xenithStickStays(false)) }\n"
+            "    }\n\n"
+            "    private func xenithKnob(_ id: String) -> (image: UIImage?, size: CGSize?) {\n"
+            "        guard !isLandscape, XenithPadSkins.shared.drawn, effectiveSkinDescriptor.source != .imported,\n"
+            "              let stick = xenithControls(w: 100, h: 100).first(where: { $0.id == id }) else { return (nil, nil) }\n"
+            "        let size = CGSize(width: stick.visibleFrame.width * 0.66, height: stick.visibleFrame.width * 0.66)\n"
+            "        return (XenithPS2SkinButton(\"stick\", \"\", 0, size), size)\n"
+            "    }\n\n"
+            "    private var v2CacheKey: String {\n"),
+           ("                        } else {\n"
+            "                            portraitLayout(w: geo.size.width, h: geo.size.height)\n"
+            "                        }\n",
+            "                        } else if XenithPadSkins.shared.drawn && descriptor.source != .imported {  // Xenith\n"
+            "                            let controls = xenithControls(w: geo.size.width, h: geo.size.height)\n"
+            "                            let cross = XenithPadDeck.cross(controls)\n"
+            "                            portraitLayout(w: geo.size.width, h: geo.size.height)\n"
+            "                                .environment(\\.padUsesFullSkin, true)\n"
+            "                                .environment(\\.padOpacity, 1)\n"
+            "                                .environment(\\.xenithPadSkin, XenithPadSkin(cross: cross != nil, style: XenithPadSkins.shared.style))\n"
+            "                                .background { XenithPadDeck(size: geo.size, controls: controls, cross: cross, layout: layoutSnapshot) }\n"
+            "                                .overlay { XenithPadDeck(size: geo.size, controls: controls, cross: cross, layout: layoutSnapshot).key }\n"
+            "                        } else {\n"
+            "                            portraitLayout(w: geo.size.width, h: geo.size.height)\n"
+            "                        }\n"),
+           ("                badgeScale: fitScale ?? 1\n",
+            "                badgeScale: fitScale ?? 1,\n"
+            "                knobImage: xenithKnob(id).image,  // Xenith\n"
+            "                knobSize: xenithKnob(id).size\n"),
+           ("            if let fullSkin = ControllerAsset.gameplayFullSkinImage(descriptor: effectiveSkinDescriptor, isLandscape: false) {\n",
+            "            if !(XenithPadSkins.shared.drawn && effectiveSkinDescriptor.source != .imported),  // Xenith\n"
+            "               let fullSkin = ControllerAsset.gameplayFullSkinImage(descriptor: effectiveSkinDescriptor, isLandscape: false) {\n"))
+
+    change(source, out, f"{IOS}/Swift/Gameplay/EmulationOnlyGameView.swift",
+           ("    guard let layout else { return (gameHeight, nil, nil) }\n",
+            "    guard let layout else { return (gameHeight, nil, nil) }\n"
+            "    if isBuiltIn, XenithPadSkins.shared.drawn, skin?.source != .imported,  // Xenith: its own places on its case\n"
+            "       let placed = layout.xenithPlaced(size: deck, bottom: bottomInset, analogStickScale: stickScale) {\n"
+            "        return (gameHeight, PadPlacement(layout: placed, scale: 1), nil)\n    }\n"))
+
     # The app's settings, bundle and folders in its Swift code.
     for path in sorted((out / IOS / "Swift").rglob("*.swift")):
         rel = path.relative_to(out)
@@ -547,6 +674,8 @@ def main() -> None:
             write(path, new)
     write(out / IOS / "Swift/Xenith/XenithPS2Storage.swift", SWIFT_STORAGE)
     write(out / IOS / "Swift/Xenith/XenithPS2Pages.swift", SWIFT_PAGES)
+    write(out / IOS / "Swift/Xenith/XenithPS2Skin.swift",
+          (Path(__file__).resolve().parent / "XenithPS2Skin.swift").read_text(encoding="utf-8"))
 
     print(f"staged ARMSX2 in {out}")
 

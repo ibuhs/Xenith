@@ -342,6 +342,17 @@ void HardwareLeave() {
   }
 }
 
+// The core gave up in the middle of something: its device is left as it is, and the next core gets one of its own.
+void HardwareForget() {
+  g_hw.open = false;
+  g_hw.pool = VK_NULL_HANDLE;
+  g_hw.negotiation = nullptr;
+  g_hw.context = {};
+  for (Slot& slot : g_hw.slots) {
+    slot = {};
+  }
+}
+
 // After it.
 void HardwareClose() {
   g_hw.open = false;

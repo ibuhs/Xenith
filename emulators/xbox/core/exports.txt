@@ -1,0 +1,15 @@
+_XboxCoreDisc
+_XboxCoreError
+_XboxCoreFinish
+_XboxCoreGiveUp
+_XboxCoreLoadState
+_XboxCorePad
+_XboxCorePause
+_XboxCorePicture
+_XboxCoreRate
+_XboxCoreSaveState
+_XboxCoreScale
+_XboxCoreSound
+_XboxCoreStart
+_XboxCoreState
+_XboxCoreStop

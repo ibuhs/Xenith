@@ -1,4 +1,5 @@
 #import "controls.h"
+#import "skins.h"
 
 using namespace xr;
 
@@ -33,6 +34,32 @@ const std::vector<Key>& Keys() {
   } else if (machine == "arcade") {
     keys = {{@"b", @"1", kB}, {@"a", @"2", kA}, {@"y", @"3", kY}, {@"x", @"4", kX}, {@"l1", @"5", kL}, {@"r1", @"6", kR},
             {@"l2", @"7", kL2}, {@"r2", @"8", kR2}, {@"start", @"Start", kStart}, {@"select", @"Coin", kSelect}};
+  } else if (machine == "n64") {  // the core's map with a button for each of the four yellow ones
+    keys = {{@"a", @"A", kB}, {@"b", @"B", kY}, {@"z", @"Z", kL2}, {@"l", @"L", kSelect}, {@"r", @"R", kR2}, {@"start", @"Start", kStart},
+            {@"cup", @"C▲", kX}, {@"cdown", @"C▼", kA}, {@"cleft", @"C◀", kL}, {@"cright", @"C▶", kR}};
+  } else if (machine == "dc") {
+    keys = {{@"a", @"A", kB}, {@"b", @"B", kA}, {@"x", @"X", kY}, {@"y", @"Y", kX}, {@"l", @"L", kL2}, {@"r", @"R", kR2}, {@"start", @"Start", kStart}};
+  } else if (machine == "saturn") {
+    keys = {{@"a", @"A", kB}, {@"b", @"B", kA}, {@"c", @"C", kR}, {@"x", @"X", kY}, {@"y", @"Y", kX}, {@"z", @"Z", kL},
+            {@"l", @"L", kL2}, {@"r", @"R", kR2}, {@"start", @"Start", kStart}};
+  } else if (machine == "ws") {
+    keys = {{@"a", @"A", kA}, {@"b", @"B", kB}, {@"start", @"Start", kStart}, {@"up2", @"Y1", kR2}, {@"right2", @"Y2", kR}, {@"down2", @"Y3", kL2}, {@"left2", @"Y4", kL}};
+  } else if (machine == "ngp") {
+    keys = {{@"a", @"A", kB}, {@"b", @"B", kA}, {@"start", @"Option", kStart}};
+  } else if (machine == "vb") {
+    keys = {{@"a", @"A", kA}, {@"b", @"B", kB}, {@"l", @"L", kL}, {@"r", @"R", kR}, {@"start", @"Start", kStart}, {@"select", @"Select", kSelect},
+            {@"up2", @"▲", kL2}, {@"down2", @"▼", kL3}, {@"left2", @"◀", kR2}, {@"right2", @"▶", kR3}};
+  } else if (machine == "lynx") {
+    keys = {{@"a", @"A", kA}, {@"b", @"B", kB}, {@"l", @"Option 1", kL}, {@"r", @"Option 2", kR}, {@"start", @"Pause", kStart}};
+  } else if (machine == "a26") {
+    keys = {{@"a", @"Fire", kB}, {@"start", @"Reset", kStart}, {@"select", @"Select", kSelect}, {@"l", @"Level A", kL}, {@"r", @"Level B", kL2}};
+  } else if (machine == "a78") {
+    keys = {{@"a", @"2", kA}, {@"b", @"1", kB}, {@"start", @"Pause", kStart}, {@"select", @"Select", kSelect}, {@"r", @"Reset", kX}};
+  } else if (machine == "dos") {
+    keys = {{@"a", @"A", kB}, {@"b", @"B", kA}, {@"x", @"X", kY}, {@"y", @"Y", kX}, {@"l1", @"L1", kL}, {@"r1", @"R1", kR},
+            {@"l2", @"L2", kL2}, {@"r2", @"R2", kR2}, {@"l3", @"Keys", kL3}, {@"start", @"Start", kStart}, {@"select", @"Select", kSelect}};
+  } else if (machine == "scummvm") {
+    keys = {{@"a", @"Click", kL}, {@"b", @"Right", kR}, {@"x", @"Skip", kY}, {@"start", @"Menu", kStart}};
   } else {
     keys = {{@"a", @"A", kA}, {@"b", @"B", kB}};
     if (g_machine->four) {
@@ -49,6 +76,14 @@ const std::vector<Key>& Keys() {
   keys.insert(keys.end(), {{@"up", @"Up", RETRO_DEVICE_ID_JOYPAD_UP}, {@"down", @"Down", RETRO_DEVICE_ID_JOYPAD_DOWN},
                            {@"left", @"Left", RETRO_DEVICE_ID_JOYPAD_LEFT}, {@"right", @"Right", RETRO_DEVICE_ID_JOYPAD_RIGHT}});
   return keys;
+}
+
+const std::array<unsigned, 4>* SecondPad() {
+  static constexpr std::array<unsigned, 4> kEyes{RETRO_DEVICE_ID_JOYPAD_L2, RETRO_DEVICE_ID_JOYPAD_L3, RETRO_DEVICE_ID_JOYPAD_R2, RETRO_DEVICE_ID_JOYPAD_R3},
+      kSwan{RETRO_DEVICE_ID_JOYPAD_R2, RETRO_DEVICE_ID_JOYPAD_L2, RETRO_DEVICE_ID_JOYPAD_L, RETRO_DEVICE_ID_JOYPAD_R},
+      kYellow{RETRO_DEVICE_ID_JOYPAD_X, RETRO_DEVICE_ID_JOYPAD_A, RETRO_DEVICE_ID_JOYPAD_L, RETRO_DEVICE_ID_JOYPAD_R};
+  const std::string machine = g_machine->id;
+  return machine == "vb" ? &kEyes : machine == "ws" ? &kSwan : machine == "n64" ? &kYellow : nullptr;
 }
 
 const Key* KeyOf(unsigned id) {
@@ -96,13 +131,19 @@ NSString* FunctionOf(NSString* input) {
   static NSDictionary* const names = @{
     @"menu" : @"menu", @"flex" : @"edit", @"quicksave" : @"save", @"quickload" : @"load", @"fastforward" : @"forward",
     @"togglefastforward" : @"forward", @"rewind" : @"rewind", @"reload" : @"restart", @"restart" : @"restart", @"quit" : @"quit",
-    @"screenshot" : @"screenshot", @"volume" : @"volume", @"slowmotion" : @"slow", @"toggleanalog" : @"analog",
+    @"screenshot" : @"screenshot", @"volume" : @"volume", @"slowmotion" : @"slow", @"toggleanalog" : @"analog", @"keyboard" : @"keyboard",
   };
   return names[input.lowercaseString];
 }
+}  // namespace
+int Sticks() {
+  const std::string machine = g_machine->id;
+  return machine == "3ds" || machine == "ps1" || machine == "dos" ? 2 : g_machine->sticks ? 1 : 0;
+}
+namespace {
 
 NSString* StickName(int stick) {
-  return g_machine->sticks ? (stick ? @"C Stick" : @"Circle Pad") : stick ? @"Right Stick" : @"Left Stick";
+  return !strcmp(g_machine->id, "3ds") ? (stick ? @"C Stick" : @"Circle Pad") : Sticks() < 2 ? @"Stick" : stick ? @"Right Stick" : @"Left Stick";
 }
 
 CGRect RectOf(NSDictionary* from) {
@@ -113,6 +154,9 @@ CGRect RectOf(NSDictionary* from) {
 UIImage* Picture(NSString* path, CGSize size, CGFloat scale) {
   if (!path || size.width < 1 || size.height < 1) {
     return nil;
+  }
+  if (IsDrawn(path)) {
+    return DrawnPicture(path, size, scale);
   }
   if (![path.pathExtension.lowercaseString isEqualToString:@"pdf"]) {
     return [UIImage imageWithContentsOfFile:path];
@@ -188,14 +232,12 @@ NSString* SkinSettingKey(RetroSkinLayout* layout) {
 
 + (NSArray<RetroSkin*>*)all {
   NSMutableArray* found = [NSMutableArray array];
-  NSString* part = [Part().bundlePath stringByAppendingPathComponent:@"Skins"];
-  NSString* console = @(g_machine->id).uppercaseString;
-  if (RetroSkin* skin = [self at:[part stringByAppendingPathComponent:console] key:@"standard"]) {
-    skin.title = @"Manic";
-    [found addObject:skin];
-  }
-  if (RetroSkin* skin = [self at:[part stringByAppendingPathComponent:[console stringByAppendingString:@"_FLEX"]] key:@"flex"]) {
-    skin.title = @"Manic FLEX";
+  for (const SkinStyle& style : kSkinStyles) {
+    RetroSkin* skin = [RetroSkin new];
+    skin.key = @(style.id);
+    skin.folder = [@"xenith:" stringByAppendingString:skin.key];
+    skin.title = style.title;
+    skin.detail = style.detail;
     skin.flex = YES;
     [found addObject:skin];
   }
@@ -210,12 +252,14 @@ NSString* SkinSettingKey(RetroSkinLayout* layout) {
 
 + (RetroSkin*)chosen {
   NSString* key = Setting(@"Skin");
-  for (RetroSkin* skin in self.all) {
+  NSArray<RetroSkin*>* all = self.all;
+  for (RetroSkin* skin in all) {
     if ([skin.key isEqualToString:key]) {
       return skin;
     }
   }
-  return nil;
+  // Chosen in a version that had Manic's skins.
+  return [@[ @"standard", @"flex" ] containsObject:key] ? all.firstObject : nil;
 }
 
 + (NSString*)addFile:(NSURL*)file {
@@ -256,12 +300,19 @@ NSString* SkinSettingKey(RetroSkinLayout* layout) {
 }
 
 - (RetroSkinLayout*)layoutFor:(CGSize)size {
-  NSData* data = [NSData dataWithContentsOfFile:[_folder stringByAppendingPathComponent:@"info.json"]];
+  const bool drawn = IsDrawn(_folder);
+  NSData* data = drawn ? nil : [NSData dataWithContentsOfFile:[_folder stringByAppendingPathComponent:@"info.json"]];
   NSDictionary* info = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
   NSString* name = size.height > size.width ? @"portrait" : @"landscape";
   // The one that fills the most of this screen.
   NSDictionary* best = nil;
-  CGFloat most = 0;
+  if (drawn) {
+    RetroSkinLayout* named = [RetroSkinLayout new];
+    named.name = name;
+    named.key = _key;
+    best = DrawnSkin(_folder, size, g_window.safeAreaInsets, Setting(SkinSettingKey(named)));
+  }
+  CGFloat most = drawn ? CGFLOAT_MAX : 0;
   for (NSString* device in @[ @"ipad", @"iphone" ]) {
     for (NSString* kind in @[ @"standard", @"edgeToEdge", @"duo" ]) {
       NSDictionary* each = info[@"representations"][device][kind][name];
@@ -370,7 +421,12 @@ NSString* SkinSettingKey(RetroSkinLayout* layout) {
     [background drawInRect:CGRectMake(0, 0, small.width, small.height)];
     for (NSDictionary* item in layout.items) {
       const CGRect frame = CGRectApplyAffineTransform([item[@"frame"] CGRectValue], CGAffineTransformMakeScale(scale, scale));
-      [Picture(item[@"picture"] ?: item[@"knob"], frame.size, 2) drawInRect:frame];
+      CGRect part = frame;
+      if (item[@"knobSize"]) {
+        const CGSize knob = [item[@"knobSize"] CGSizeValue];
+        part = CGRectInset(frame, (frame.size.width - knob.width * scale) / 2, (frame.size.height - knob.height * scale) / 2);
+      }
+      [Picture(item[@"picture"] ?: item[@"knob"], part.size, 2) drawInRect:part];
     }
   }];
 }
@@ -662,7 +718,7 @@ struct TouchButton {
   NSMapTable<UITouch*, NSNumber*>* _sticks;
   NSMutableSet<UITouch*>* _touches;
   uint16_t _mask;
-  bool _two;  // it has two sticks
+  int _wells_there;  // sticks the console has
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -684,11 +740,10 @@ struct TouchButton {
     _arrows[i].preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightBold];
     [_cross addSubview:_arrows[i]];
   }
-  const Machine& machine = *g_run->machine;
   _open = CGRectNull;
   _sticks = [NSMapTable strongToStrongObjectsMapTable];
-  _two = machine.sticks || !strcmp(machine.id, "ps1");
-  for (int i = 0; _two && i < 2; ++i) {
+  _wells_there = Sticks();
+  for (int i = 0; i < _wells_there; ++i) {
     for (UIView* __strong* each : {&_wells[i], &_knobs[i]}) {
       const bool knob = each == &_knobs[i];
       *each = [UIView new];
@@ -762,7 +817,17 @@ struct TouchButton {
   view.layer.cornerRadius = size / 2;
 }
 
-// With two sticks: the circle pad above the directions, the C stick below the buttons, as on the 3DS.
+// Four buttons as directions around a point.
+- (void)placeSecondAt:(CGPoint)middle size:(CGFloat)size {
+  const std::array<unsigned, 4>& four = *SecondPad();
+  const CGFloat each = size * 0.38, apart = size * 0.34;
+  const CGPoint by[4] = {{0, -apart}, {0, apart}, {-apart, 0}, {apart, 0}};
+  for (size_t i = 0; i < 4; ++i) {
+    [self place:four[i] at:CGPointMake(middle.x + by[i].x, middle.y + by[i].y) size:CGSizeMake(each, each) reach:each * 0.66];
+  }
+}
+
+// With sticks: the circle pad above the directions, the C stick below the buttons, as on the 3DS.
 - (void)layoutWithSticks {
   const CGFloat width = _room.size.width, height = _room.size.height;
   const CGFloat big = MIN(MIN(width * 0.34, height * 0.36), 136), small = MIN(big * 0.86, 112), side = 12;
@@ -781,22 +846,35 @@ struct TouchButton {
   }
   const CGFloat face = big * 0.37, apart = big * 0.34, reach = face * 0.68;
   const CGSize round = CGSizeMake(face, face), flat = CGSizeMake(72, 32), shoulder = CGSizeMake(58, 36);
+  const CGFloat above = top - 26, low = CGRectGetMaxY(_room) - 22;
+  if (!strcmp(g_machine->id, "n64")) {
+    const CGSize large = CGSizeMake(big * 0.42, big * 0.42);
+    [self place:RETRO_DEVICE_ID_JOYPAD_Y at:CGPointMake(right - big * 0.24, first - big * 0.16) size:large reach:big * 0.27];
+    [self place:RETRO_DEVICE_ID_JOYPAD_B at:CGPointMake(right + big * 0.22, first + big * 0.16) size:large reach:big * 0.27];
+    [self placeSecondAt:CGPointMake(right, second) size:small];
+    [self place:RETRO_DEVICE_ID_JOYPAD_SELECT at:CGPointMake(left - big / 2 + 29, above) size:shoulder reach:32];
+    [self place:RETRO_DEVICE_ID_JOYPAD_L2 at:CGPointMake(left - big / 2 + 95, above) size:shoulder reach:32];
+    [self place:RETRO_DEVICE_ID_JOYPAD_R2 at:CGPointMake(right + big / 2 - 29, above) size:shoulder reach:32];
+    [self place:RETRO_DEVICE_ID_JOYPAD_START at:CGPointMake(CGRectGetMidX(_room), low) size:flat reach:36];
+    return;
+  }
   [self place:RETRO_DEVICE_ID_JOYPAD_A at:CGPointMake(right + apart, first) size:round reach:reach];
   [self place:RETRO_DEVICE_ID_JOYPAD_B at:CGPointMake(right, first + apart) size:round reach:reach];
   [self place:RETRO_DEVICE_ID_JOYPAD_X at:CGPointMake(right, first - apart) size:round reach:reach];
   [self place:RETRO_DEVICE_ID_JOYPAD_Y at:CGPointMake(right - apart, first) size:round reach:reach];
-  const CGFloat above = top - 26;
+  const CGFloat inner = KeyOf(RETRO_DEVICE_ID_JOYPAD_L) ? 95 : 29;  // the triggers, where there is nothing before them
   [self place:RETRO_DEVICE_ID_JOYPAD_L at:CGPointMake(left - big / 2 + 29, above) size:shoulder reach:32];
-  [self place:RETRO_DEVICE_ID_JOYPAD_L2 at:CGPointMake(left - big / 2 + 95, above) size:shoulder reach:32];
+  [self place:RETRO_DEVICE_ID_JOYPAD_L2 at:CGPointMake(left - big / 2 + inner, above) size:shoulder reach:32];
   [self place:RETRO_DEVICE_ID_JOYPAD_R at:CGPointMake(right + big / 2 - 29, above) size:shoulder reach:32];
-  [self place:RETRO_DEVICE_ID_JOYPAD_R2 at:CGPointMake(right + big / 2 - 95, above) size:shoulder reach:32];
-  const CGFloat low = CGRectGetMaxY(_room) - 22;
+  [self place:RETRO_DEVICE_ID_JOYPAD_R2 at:CGPointMake(right + big / 2 - inner, above) size:shoulder reach:32];
   const CGFloat from = _upright ? CGRectGetMidX(_room) - 40 : left + big / 2 + 44, to = _upright ? CGRectGetMidX(_room) + 40 : right - big / 2 - 44;
   [self place:RETRO_DEVICE_ID_JOYPAD_SELECT at:CGPointMake(from, low) size:flat reach:36];
   [self place:RETRO_DEVICE_ID_JOYPAD_START at:CGPointMake(to, low) size:flat reach:36];
   // Pressing a stick: a small button beside it, on the inner side.
   const CGSize press = CGSizeMake(38, 30);
-  [self place:RETRO_DEVICE_ID_JOYPAD_L3 at:CGPointMake(left + small / 2 + 22, second) size:press reach:26];
+  if (!g_machine->desk) {  // there it is DOSBox's own keyboard; ours is in the menu
+    [self place:RETRO_DEVICE_ID_JOYPAD_L3 at:CGPointMake(left + small / 2 + 22, second) size:press reach:26];
+  }
   [self place:RETRO_DEVICE_ID_JOYPAD_R3 at:CGPointMake(right - small * 0.36 - 26, second) size:press reach:26];
 }
 
@@ -809,7 +887,9 @@ struct TouchButton {
   static const std::array<unsigned, 6> kArcade{RETRO_DEVICE_ID_JOYPAD_Y, RETRO_DEVICE_ID_JOYPAD_X, RETRO_DEVICE_ID_JOYPAD_L,
                                                RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOYPAD_A, RETRO_DEVICE_ID_JOYPAD_R};
   const std::string machine = g_run->machine->id;
-  return machine == "md" ? &kDrive : machine == "pce" ? &kEngine : machine == "arcade" ? &kArcade : nullptr;
+  static const std::array<unsigned, 6> kSaturn{RETRO_DEVICE_ID_JOYPAD_Y, RETRO_DEVICE_ID_JOYPAD_X, RETRO_DEVICE_ID_JOYPAD_L,
+                                               RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOYPAD_A, RETRO_DEVICE_ID_JOYPAD_R};
+  return machine == "saturn" ? &kSaturn : machine == "md" ? &kDrive : machine == "pce" ? &kEngine : machine == "arcade" ? &kArcade : nullptr;
 }
 
 - (void)layoutSubviews {
@@ -819,12 +899,13 @@ struct TouchButton {
     return;
   }
   const Machine& machine = *g_run->machine;
-  if (_two) {
+  if (_wells_there) {
     [self layoutWithSticks];
     return;
   }
+  const bool second = SecondPad() != nullptr;
   // Both thumbs at the same height: the middle of the room when upright, low when lying.
-  const CGFloat cross = MIN(MIN(width * 0.42, height * 0.5), _upright ? 176 : 156);
+  const CGFloat cross = MIN(MIN(width * (second ? 0.34 : 0.42), height * 0.5), _upright ? 176 : 156);
   const CGFloat side = _upright ? MIN(MAX(10, (width / 2 - cross) / 2), 40) : 14;
   const CGFloat line = _upright ? CGRectGetMinY(_room) + height * 0.46 : CGRectGetMaxY(_room) - cross / 2 - 26;
   _cross.frame = CGRectMake(CGRectGetMinX(_room) + side, line - cross / 2, cross, cross);
@@ -845,6 +926,14 @@ struct TouchButton {
       const CGFloat x = right.x + (CGFloat(i % 3) - 1) * step, y = right.y + (i < 3 ? -0.56 : 0.56) * step - (CGFloat(i % 3) - 1) * step * 0.16;
       [self place:(*six)[i] at:CGPointMake(x, y) size:CGSizeMake(each, each) reach:each * 0.62];
     }
+  } else if (second) {  // the buttons between the two sets of directions, or beside the right one
+    [self placeSecondAt:right size:cross];
+    const CGFloat each = MIN(50, cross * 0.38);
+    const CGPoint middle = _upright ? CGPointMake(CGRectGetMidX(_room), line + cross * 0.5 + each * 0.45) : CGPointMake(right.x - cross * 0.5 - each * 1.3, line - cross * 0.1);
+    [self place:RETRO_DEVICE_ID_JOYPAD_A at:CGPointMake(middle.x + each * 0.6, middle.y - each * (_upright ? 0.1 : 0.6)) size:CGSizeMake(each, each) reach:each * 0.62];
+    [self place:RETRO_DEVICE_ID_JOYPAD_B at:CGPointMake(middle.x - each * 0.6, middle.y + each * (_upright ? 0.1 : 0.6)) size:CGSizeMake(each, each) reach:each * 0.62];
+  } else if (!KeyOf(RETRO_DEVICE_ID_JOYPAD_A)) {  // one button
+    [self place:RETRO_DEVICE_ID_JOYPAD_B at:right size:CGSizeMake(cross * 0.56, cross * 0.56) reach:cross * 0.4];
   } else if (machine.four) {
     [self place:RETRO_DEVICE_ID_JOYPAD_A at:CGPointMake(right.x + apart, right.y) size:round reach:reach];
     [self place:RETRO_DEVICE_ID_JOYPAD_B at:CGPointMake(right.x, right.y + apart) size:round reach:reach];
@@ -856,7 +945,16 @@ struct TouchButton {
   }
   const CGSize flat = CGSizeMake(78, 34), shoulder = CGSizeMake(MIN(96, cross * 0.7), 40);
   const CGFloat above = line - cross / 2 - 30;
-  if (!six) {
+  if (!strcmp(machine.id, "saturn")) {
+    [self place:RETRO_DEVICE_ID_JOYPAD_L2 at:CGPointMake(CGRectGetMidX(_cross.frame), above) size:shoulder reach:46];
+    [self place:RETRO_DEVICE_ID_JOYPAD_R2 at:CGPointMake(right.x, above) size:shoulder reach:46];
+  } else if (!strcmp(machine.id, "a26") || !strcmp(machine.id, "a78")) {  // the console's own switches
+    [self place:RETRO_DEVICE_ID_JOYPAD_L at:CGPointMake(CGRectGetMidX(_cross.frame), above) size:flat reach:40];
+    [self place:RETRO_DEVICE_ID_JOYPAD_L2 at:CGPointMake(right.x, above) size:flat reach:40];
+    [self place:RETRO_DEVICE_ID_JOYPAD_X at:CGPointMake(right.x, above) size:flat reach:40];
+  } else if (second && strcmp(machine.id, "vb")) {
+    // its shoulders are the second set of directions
+  } else if (!six) {
     [self place:RETRO_DEVICE_ID_JOYPAD_L at:CGPointMake(CGRectGetMidX(_cross.frame), above) size:shoulder reach:46];
     [self place:RETRO_DEVICE_ID_JOYPAD_R at:CGPointMake(right.x, above) size:shoulder reach:46];
   } else {  // what is seldom needed
@@ -866,7 +964,7 @@ struct TouchButton {
     [self place:RETRO_DEVICE_ID_JOYPAD_R2 at:CGPointMake(right.x + 26, above) size:small reach:26];
   }
   if (_upright) {
-    const CGFloat low = MIN(line + cross / 2 + 48, CGRectGetMaxY(_room) - 24);
+    const CGFloat low = MIN(line + cross / 2 + (second ? 118 : 48), CGRectGetMaxY(_room) - 24);
     [self place:RETRO_DEVICE_ID_JOYPAD_SELECT at:CGPointMake(CGRectGetMidX(_room) - 50, low) size:flat reach:40];
     [self place:RETRO_DEVICE_ID_JOYPAD_START at:CGPointMake(CGRectGetMidX(_room) + (KeyOf(RETRO_DEVICE_ID_JOYPAD_SELECT) ? 50 : 0), low) size:flat reach:40];
   } else {  // beside the thumbs, at the bottom, clear of the picture's middle
@@ -976,18 +1074,33 @@ struct TouchButton {
 
 @implementation RetroPen {
   UITouch* _touch;
+  NSMutableOrderedSet<UITouch*>* _all;  // of a computer's screen, in the order they came
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
   self = [super initWithFrame:frame];
+  _all = [NSMutableOrderedSet orderedSet];
+  self.multipleTouchEnabled = g_machine && g_machine->desk;
   self.isAccessibilityElement = YES;
-  self.accessibilityLabel = @"Touch Screen";
+  self.accessibilityLabel = g_machine && g_machine->desk ? @"Mouse" : @"Touch Screen";
   self.accessibilityTraits = UIAccessibilityTraitAllowsDirectInteraction;
   return self;
 }
 
 - (void)tell {
   if (!g_run) {
+    return;
+  }
+  if (g_machine->desk) {
+    for (size_t i = 0; i < 4; ++i) {
+      uint64_t pen = 0;
+      if (i < _all.count && self.bounds.size.width >= 1 && self.bounds.size.height >= 1) {
+        const CGPoint at = [_all[i] locationInView:self];
+        const auto place = [](double of) { return uint64_t(uint16_t(int16_t(std::lround((std::clamp(of, 0.0, 1.0) * 2 - 1) * 0x7FFF)))); };
+        pen = uint64_t(1) << 32 | place(at.y / self.bounds.size.height) << 16 | place(at.x / self.bounds.size.width);
+      }
+      (i ? g_run->fingers[i - 1] : g_run->pen) = pen;
+    }
     return;
   }
   if (!_touch || !g_machine->twin || self.bounds.size.width < 1 || self.bounds.size.height < 1) {
@@ -1005,18 +1118,23 @@ struct TouchButton {
 
 - (void)letGo {
   _touch = nil;
+  [_all removeAllObjects];
   [self tell];
 }
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
   _touch = touches.anyObject;
+  [_all unionSet:touches];
   [self tell];
 }
 - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
   [self tell];
 }
 - (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
-  if ([touches containsObject:_touch]) {
+  [_all minusSet:touches];
+  if ([touches containsObject:_touch] && !_all.count) {
     [self letGo];
+  } else {
+    [self tell];
   }
 }
 - (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
@@ -1028,6 +1146,7 @@ struct TouchButton {
 
 // As in Manic: a few small pictures under the game's, each a function; fast forward and rewind while they are held.
 @implementation RetroShortcuts {
+  std::vector<CGRect> _taken;  // by the skin's keys
   NSArray<NSString*>* _names;
   NSMutableArray<UIButton*>* _buttons;
 }
@@ -1038,7 +1157,6 @@ struct TouchButton {
   }
   _buttons = [NSMutableArray array];
   NSMutableArray* names = [NSMutableArray array];
-  const bool dark = strcmp(g_machine->id, "snes") == 0 && [Setting(@"Skin") isEqualToString:@"standard"];  // on its light case
   for (NSString* name in Setting(@"Shortcuts")) {
     const Function* function = FunctionNamed(name);
     if (!function || !Offered(name)) {
@@ -1047,7 +1165,7 @@ struct TouchButton {
     [names addObject:name];
     UIButton* button = [UIButton buttonWithType:UIButtonTypeCustom];
     [button setImage:[IconOf(*function, 17) imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] forState:UIControlStateNormal];
-    button.tintColor = [UIColor colorWithWhite:dark ? 0 : 1 alpha:StateOf(name) && Holds(name) && ![StateOf(name) isEqualToString:@"Off"] ? 0.8 : 0.25];
+    button.tintColor = [UIColor colorWithWhite:1 alpha:StateOf(name) && Holds(name) && ![StateOf(name) isEqualToString:@"Off"] ? 0.8 : 0.25];
     button.accessibilityLabel = function->title;
     if (Holds(name)) {
       UILongPressGestureRecognizer* hold = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(held:)];
@@ -1080,23 +1198,63 @@ struct TouchButton {
   }
 }
 
-- (void)placeUnder:(CGRect)picture scale:(CGFloat)scale {
+- (void)placeUnder:(CGRect)picture scale:(CGFloat)scale around:(NSArray<NSValue*>*)keys {
   const std::string machine = g_machine->id;
   const CGFloat height = MAX(24, (machine == "gba" || machine == "snes" ? 30 : 40) * scale);
   CGFloat top = CGRectGetMaxY(picture) + (machine == "snes" ? 11 : 0) * scale;
   top = MIN(top, CGRectGetMaxY(self.superview.bounds) - height);  // a picture as high as the screen
   self.frame = CGRectMake(picture.origin.x, top, picture.size.width, height);
+  _taken.clear();
+  for (NSValue* key in keys) {
+    const CGRect at = [self convertRect:key.CGRectValue fromView:self.superview];
+    if (CGRectIntersectsRect(CGRectInset(at, -4, 0), self.bounds)) {
+      _taken.push_back(at);
+    }
+  }
+  std::sort(_taken.begin(), _taken.end(), [](const CGRect& a, const CGRect& b) { return a.origin.x < b.origin.x; });
+  [self setNeedsLayout];
 }
 
+// Evenly in what the skin's own keys leave of the row.
 - (void)layoutSubviews {
   [super layoutSubviews];
-  const CGFloat wide = _buttons.count ? self.bounds.size.width / CGFloat(_buttons.count) : 0;
+  std::vector<std::pair<CGFloat, CGFloat>> rooms;  // from, to
+  CGFloat from = 0, all = 0;
+  const auto room = [&](CGFloat to) {
+    if (to - from >= 28) {
+      rooms.push_back({from, to});
+      all += to - from;
+    }
+  };
+  for (const CGRect& key : _taken) {
+    room(key.origin.x - 4);
+    from = MAX(from, CGRectGetMaxX(key) + 4);
+  }
+  room(self.bounds.size.width);
+  if (rooms.empty()) {
+    rooms.push_back({0, self.bounds.size.width});
+    all = self.bounds.size.width;
+  }
+  const CGFloat wide = _buttons.count ? all / CGFloat(_buttons.count) : 0;
   [_buttons enumerateObjectsUsingBlock:^(UIButton* button, NSUInteger i, BOOL*) {
-    button.frame = CGRectMake(CGFloat(i) * wide + wide / 2 - 22, self.bounds.size.height / 2 - 20, 44, 40);
+    CGFloat x = (CGFloat(i) + 0.5) * wide;
+    for (const auto& [start, end] : rooms) {
+      if (x <= end - start + 0.01) {
+        x = std::clamp(start + x, start + 14, end - 14);
+        break;
+      }
+      x -= end - start;
+    }
+    button.frame = CGRectMake(x - 22, self.bounds.size.height / 2 - 20, 44, 40);
   }];
 }
 
 - (UIView*)hitTest:(CGPoint)point withEvent:(UIEvent*)event {
+  for (const CGRect& key : _taken) {
+    if (CGRectContainsPoint(key, point)) {
+      return nil;
+    }
+  }
   UIView* hit = [super hitTest:point withEvent:event];
   return hit == self ? nil : hit;
 }
@@ -1250,7 +1408,7 @@ struct TouchButton {
 
 #pragma mark - The editor
 
-// Moves and sizes what can be moved: a FLEX skin's buttons and its screen, and the extra buttons.
+// Moves and sizes what can be moved: the buttons and the screen of Xenith's own skins, and the extra buttons.
 @interface RetroEditor () <UIGestureRecognizerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate>
 @end
 
@@ -1317,6 +1475,7 @@ static constexpr NSInteger kLower = 999;
     UISlider* made = [UISlider new];
     made.accessibilityLabel = name;
     [made addTarget:self action:action forControlEvents:UIControlEventValueChanged];
+    [made addTarget:self action:@selector(slid) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
     return made;
   };
   const auto named = [](NSString* symbol, UIView* view) {
@@ -1427,7 +1586,7 @@ static constexpr NSInteger kLower = 999;
   box.layer.borderColor = UIColor.systemYellowColor.CGColor;
   const bool own = box.tag >= 1000, screen = box && (box.tag == 0 || box.tag == kLower);
   _title.text = !box ? (_pad ? @"Drag a button or the screen. Tap one to change it, pinch to size it."
-                             : @"Drag your extra buttons. The FLEX skin's own buttons can be moved too: choose it in Skins.")
+                             : @"Drag your extra buttons. The buttons of Xenith's own skins can be moved too: choose one in Skins.")
                      : [box.accessibilityLabel substringFromIndex:5].capitalizedString;
   _size.enabled = box != nil;
   _opacity.enabled = box && !screen;
@@ -1530,7 +1689,15 @@ static constexpr NSInteger kLower = 999;
 
 - (void)sized {
   [self size:_size.value];
-  [self take:_chosen];
+  if (!_size.tracking) {  // the case is drawn again for it, once the finger is off
+    [self take:_chosen];
+  }
+}
+
+- (void)slid {
+  if (_chosen) {
+    [self take:_chosen];
+  }
 }
 
 - (void)faded {

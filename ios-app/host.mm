@@ -1,3 +1,4 @@
+#import "edition.h"
 #import "host.h"
 
 #import "emulators.h"
@@ -17,16 +18,34 @@
 #include <cstdlib>
 #include <format>
 
+#import "capture.h"
 #import "catalog.h"
+#import "continue_row.h"
 #import "dialogs.h"
 #import "play_menu.h"
+#import "play_overlay.h"
 #import "play_time.h"
 #import "switch_games.h"
+#import "tv_mode.h"
 
-#if !XENITH_PREVIEW
+#if XENITH_NATIVE
 #include <SDL3/SDL_system.h>
 #include <rex/app/app.h>
 #include <rex/chrono.h>
+#include <sched.h>
+#include <time.h>
+
+// The nanosleep and sched_yield of the games' libraries: see game-host/prefix.h, which does the same in new builds, and
+// tools/stop_checks.py, which points older libraries here.
+void XenithCheckStop() __asm__("__ZN3rex6kernel12KernelThread9CheckStopEv");  // rex::kernel::KernelThread::CheckStop()
+extern "C" __attribute__((visibility("default"), used)) int xenithnap(const timespec* time, timespec* left) {
+  XenithCheckStop();
+  return nanosleep(time, left);
+}
+extern "C" __attribute__((visibility("default"), used)) int xenithyield() {
+  XenithCheckStop();
+  return sched_yield();
+}
 #endif
 
 namespace {
@@ -63,7 +82,7 @@ NSString* Caches() {
   return NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
 }
 
-#if !XENITH_PREVIEW
+#if XENITH_NATIVE
 // The runtime unloads its window module when a game ends. The module has set a system preference by
 // then, and iOS keeps the name of that preference where the module had it, not a copy: the next
 // game's window crashed on the missing name (2026-12-13). So the module stays loaded.
@@ -92,11 +111,15 @@ void NoteRunning(const char* state) {
 }
 
 void FollowAppState() {
+  xenith::WatchWindows();
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
     [center addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:nil
-                    usingBlock:^(NSNotification*) { NoteRunning("away"); }];
+                    usingBlock:^(NSNotification*) {
+                      NoteRunning("away");
+                      xenith::KeepPictureOfRunningGame("away");
+                    }];
     [center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil
                     usingBlock:^(NSNotification*) { NoteRunning("playing"); }];
   });
@@ -107,9 +130,6 @@ std::chrono::steady_clock::time_point g_started;
 }  // namespace
 
 // What the games' libraries ask the app for (game-host/prefix.h).
-@interface XenithHost : NSObject
-@end
-
 @implementation XenithHost
 + (NSUserDefaults*)gameDefaults {
   return g_defaults ?: NSUserDefaults.standardUserDefaults;
@@ -148,10 +168,16 @@ std::chrono::steady_clock::time_point g_started;
 + (void)setUprightPicture:(NSInteger)shape {
   xenith::SetUprightPicture(shape);
 }
+// Where the picture is on a television, in points of its view there; CGRectNull while it is on the phone.
++ (CGRect)televisionPicture {
+  xenith::TvGameFollows();
+  return xenith::TvPicture();
+}
 + (void)openMenu {
   xenith::OpenPlayMenu();
 }
 + (void)quitGame {
+  xenith::KeepPictureOfRunningGame("quit");
   if (xenith::EmulatedGameRunning()) {
     xenith::Log("quit to library");
     xenith::QuitEmulatedGame();
@@ -162,7 +188,7 @@ std::chrono::steady_clock::time_point g_started;
     xenith::QuitSwitchGame();
     return;
   }
-#if !XENITH_PREVIEW
+#if XENITH_NATIVE
   xenith::Log("quit to library");
   rex::app::RequestShutdown(0);
   // A game that has not ended 12 s later: where its threads are, for the log.
@@ -199,7 +225,7 @@ std::filesystem::path DocumentsFolder() {
 
 std::filesystem::path GamesFolder() { return DocumentsFolder() / "Games"; }
 
-bool UprightGames() { return IsDuo() && UprightPlay(); }
+bool UprightGames() { return UprightPlay(); }
 
 NSString* GameDefaultsName(const Game& game) {
   return [NSString stringWithFormat:@"%@.game.%s", NSBundle.mainBundle.bundleIdentifier, game.id.c_str()];
@@ -254,6 +280,11 @@ NSArray<NSURL*>* LogsOf(const Game& game) {
     }
   }
   return logs;
+}
+
+bool TallPhone() {
+  const CGSize size = UIScreen.mainScreen.nativeBounds.size;
+  return MAX(size.width, size.height) >= MIN(size.width, size.height) * 1.7;
 }
 
 bool IsDuo() {
@@ -314,17 +345,24 @@ void NotePlayed(const Game& game) {
 }
 
 bool GameIsRunning() { return g_game != nullptr; }
+std::string RunningGameId() { return g_game ? g_game->id : ""; }
+double SessionSeconds() {
+  return g_game ? std::chrono::duration<double>(std::chrono::steady_clock::now() - g_started).count() : 0;
+}
 
 void BeginSession(const Game& game) {
   NotePlayed(game);
   g_game = &game;
   Log("start " + game.id);
-#if !XENITH_PREVIEW
+#if XENITH_NATIVE
   rex::Clock::SetGuestTimeScalar(1.0);  // Game Speed (Cheat) of the game before
 #endif
   FollowAppState();
   NoteRunning("playing");
   StartPlayClock(game);
+  OverlayGameStarts();
+  CaptureGameStarts(game);
+  TvGameStarts(game);
   g_started = std::chrono::steady_clock::now();
 }
 
@@ -333,6 +371,9 @@ void EndSession(const std::string& result) {
     return;
   }
   StopPlayClock();
+  TvGameEnded();  // first: the picture comes back to the phone
+  CaptureGameEnded();
+  OverlayGameEnded();
   const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - g_started).count();
   UIApplication.sharedApplication.idleTimerDisabled = NO;
   Log(std::format("end {} after {} s{}", g_game->id, seconds, result));
@@ -405,7 +446,7 @@ void LogThreads(const std::string& why) {
 }
 
 std::string PlayGame(const Game& game) {
-#if XENITH_PREVIEW
+#if !XENITH_NATIVE
   NotePlayed(game);
   return "Games run only on a device.";
 #else

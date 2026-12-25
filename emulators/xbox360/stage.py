@@ -126,9 +126,148 @@ def main() -> None:
             "  pending_external_launch_path_.clear();\n"
             "  (void)TakePendingExternalLaunchPathPreference();\n}\n\n"
             "- (void)presentGameActionsSheetForIndex:(size_t)game_index {\n"),
+           # TV mode: Xenith's panel stands where X360iOS says so, on black, and Xenith says Fit or Fill.
+           ("  const XeniaIOSWindowScalingMode mode = [self currentWindowScalingMode];\n"
+            "  if (mode == XeniaIOSWindowScalingModeStretch && [self isPresentLetterboxEnabled]) {\n",
+            "  const XeniaIOSWindowScalingMode mode = on_external_display\n"
+            "      ? (XenithX360FillsPlace() ? XeniaIOSWindowScalingModeStretch : XeniaIOSWindowScalingModeFit)\n"
+            "      : [self currentWindowScalingMode];\n"
+            "  if (mode == XeniaIOSWindowScalingModeStretch && [self isPresentLetterboxEnabled]) {\n"),
+           ("  const BOOL controller = [self hasConnectedGameplayController];\n"
+            "  external_display_status_hint_.hidden = !controller;\n",
+            "  const BOOL controller = [self hasConnectedGameplayController];\n"
+            "  for (UIView* subview in external_display_status_view_.subviews) {  // Xenith\n"
+            "    subview.hidden = YES;\n  }\n"
+            "  external_display_status_hint_.hidden = !controller;\n"),
+           ("      controller ? [UIColor blackColor] : [UIColor systemGroupedBackgroundColor];\n"
+            "  for (UIView* subview in external_display_status_view_.subviews) {\n",
+            "      [UIColor blackColor];\n"
+            "  for (UIView* subview in external_display_status_view_.subviews) {\n"),
+           # Xenith: the picture in the upper half while the gamepad with a skin is below it.
+           ("  const CGRect parent = on_external_display ? host.bounds : self.view.bounds;\n",
+            "  const CGRect parent = on_external_display ? host.bounds\n"
+            "      : [self.touchControlsOverlay xenithPictureArea:self.view.bounds\n"
+            "                                           stretched:[self currentWindowScalingMode] == XeniaIOSWindowScalingModeStretch];\n"),
+           ("  const BOOL overlay_visible = [self shouldShowTouchControlsOverlay];\n  if (self.touchControlsOverlay) {\n",
+            "  const BOOL overlay_visible = [self shouldShowTouchControlsOverlay];\n  if (self.touchControlsOverlay) {\n"
+            "    [self.touchControlsOverlay xenithSetTouch:cvars::ios_touch_overlay && self.gameRunning &&\n"
+            "                                              ![self hasConnectedGameplayController]];\n"),
            # Xenith covers X360iOS's screens while a game it started stops.
            ("  self.gameStopInProgress = YES;\n  self.gameRunning = NO;\n",
             "  self.gameStopInProgress = YES;\n  self.gameRunning = NO;\n  XenithX360GameStopping();\n"))
+
+    # TV mode: the game goes into a view of Xenith's on the television. No scene of X360iOS's: a Duo's second screen
+    # counts as an external display, and iOS would give it to X360iOS.
+    change(source, out, "src/xenia/ui/ios/app/ios_external_display.h",
+           ("void XeniaExternalDisplaySetHostingGame(BOOL hosting_game);\n",
+            "void XeniaExternalDisplaySetHostingGame(BOOL hosting_game);\n\n"
+            "// Xenith: where the game is shown in place of the device's screen (nil: nowhere else), and whether it fills it.\n"
+            "void XenithX360ShowPictureIn(UIView* place, BOOL fill);\n"
+            "BOOL XenithX360FillsPlace(void);\n"))
+    change(source, out, "src/xenia/ui/ios/app/ios_external_display.mm",
+           ("NSObject* XeniaExternalDisplayRegisterSceneAccessory(UIViewController* view_controller) {\n",
+            "static UIView* xenith_place = nil;\nstatic BOOL xenith_fill = NO;\n\n"
+            "void XenithX360ShowPictureIn(UIView* place, BOOL fill) {\n"
+            "  [place retain];\n  UIView* before = xenith_place;\n"
+            "  xenith_place = place;\n  xenith_fill = fill;\n"
+            "  PostHostDidChange();  // moves the game's view before this returns\n"
+            "  [before release];\n}\n\n"
+            "BOOL XenithX360FillsPlace(void) {\n  return xenith_fill;\n}\n\n"
+            "NSObject* XeniaExternalDisplayRegisterSceneAccessory(UIViewController* view_controller) {\n"
+            "  if ((YES)) {\n    return nil;  // Xenith has the only one\n  }\n"),
+           ("UIView* XeniaExternalDisplayHostView(void) {\n",
+            "UIView* XeniaExternalDisplayHostView(void) {\n  if (xenith_place) {\n    return xenith_place;\n  }\n"))
+
+    # A game held upright with a skin: the picture in the upper half and the whole gamepad below it, in place of the
+    # player's layout, which stays as it is for a lying screen and without a skin (XenithUprightPad.h).
+    pad = out / "src/xenia/ui/ios/touch/xenith_upright_pad.h"
+    text = (Path(__file__).resolve().parent / "XenithUprightPad.h").read_text(encoding="utf-8")
+    if not pad.exists() or pad.read_text(encoding="utf-8") != text:
+        pad.write_text(text, encoding="utf-8")
+    change(source, out, "src/xenia/ui/ios/touch/touch_controls_overlay_ios.h",
+           ("- (BOOL)isEditingControlsEnabled;\n",
+            "// Xenith: whether the touch controls are in use (no controller), and where the picture goes.\n"
+            "- (void)xenithSetTouch:(BOOL)touch;\n"
+            "- (CGRect)xenithPictureArea:(CGRect)bounds stretched:(BOOL)stretched;\n"
+            "- (BOOL)isEditingControlsEnabled;\n"))
+    change(source, out, "src/xenia/ui/ios/touch/touch_controls_overlay_ios.mm",
+           ("@interface XeniaTouchControlsOverlayView () <XeniaTouchOverlayEditChromeIOSDelegate,\n",
+            "#include \"xenia/ui/ios/touch/xenith_upright_pad.h\"  // Xenith\n\n"
+            "@interface XeniaTouchControlsOverlayView () <XeniaTouchOverlayEditChromeIOSDelegate,\n"),
+           ("@implementation XeniaTouchControlsOverlayView {\n",
+            "@implementation XeniaTouchControlsOverlayView {\n"
+            "  XenithUprightPad* xenith_pad_;  // Xenith\n"
+            "  BOOL xenith_touch_;\n"),
+           ("  [self insertSubview:direct_touch_view_ belowSubview:pause_button_];\n",
+            "  [self insertSubview:direct_touch_view_ belowSubview:pause_button_];\n"
+            "  xenith_pad_ = [[XenithUprightPad alloc] initWithFrame:CGRectZero];  // Xenith\n"
+            "  xenith_pad_.hidden = YES;\n"
+            "  __unsafe_unretained XeniaTouchControlsOverlayView* xenith_self = self;\n"
+            "  xenith_pad_.changed = ^(BOOL pressed) {\n"
+            "    if (pressed) {\n      [xenith_self playPressHaptic];\n    }\n"
+            "    [xenith_self publishResolvedState];\n  };\n"
+            "  xenith_pad_.menu = ^{\n"
+            "    if (xenith_self.pauseHandler) {\n      xenith_self.pauseHandler();\n    }\n  };\n"
+            "  [self addSubview:xenith_pad_];\n"
+            "  [[NSNotificationCenter defaultCenter] addObserver:self\n"
+            "                                           selector:@selector(xenithRelayout)\n"
+            "                                               name:@\"XenithPadSkinChanged\"\n"
+            "                                             object:nil];\n"),
+           ("- (void)dealloc {\n  [display_link_ invalidate];\n",
+            "// Xenith\n"
+            "- (void)xenithRelayout {\n  [self setNeedsLayout];\n  [self.superview setNeedsLayout];\n}\n\n"
+            "- (void)xenithSetTouch:(BOOL)touch {\n"
+            "  if (xenith_touch_ != touch) {\n    xenith_touch_ = touch;\n    [self xenithRelayout];\n  }\n}\n\n"
+            "- (BOOL)xenithUprightIn:(CGSize)size {\n"
+            "  return xenith_touch_ && !editing_controls_enabled_ && size.height > size.width && XenithUprightSkin();\n}\n\n"
+            "- (CGRect)xenithPictureArea:(CGRect)bounds stretched:(BOOL)stretched {\n"
+            "  if (![self xenithUprightIn:bounds.size]) {\n    return bounds;\n  }\n"
+            "  const UIEdgeInsets safe = self.superview.safeAreaInsets;\n"
+            "  const CGFloat top = stretched ? 0.0 : safe.top;\n"
+            "  return CGRectMake(0.0, top, bounds.size.width, XenithUprightHalf(bounds.size, safe) - top);\n}\n\n"
+            "- (void)dealloc {\n"
+            "  [[NSNotificationCenter defaultCenter] removeObserver:self name:@\"XenithPadSkinChanged\" object:nil];\n"
+            "  [NSObject cancelPreviousPerformRequestsWithTarget:xenith_pad_];\n"
+            "  xenith_pad_.changed = nil;\n  xenith_pad_.menu = nil;\n  [xenith_pad_ release];\n"
+            "  [display_link_ invalidate];\n"),
+           ("- (void)resetInteractionState {\n", "- (void)resetInteractionState {\n  [xenith_pad_ letGo];  // Xenith\n"),
+           ("  edit_command_bar_.hidden = !editing_controls_enabled_ || showing_layout_library;\n",
+            "  edit_command_bar_.hidden = !editing_controls_enabled_ || showing_layout_library;\n"
+            "  const BOOL xenith_upright = [self xenithUprightIn:self.bounds.size];  // Xenith\n"
+            "  if (xenith_upright) {\n"
+            "    const CGFloat half = XenithUprightHalf(self.bounds.size, self.safeAreaInsets);\n"
+            "    xenith_pad_.safe = self.safeAreaInsets;\n"
+            "    xenith_pad_.frame = CGRectMake(0.0, half, self.bounds.size.width, self.bounds.size.height - half);\n"
+            "    [xenith_pad_ setNeedsLayout];\n"
+            "    pause_button_.hidden = YES;\n"
+            "    for (NSUInteger i = 0; i < control_count; ++i) {  // the player's own are out of reach; looking by\n"
+            "      if (controls[i].type != xe::hid::touch::IOSTouchControlType::kLookSwipeZone) {  // swiping stays\n"
+            "        resolved_control_frames_[i] = xe::hid::touch::IOSTouchRect{-10000.0f, -10000.0f, 1.0f, 1.0f};\n"
+            "      }\n    }\n"
+            "  } else if (!xenith_pad_.hidden) {\n    [xenith_pad_ letGo];\n  }\n"
+            "  xenith_pad_.hidden = !xenith_upright;\n"
+            "  for (UIView* control_view in control_views_) {\n    control_view.hidden = xenith_upright;\n  }\n"),
+           ("  if (!editing_controls_enabled_ && pause_button_ && !pause_button_.hidden) {\n",
+            "  if (!xenith_pad_.hidden && CGRectContainsPoint(xenith_pad_.frame, point)) {  // Xenith\n"
+            "    // The pad itself, or the key on it that changes the skin.\n"
+            "    return [xenith_pad_ hitTest:[self convertPoint:point toView:xenith_pad_] withEvent:event];\n  }\n\n"
+            "  if (!editing_controls_enabled_ && pause_button_ && !pause_button_.hidden) {\n"),
+           ("- (void)tooltipLongPressTriggered:(UILongPressGestureRecognizer*)recognizer {\n",
+            "- (void)tooltipLongPressTriggered:(UILongPressGestureRecognizer*)recognizer {\n"
+            "  if (!xenith_pad_.hidden) {  // Xenith\n    return;\n  }\n"),
+           ("  const float button_tap_hold_seconds = TouchButtonTapHoldSeconds();\n"
+            "  for (NSUInteger control_index = 0; control_index < control_count; ++control_index) {\n",
+            "  if (!xenith_pad_.hidden) {  // Xenith\n"
+            "    const XenithUprightState pad = [xenith_pad_ state];\n"
+            "    state.buttons |= pad.buttons;\n"
+            "    state.left_trigger = pad.left_trigger ? 255 : state.left_trigger;\n"
+            "    state.right_trigger = pad.right_trigger ? 255 : state.right_trigger;\n"
+            "    state.thumb_lx = xe::hid::touch::TouchAxisFromUnit(static_cast<float>(pad.left.x));\n"
+            "    state.thumb_ly = xe::hid::touch::TouchAxisFromUnit(static_cast<float>(-pad.left.y));\n"
+            "    state.thumb_rx = xe::hid::touch::TouchAxisFromUnit(static_cast<float>(pad.right.x));\n"
+            "    state.thumb_ry = xe::hid::touch::TouchAxisFromUnit(static_cast<float>(-pad.right.y));\n  }\n\n"
+            "  const float button_tap_hold_seconds = TouchButtonTapHoldSeconds();\n"
+            "  for (NSUInteger control_index = 0; control_index < control_count; ++control_index) {\n"))
 
     change(source, out, "src/xenia/ui/ios/settings/ios_settings_hub_view_controller.mm",
            # Xenith: no Community section (Support XeniOS, Discord, GitHub, Website) in its settings.

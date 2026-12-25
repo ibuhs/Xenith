@@ -32,6 +32,8 @@
 + (BOOL)play:(NSString*)path from:(UIViewController*)root;
 @property(class, readonly) NSInteger phase;
 + (void)quit;
++ (void)showPictureIn:(nullable UIView*)place;
++ (nullable UIView*)pictureView;
 + (UIViewController*)settings:(void (^)(void))closed;
 + (nullable UIViewController*)gamePage:(NSString*)path closed:(void (^)(void))closed;
 + (void)setEnded:(void (^)(NSString*))ended;
@@ -290,10 +292,12 @@ uint32_t Big32(const uint8_t* p) {
 }  // namespace
 
 static std::atomic<int> g_picture{0};
+static std::atomic<int> g_tv_picture{-1};  // while the game is on a television: 0 Fit, 1 Fill
 
 // Asked by Dolphin's presenter for every frame it places (Source/Core/VideoCommon/Present.cpp).
 extern "C" int XenithWiiPictureMode(void) {
-  return g_picture.load(std::memory_order_relaxed);
+  const int tv = g_tv_picture.load(std::memory_order_relaxed);
+  return tv >= 0 ? tv : g_picture.load(std::memory_order_relaxed);
 }
 
 // Xenith's Picture setting for this console's games (Settings, the emulator's section, Picture): 0 Fit, 1 Fill, 2 Zoom.
@@ -390,6 +394,16 @@ static void WatchPicture() {
   } else {
     [XenithWiiPages quit];  // ended follows
   }
+}
+
+// The gallery and TV mode.
++ (UIView*)pictureView {
+  return g_game ? [XenithWiiPages pictureView] : nil;
+}
+
++ (void)showPictureIn:(UIView*)place fill:(BOOL)fill {
+  g_tv_picture.store(place ? fill : -1, std::memory_order_relaxed);
+  [XenithWiiPages showPictureIn:place];
 }
 
 + (BOOL)isRunning {

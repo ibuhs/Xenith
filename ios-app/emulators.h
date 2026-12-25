@@ -52,6 +52,8 @@ void SetEmulatorEvents(EmulatorEvents events);
 void PlayEmulatedGame(const Game& game);
 void QuitEmulatedGame();
 bool EmulatedGameRunning();
+const Game* RunningEmulatedGame();  // or null
+Class RunningEmulatorPart();         // the part that plays it (XenithEmulatorPart), or nil
 
 // The emulator's own pages, over Xenith; `closed` runs when they have gone.
 void OpenEmulatorSettings(const std::string& console, void (^closed)(void));

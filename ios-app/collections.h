@@ -3,11 +3,15 @@
 
 #import <UIKit/UIKit.h>
 
+#include <set>
+#include <string>
+
 #include "importer.h"
 
 namespace xenith {
 
 NSArray<NSString*>* Collections();  // names, in the order they were made
+std::set<std::string> GamesIn(NSString* name);  // their ids
 bool InCollection(NSString* name, const Game& game);
 void SetInCollection(NSString* name, const Game& game, bool in);  // makes the collection when it is new
 void DeleteCollection(NSString* name);

@@ -19,6 +19,8 @@ What changes:
   controller in a window of its own over Xenith's; a restart or an exit PPSSPP asks for goes to it.
 - Its folders and settings: the memory stick is the part's folder in Documents, its defaults a suite of their own,
   its fonts and assets in the part's framework, no external display scene (a Duo's second screen counts as one).
+- Its touch controls: when a game is held upright and Xenith has a skin for the PSP, they are drawn with it, on a case
+  below the picture (XenithPSPPad.cpp). Their places and touches stay PPSSPP's.
 - Its Objective-C classes get Xenith's prefix (xenith/prefix.h), so they meet no other part's.
 """
 
@@ -106,7 +108,7 @@ def change_all(source: Path, name: str, before: str, after: str, times: int) -> 
 def build_files(source: Path) -> None:
     # The glue is built with PPSSPP's iOS code (its headers, flags and ARC), then the app is linked as Xenith's part.
     change(source, "CMakeLists.txt",
-           ("\t\tios/main.mm\n\t\tios/AppDelegate.mm\n", "\t\tios/main.mm\n\t\tios/XenithPSP.mm\n\t\tios/XenithPSPScreens.cpp\n\t\tios/AppDelegate.mm\n"),
+           ("\t\tios/main.mm\n\t\tios/AppDelegate.mm\n", "\t\tios/main.mm\n\t\tios/XenithPSP.mm\n\t\tios/XenithPSPScreens.cpp\n\t\tios/XenithPSPPad.cpp\n\t\tios/AppDelegate.mm\n"),
            ("\t\tios/main.mm\n\t\tios/CameraHelper.mm\n",
             "\t\tios/main.mm\n\t\tios/XenithPSP.mm\n\t\tios/CameraHelper.mm\n"))
 
@@ -162,6 +164,12 @@ def jit(source: Path) -> None:
             "#else\n"
             "\t\twritableRegion = region;\n"
             "#endif\n"))
+    # TV mode: Xenith's own panel stands where PPSSPP says that the game is on a television.
+    change(source, "UI/EmuScreen.cpp",
+           ("\tplayHereView_->SetVisibility(gameOnOutput_ ? V_VISIBLE : V_GONE);\n",
+            "\tplayHereView_->SetVisibility(V_GONE);  // Xenith: its panel is there\n"),
+           ("void EmuScreen::drawGameOnOutputMessage() {\n",
+            "void EmuScreen::drawGameOnOutputMessage() {\n\treturn;  // Xenith: its panel is there\n"))
     change(source, "UI/EmuScreen.cpp",
            ('#include "Common/System/System.h"\n', '#include "Common/System/System.h"\n#include "Common/MemoryUtil.h"\n'),
            ("\tcoreParam.cpuCore = (CPUCore)g_Config.iCpuCore;\n"
@@ -214,6 +222,37 @@ def picture(source: Path) -> None:
             "\t// Ye olde 1080p hack: If everything is setup to exactly cover the screen (defaults), and the screen display aspect ratio is 16:9,\n"))
 
 
+def pad(source: Path) -> None:
+    # Xenith's skin for the touch controls of a game held upright: drawn in place of PPSSPP's looks by
+    # ios/XenithPSPPad.cpp, which reads where the sticks are.
+    change(source, "UI/GamepadEmu.h",
+           ('#include "UI/EmuScreen.h"\n',
+            '#include "UI/EmuScreen.h"\n\n'
+            "#include <memory>\n"
+            "#include <vector>\n"
+            "namespace Draw { class Texture; }\n"
+            "struct XenithPSPSkin;  // ios/XenithPSPPad.h\nstruct XenithPSPPlace;\n"),
+           ("\tvoid Update() override;\n};\n\nclass GamepadComponent : public UI::View {\n",
+            "\tvoid Update() override;\n\n"
+            "\t// Xenith: the upright skin (ios/XenithPSPPad.cpp).\n"
+            "\t~GamepadEmuView();\n"
+            "\tvoid Draw(UIContext &dc) override;\n"
+            "\tvoid DeviceLost() override;\n\n"
+            "private:\n"
+            "\tbool XenithDraw(UIContext &dc);\n"
+            "\tvoid XenithRelease();\n"
+            "\tvoid XenithPlace(int width, int height, int top);\n"
+            "\tstd::string xenithPlaced_;  // what the places are for; empty: PPSSPP's own\n"
+            "\tstd::shared_ptr<const std::vector<XenithPSPPlace>> xenithPlaces_;\n"
+            "\tstd::shared_ptr<const XenithPSPSkin> xenithSkin_;\n"
+            "\tstd::vector<Draw::Texture *> xenithTextures_;  // the case, then each control's look or null\n"
+            "};\n\nclass GamepadComponent : public UI::View {\n"),
+           ("class PSPStick : public GamepadComponent {\n",
+            "class PSPStick : public GamepadComponent {\n\tfriend class GamepadEmuView;  // Xenith\n"),
+           ("class PSPCustomStick : public PSPStick {\n",
+            "class PSPCustomStick : public PSPStick {\n\tfriend class GamepadEmuView;  // Xenith\n"))
+
+
 def app(source: Path) -> None:
     change(source, "ios/main.mm",
            ('#import "SceneDelegate.h"\n',
@@ -259,6 +298,13 @@ def app(source: Path) -> None:
             "// Xenith (XenithPSP.mm): when a game starts or ends, and when PPSSPP's screens are back at its main screen.\n"
             "extern \"C\" void XenithPSPUIStateChanged(void);\n"
             "extern \"C\" void XenithPSPTopLevelChanged(void);\n"),
+           # A menu over the game (the skin's key) makes UIKit look for a first responder among the views, and found this one.
+           ("@implementation KeyboardInputView\n\n- (BOOL)canBecomeFirstResponder {\n\treturn YES;\n",
+            "static BOOL xenithKeyboardWanted;  // Xenith: only when PPSSPP asks for it\n\n"
+            "@implementation KeyboardInputView\n\n- (BOOL)canBecomeFirstResponder {\n\treturn xenithKeyboardWanted;\n"),
+           ("\t[keyboardInputView_ becomeFirstResponder];\n",
+            "\txenithKeyboardWanted = YES;\n\t[keyboardInputView_ becomeFirstResponder];\n"),
+           ("- (void)hideKeyboard {\n", "- (void)hideKeyboard {\n\txenithKeyboardWanted = NO;\n"),
            ("#if !PPSSPP_PLATFORM(TVOS) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 270000\n"
             "\t// From iOS 27, an external display scene",
             "// Xenith: no external display scene. Xenith's is the app's only scene, and a Duo's second screen counts as an\n"
@@ -270,6 +316,36 @@ def app(source: Path) -> None:
             "\t[self setNeedsUpdateOfScreenEdgesDeferringSystemGestures];\n"),
            ("- (void)topLevelChanged {\n#if PPSSPP_PLATFORM(TVOS)\n",
             "- (void)topLevelChanged {\n\tXenithPSPTopLevelChanged();\n#if PPSSPP_PLATFORM(TVOS)\n"))
+    # TV mode: PPSSPP's own second output, in a view of Xenith's in place of a window in a scene of PPSSPP's.
+    change(source, "ios/ExternalDisplaySceneDelegate.mm",
+           ("@interface ExternalDisplaySceneDelegate ()\n",
+            "// Xenith (XenithPSP.mm): the game's output in `place`, or nowhere for nil. On the main thread.\n"
+            "void XenithPSPOutputIn(UIView *place, CGRect frame) {\n"
+            "\tstatic ExternalDisplayViewController *shown;\n"
+            "\tif (shown && shown.view.superview != place) {\n"
+            "\t\t[shown.view removeFromSuperview];\n"
+            "\t\tif (shown.outputId) {\n"
+            "\t\t\t// As detach below: the layer stays until the render thread has let go of it.\n"
+            "\t\t\tconst int outputId = shown.outputId;\n"
+            "\t\t\tvoid *layer = shown.retainedLayer;\n"
+            "\t\t\tdispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{\n"
+            "\t\t\t\tif (Native_RemoveOutputAndWait(outputId)) {\n"
+            "\t\t\t\t\tCFRelease(layer);\n"
+            "\t\t\t\t}\n"
+            "\t\t\t});\n"
+            "\t\t}\n"
+            "\t\tshown = nil;\n"
+            "\t}\n"
+            "\tif (!place) {\n"
+            "\t\treturn;\n"
+            "\t}\n"
+            "\tif (!shown) {\n"
+            "\t\tshown = [[ExternalDisplayViewController alloc] init];\n"
+            "\t\t[place addSubview:shown.view];\n"
+            "\t}\n"
+            "\tshown.view.frame = frame;\n"
+            "}\n\n"
+            "@interface ExternalDisplaySceneDelegate ()\n"))
     name = "Core/Util/DarwinFileSystemServices.mm"
     change(source, name,
            ('#include "DarwinFileSystemServices.h"\n',
@@ -299,11 +375,12 @@ def main() -> None:
     jit(source)
     code_space(source)
     picture(source)
+    pad(source)
     app(source)
     for name in sorted(CHANGED):
         write(out / name, noted(name, TEXTS[name]))
-    write(out / "ios/XenithPSP.mm", (HERE / "XenithPSP.mm").read_text(encoding="utf-8"))
-    write(out / "ios/XenithPSPScreens.cpp", (HERE / "XenithPSPScreens.cpp").read_text(encoding="utf-8"))
+    for name in ["XenithPSP.mm", "XenithPSPScreens.cpp", "XenithPSPPad.h", "XenithPSPPad.cpp"]:
+        write(out / "ios" / name, (HERE / name).read_text(encoding="utf-8"))
     write(out / "ios/XenithEmulatorPart.h", (HERE.parent / "XenithEmulatorPart.h").read_text(encoding="utf-8"))
     write(out / "ios/XenithJITRoom.h", (HERE.parent / "XenithJITRoom.h").read_text(encoding="utf-8"))
     prefix = ["// Xenith: PPSSPP's Objective-C classes under names of their own (emulators/psp/stage.py), and its fonts",

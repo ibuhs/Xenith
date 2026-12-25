@@ -27,6 +27,14 @@ std::map<std::string, double> PlayDays(const std::string& id);
 // How often the game was started. With PlayTime it says how long one sits down for it.
 long PlaySessions(const Game& game);
 
+// Whether this phone stayed cool while it was played: 1, 0, or -1 before ten minutes were counted.
+int RunsCool(const std::string& id);
+
 void CountSessionsInLog();
+
+// For the sync: what was played on this device, {game: {seconds, sessions, days}}, and on another one. The times above
+// are of all devices together; each device counts only its own.
+NSDictionary* PlayHere();
+void SetPlayElsewhere(NSString* device, NSDictionary* play);
 
 }  // namespace xenith

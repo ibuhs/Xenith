@@ -13,11 +13,15 @@ set(XENITH_METAL_DRIVER "" CACHE FILEPATH "librexgpu-xenos-metal.dylib built by 
 set(XENITH_XENALLOY_DRIVER "" CACHE FILEPATH "Optional librexgpu-xenos-xenalloy.dylib, built by Xenalloy's build.sh")
 set(XENITH_BUNDLE_IDENTIFIER "org.xenith.ios" CACHE STRING "Bundle identifier of the local build")
 set(XENITH_DISPLAY_NAME "Xenith" CACHE STRING "Name under the app's icon")
+option(XENITH_EMULATORS_ONLY "Without the native ports and their runtime (ios-app/edition.h)" OFF)
 set(XENITH_APP_ICON_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/../local/AppIcon.xcassets"
     CACHE PATH "Optional local asset catalog containing AppIcon")
 
-foreach (needed "${XENITH_STAGE}/games.cmake" "${XENITH_METAL_DRIVER}"
-         "${REXGLUE_IOS_SOURCE}/thirdparty/sdl3/include/SDL3/SDL_main.h")
+set(needed_files "${XENITH_STAGE}/games.cmake")
+if (NOT XENITH_EMULATORS_ONLY)
+  list(APPEND needed_files "${XENITH_METAL_DRIVER}" "${REXGLUE_IOS_SOURCE}/thirdparty/sdl3/include/SDL3/SDL_main.h")
+endif ()
+foreach (needed IN LISTS needed_files)
   if (NOT EXISTS "${needed}")
     message(FATAL_ERROR "Missing ${needed}")
   endif ()
@@ -35,6 +39,13 @@ add_compile_options(-fexperimental-library -fno-char8_t -fobjc-arc)
 
 set(linked_libraries rexbase rexppc rexapp rexkernel rexxam rexxbdm SDL3.0 rexgpu-xenos-vulkan)
 set(runtime_modules rexfilesystem rexhid rexapu rexui rexgpu rexapu-sdl3 rexhid-sdl3 rexui-sdl3)
+if (XENITH_EMULATORS_ONLY)
+  if (XENITH_GAMES)
+    message(FATAL_ERROR "XENITH_EMULATORS_ONLY, but ${XENITH_STAGE} has games: run tools/prepare.py with XENITH_NO_PORTS=1")
+  endif ()
+  set(linked_libraries)
+  set(runtime_modules)
+endif ()
 set(linked)
 set(bundled)
 foreach (name IN LISTS linked_libraries runtime_modules)
@@ -47,13 +58,39 @@ foreach (name IN LISTS linked_libraries runtime_modules)
     list(APPEND linked "${library}")
   endif ()
 endforeach ()
-list(APPEND bundled "${XENITH_METAL_DRIVER}")
+if (NOT XENITH_EMULATORS_ONLY)
+  list(APPEND bundled "${XENITH_METAL_DRIVER}")
+endif ()
 if (EXISTS "${XENITH_XENALLOY_DRIVER}")
   list(APPEND bundled "${XENITH_XENALLOY_DRIVER}")
 endif ()
 
 if (IS_DIRECTORY "${XENITH_APP_ICON_ASSETS}/AppIcon.appiconset")
-  set(xenith_icon_info [=[
+  # The other icons, which Settings offers (tools/app_icons.swift, drawn by prepare.py).
+  set(alternate_icons "")
+  set(icon_catalogs "${XENITH_APP_ICON_ASSETS}")
+  set(icon_options "")
+  file(GLOB icon_sets CONFIGURE_DEPENDS LIST_DIRECTORIES true "${XENITH_STAGE}/AppIcons.xcassets/*.appiconset")
+  foreach (icon_set IN LISTS icon_sets)
+    get_filename_component(icon "${icon_set}" NAME_WE)
+    list(APPEND icon_options --alternate-app-icon ${icon})
+    string(APPEND alternate_icons "
+            <key>${icon}</key>
+            <dict>
+                <key>CFBundleIconName</key>
+                <string>${icon}</string>
+                <key>CFBundleIconFiles</key>
+                <array><string>${icon}60x60</string></array>
+            </dict>")
+  endforeach ()
+  if (icon_sets)
+    list(APPEND icon_catalogs "${XENITH_STAGE}/AppIcons.xcassets")
+    set(alternate_icons "
+        <key>CFBundleAlternateIcons</key>
+        <dict>${alternate_icons}
+        </dict>")
+  endif ()
+  set(xenith_icon_info "
     <key>CFBundleIcons</key>
     <dict>
         <key>CFBundlePrimaryIcon</key>
@@ -62,7 +99,7 @@ if (IS_DIRECTORY "${XENITH_APP_ICON_ASSETS}/AppIcon.appiconset")
             <string>AppIcon</string>
             <key>CFBundleIconFiles</key>
             <array><string>AppIcon60x60</string></array>
-        </dict>
+        </dict>${alternate_icons}
     </dict>
     <key>CFBundleIcons~ipad</key>
     <dict>
@@ -72,27 +109,49 @@ if (IS_DIRECTORY "${XENITH_APP_ICON_ASSETS}/AppIcon.appiconset")
             <string>AppIcon</string>
             <key>CFBundleIconFiles</key>
             <array><string>AppIcon60x60</string><string>AppIcon76x76</string></array>
-        </dict>
-    </dict>]=])
+        </dict>${alternate_icons}
+    </dict>")
 endif ()
+
+# libsmb2, for the games on a network drive: network/build.sh iphoneos.
+set(XENITH_NETWORK "${CMAKE_CURRENT_SOURCE_DIR}/../local/network/iphoneos" CACHE PATH "Folder with libsmb2")
+if (NOT EXISTS "${XENITH_NETWORK}/libsmb2.dylib")
+  message(FATAL_ERROR "Missing ${XENITH_NETWORK}/libsmb2.dylib: run network/build.sh iphoneos")
+endif ()
+list(APPEND bundled "${XENITH_NETWORK}/libsmb2.dylib")
 
 # The runtime has its own operator new and delete. The system's C++ library only uses them too when
 # the main program defines them; a port gets that from the game's code in it, this app has none.
 add_executable(xenith MACOSX_BUNDLE main.mm host.mm library.mm app_page.mm added_apps.mm play_time.mm page.mm settings.mm storage.mm dialogs.mm
-  linked_folder.mm save_backup.mm controller_input.mm catalog.mm switch_games.mm emulators.mm jit_room.cpp importer.cpp game_files.cpp save_archive.cpp save_sets.cpp save_history.mm
-  play_menu.mm controls_page.mm achievements.mm pads.cpp pad_rules.cpp
-  statistics.mm performance.cpp collections.mm launch_requests.mm import_page.mm
-  "${REXGLUE_SDK}/lib/cmake/rexglue/rexglue_host_alloc_stub.cpp")
+  linked_folder.mm save_backup.mm controller_input.mm catalog.mm switch_games.mm emulators.mm jit_room.cpp outside_jit.mm importer.cpp game_files.cpp save_archive.cpp save_sets.cpp save_history.mm sync_rules.cpp cloud_sync.mm
+  play_menu.mm controls_page.mm achievements.mm trophies.mm pads.cpp pad_rules.cpp
+  statistics.mm performance.cpp collections.mm launch_requests.mm import_page.mm pad_skins.mm cover_search.mm
+  room.mm shelf_rules.cpp file_check.cpp net_drive.cpp remote_drive.cpp ftp_drive.cpp web_drive.mm game_status.mm game_facts.mm discover.mm health.mm downloads.mm drive_pages.mm continue_row.mm rows_view.mm consoles.mm welcome.mm backup_core.mm backup.mm backup_pages.mm sent_marks.mm
+  gallery.mm gallery_store.cpp capture.mm tv_mode.mm play_overlay.mm
+  ../emulators/retro/skins.mm ../emulators/retro/cover_index.mm)
+if (XENITH_EMULATORS_ONLY)
+  target_compile_definitions(xenith PRIVATE XENITH_EMULATORS_ONLY=1)
+  # LiveContainer adds load commands to the program.
+  target_link_options(xenith PRIVATE "-Wl,-headerpad,0x1000")
+else ()
+  target_sources(xenith PRIVATE "${REXGLUE_SDK}/lib/cmake/rexglue/rexglue_host_alloc_stub.cpp")
+endif ()
 set_target_properties(xenith PROPERTIES
   MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
   MACOSX_BUNDLE_GUI_IDENTIFIER "${XENITH_BUNDLE_IDENTIFIER}"
-  INSTALL_RPATH "@executable_path/Frameworks")
-target_include_directories(xenith PRIVATE "${REXGLUE_IOS_SOURCE}/include" "${REXGLUE_SDK}/include"
-  "${REXGLUE_IOS_SOURCE}/thirdparty/sdl3/include")
-target_compile_definitions(xenith PRIVATE REX_PHYSICAL_OFFSET_IN_CODE=1)  # as the runtime was built
+  INSTALL_RPATH "@executable_path/Frameworks;@loader_path/Frameworks")
+target_include_directories(xenith PRIVATE "${XENITH_NETWORK}/include")
+if (NOT XENITH_EMULATORS_ONLY)
+  target_include_directories(xenith PRIVATE "${REXGLUE_IOS_SOURCE}/include" "${REXGLUE_SDK}/include"
+    "${REXGLUE_IOS_SOURCE}/thirdparty/sdl3/include")
+  target_compile_definitions(xenith PRIVATE REX_PHYSICAL_OFFSET_IN_CODE=1)  # as the runtime was built
+endif ()
 target_link_libraries(xenith PRIVATE ${linked} "-framework Foundation" "-framework UIKit"
-  "-framework CoreGraphics" "-framework QuartzCore" "-framework GameController" "-framework UniformTypeIdentifiers" "-framework PhotosUI" "-framework CoreSpotlight" "-framework Intents" "-framework CoreMotion" z)
+  "-framework CoreGraphics" "-framework QuartzCore" "-framework GameController" "-framework UniformTypeIdentifiers" "-framework PhotosUI" "-framework CoreSpotlight" "-framework Intents" "-framework CoreMotion" "-framework Network" "-framework Security"
+  "-framework BackgroundTasks" "-framework ReplayKit" "-framework AVFoundation" "-framework AVKit" "-framework Photos"
+  "-framework ImageIO" "-framework CoreImage" "-framework CoreMedia" "-framework CoreVideo" "${XENITH_NETWORK}/libsmb2.dylib" z)
 
+if (NOT XENITH_EMULATORS_ONLY)
 add_library(xenith_remoteio SHARED remoteio.mm)
 set_target_properties(xenith_remoteio PROPERTIES OUTPUT_NAME rexapu-remoteio INSTALL_RPATH "@loader_path")
 target_include_directories(xenith_remoteio PRIVATE "${REXGLUE_SDK}/include")
@@ -100,6 +159,7 @@ target_link_libraries(xenith_remoteio PRIVATE "${REXGLUE_IOS_LIB_DIR}/librexbase
   "-framework Foundation" "-framework AVFoundation" "-framework AudioToolbox")
 add_dependencies(xenith xenith_remoteio)
 list(APPEND bundled "$<TARGET_FILE:xenith_remoteio>")
+endif ()
 
 foreach (id IN LISTS XENITH_GAMES)
   set(target "game_${id}")
@@ -146,6 +206,8 @@ set(XENITH_EMULATORS "${CMAKE_CURRENT_SOURCE_DIR}/../local/emulators/ios" CACHE 
 file(GLOB emulator_frameworks "${XENITH_EMULATORS}/*.framework")
 foreach (framework IN LISTS emulator_frameworks)
   get_filename_component(name "${framework}" NAME)
+  # emptied first, so that a file the part no longer has goes away
+  list(APPEND copy_switch COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_BUNDLE_DIR:xenith>/Frameworks/${name}")
   list(APPEND copy_switch COMMAND ${CMAKE_COMMAND} -E copy_directory "${framework}" "$<TARGET_BUNDLE_DIR:xenith>/Frameworks/${name}")
 endforeach ()
 if (IS_DIRECTORY "${XENITH_EMULATORS}/bundle")
@@ -165,6 +227,6 @@ if (xenith_icon_info)
             --platform iphoneos --minimum-deployment-target "${CMAKE_OSX_DEPLOYMENT_TARGET}"
             --target-device iphone --target-device ipad --app-icon AppIcon
             --output-partial-info-plist "${CMAKE_CURRENT_BINARY_DIR}/AppIcon-info.plist"
-            "${XENITH_APP_ICON_ASSETS}"
+            ${icon_options} ${icon_catalogs}
     VERBATIM)
 endif ()

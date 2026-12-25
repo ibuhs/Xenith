@@ -31,4 +31,7 @@
 - (void)item:(NSString*)name line:(NSString*)line value:(NSString*)value image:(UIImage*)image
       action:(void (^)(void))action;
 - (void)buttons:(NSArray<UIButton*>*)buttons;
+// Square pictures with their names below, as many next to each other as fit. The chosen one is ringed.
+- (void)pictures:(NSArray<UIImage*>*)pictures names:(NSArray<NSString*>*)names chosen:(NSInteger)chosen
+          action:(void (^)(NSInteger))action;
 @end

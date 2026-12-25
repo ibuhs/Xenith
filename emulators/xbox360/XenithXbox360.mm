@@ -42,11 +42,14 @@
 - (void)xenithCancelPendingLaunch;
 - (void)refreshImportedGamesAsyncWithCompletion:(void (^)(void))completion;
 - (void)exitGameTapped:(UIButton*)sender;
+- (void)showInGameMenuOverlayAnimated:(BOOL)animated;
+@property(nonatomic, readonly) UIView* metalView;
 - (void)presentSettingsDestinationWithInitialSection:(NSInteger)initial_section
                          preventInteractiveDismissal:(BOOL)prevent_interactive_dismissal;
 @end
 
 extern XeniaAppDelegate* xenith_x360_delegate;
+void XenithX360ShowPictureIn(UIView* place, BOOL fill);  // ios_external_display.mm, added by stage.py
 extern "C" NSArray<NSString*>* XenithX360SearchPaths(NSSearchPathDirectory directory, NSSearchPathDomainMask domain,
                                                      BOOL expand);
 
@@ -362,6 +365,21 @@ extern "C" void XenithX360GameFailed(UIViewController*, NSString* reason) {
     [root xenithCancelPendingLaunch];
     [root dismissViewControllerAnimated:NO completion:nil];
     EndGame();
+  }
+}
+
+// The gallery and TV mode.
++ (UIView*)pictureView {
+  return g_game ? [g_window.rootViewController metalView] : nil;
+}
+
++ (void)showPictureIn:(UIView*)place fill:(BOOL)fill {
+  XenithX360ShowPictureIn(place, fill);
+}
+
++ (void)openMenu {
+  if (g_game) {
+    [g_window.rootViewController showInGameMenuOverlayAnimated:YES];
   }
 }
 

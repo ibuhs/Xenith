@@ -94,6 +94,24 @@ static XenithEmulatorGameKey const XenithEmulatorGameNote = @"note";
        forSetup:(NSString*)item
        progress:(void (^)(double done))progress
            done:(void (^)(NSString* _Nullable problem))done;
+// TV mode (ios-app/tv_mode.h): the game's picture on a television, and the phone as its controller. A part takes one of
+// two ways. Without either, the television shows what the phone shows while a game of the part's runs.
+// 1. The part has a view with nothing but the picture in it: Xenith moves it to the television and back to where it
+//    was, with its frame, scale and constraints. Nil while there is no picture. The view then has another size and
+//    contentScaleFactor, which the renderer has to follow; pictureViewChanged tells after each move.
++ (nullable UIView*)pictureView;
++ (void)pictureViewChanged;
+// The picture's width by its height; 0, or without the method, when the part keeps the shape inside its view.
++ (CGFloat)pictureShape;
+// 2. The part places its picture itself: `place` is an empty view on the television, `fill` whether the picture is to
+//    fill it rather than keep its shape. Again after each change; nil when the picture has to be back on the phone
+//    before the method returns, as the television may be gone. A pictureView beside it is only for the gallery.
++ (void)showPictureIn:(nullable UIView*)place fill:(BOOL)fill;
+// Opens the part's own menu over the running game, for the panel on the phone. Without it the panel has no Menu.
++ (void)openMenu;
+// The running game's picture alone, without controls, for the gallery; nil when there is none. `done` on the main
+// thread. Without it Xenith takes what the game's view shows.
++ (void)takePicture:(void (^)(UIImage* _Nullable picture))done;
 @end
 
 NS_ASSUME_NONNULL_END

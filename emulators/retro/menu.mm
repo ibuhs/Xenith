@@ -1,5 +1,7 @@
 #import "menu.h"
 
+#include <dlfcn.h>
+
 #import <PDFKit/PDFKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -498,6 +500,12 @@ static RetroPicker* g_picker;
 }
 @end
 
+@protocol XenithCapture <NSObject>  // of Xenith's own program (ios-app/capture.h), found by name
+@optional
++ (NSArray<NSDictionary<NSString*, id>*>*)captureItems;
++ (BOOL)keepScreenshot:(UIImage*)picture;
+@end
+
 namespace xr {
 
 static UIViewController* Host() { return RetroMenu.current.host ?: g_screen; }
@@ -643,7 +651,7 @@ RetroPage* SkinsPage() {
         SetSetting(@"Skin", key);
         Looks();
       }];
-      row.detail = skin.flex ? @"Its buttons and screen can be moved and sized, with your own background" : nil;
+      row.detail = skin.detail;
       row.image = [skin previewOf:size];
       row.large = YES;
       if ([key hasPrefix:@"*"]) {
@@ -655,7 +663,7 @@ RetroPage* SkinsPage() {
       }
       [rows addObject:row];
     }
-    RetroMenuRow* plain = [RetroMenuRow choice:@"Xenith" checked:[now isEqualToString:@"xenith"] action:^{
+    RetroMenuRow* plain = [RetroMenuRow choice:@"No Skin" checked:[now isEqualToString:@"xenith"] action:^{
       SetSetting(@"Skin", @"xenith");
       Looks();
     }];
@@ -975,6 +983,8 @@ RetroPage* CorePage() {
       }];
       const std::string name = each->id;
       row.detail = !strcmp(g_machine->id, "arcade") ? (each == g_machine->cores[0] ? @"Used for the games it knows, unless you choose another" : @"Used for the other games")
+                   : name == "mednafen.saturn" ? @"Exact. Needs a Saturn's system file (BIOS), and is used as soon as there is one"
+                   : name == "yabause" ? @"Runs without a system file; some games do not start with it"
                    : name == "mednafen.psx.hw" ? @"Sharper pictures. Needs a PlayStation's system file (BIOS)"
                    : each == g_machine->cores[0] ? @"Used unless you choose another" : nil;
       [rows addObject:row];
@@ -1080,6 +1090,9 @@ NSString* CheatHelp() {
        : machine == "nes" ? @"Game Genie: SXIOPO, or 8 letters. Raw: 0032:09."
        : machine == "snes" ? @"Game Genie: XXXX-YYYY. Pro Action Replay: XXXXXXYY."
        : machine == "gba" ? @"GameShark, Action Replay or CodeBreaker: XXXXXXXX YYYYYYYY."
+       : machine == "n64" ? @"GameShark: XXXXXXXX YYYY."
+       : machine == "saturn" ? @"Action Replay: XXXXXXXX YYYY."
+       : machine == "ws" ? @"Pro Action Replay, as the core knows it: XXXXXX-YY."
                           : @"Game Genie: XXX-YYY-ZZZ. GameShark: XXXXXXXX.";
 }
 
@@ -1220,6 +1233,17 @@ const std::array<Button, kButtons>& Buttons() {
 
 NSString* TargetOf(NSString* name) {
   NSString* chosen = Setting(@"Pad")[name];
+  if (!chosen) {  // where a controller of today and the console's have other shapes
+    static NSDictionary<NSString*, NSDictionary<NSString*, NSString*>*>* const own = @{
+      @"n64" : @{@"LB" : @"l", @"RB" : @"r", @"LT" : @"z", @"RT" : @"r", @"B" : @"cdown", @"Y" : @"cup", @"Options" : @"l"},
+      @"ws" : @{@"LB" : @"", @"RB" : @"", @"LT" : @"", @"RT" : @"", @"X" : @"", @"Y" : @""},
+      @"vb" : @{@"LT" : @"l", @"RT" : @"r", @"LS" : @"", @"RS" : @""},
+      @"a26" : @{@"LT" : @"", @"RT" : @"", @"B" : @"", @"X" : @"", @"Y" : @"", @"RB" : @"r"},
+      @"a78" : @{@"Y" : @"", @"LT" : @"", @"RT" : @""},
+      @"scummvm" : @{@"A" : @"a", @"B" : @"b", @"X" : @"x", @"Y" : @"keyboard", @"LB" : @"", @"RB" : @"", @"LT" : @"", @"RT" : @""},
+    };
+    chosen = own[@(g_machine->id)][name];
+  }
   for (const Button& button : Buttons()) {
     if (!chosen && [button.name isEqualToString:name]) {
       const Key* key = button.preset < 0 ? nullptr : KeyOf(unsigned(button.preset));
@@ -1273,7 +1297,7 @@ RetroPage* TargetPage(NSString* button, NSString* title) {
       }
     }
     [rows addObject:[RetroMenuRow heading:@"Xenith"]];
-    for (NSString* each in @[ @"menu", @"forward", @"rewind", @"slow", @"save", @"load", @"screenshot", @"volume", @"hide", @"swap", @"analog", @"restart", @"quit" ]) {
+    for (NSString* each in @[ @"menu", @"forward", @"rewind", @"slow", @"save", @"load", @"screenshot", @"volume", @"hide", @"swap", @"analog", @"keyboard", @"gamemenu", @"restart", @"quit" ]) {
       if ([each isEqualToString:@"menu"] || Offered(each)) {
         choice(each);
       }
@@ -1572,19 +1596,28 @@ RetroPage* OrderPage() {
   }];
 }
 
+RetroPage* ClipPage() {
+  return [RetroPage title:@"Clips" rows:^{
+    NSMutableArray* rows = [NSMutableArray array];
+    Class<XenithCapture> xenith = (Class<XenithCapture>)NSClassFromString(@"XenithHost");
+    if ([xenith respondsToSelector:@selector(captureItems)]) {
+      for (NSDictionary* item in [xenith captureItems]) {
+        void (^act)(void) = item[@"act"];
+        [rows addObject:[RetroMenuRow title:item[@"name"] symbol:item[@"symbol"] value:nil action:^{
+          [RetroMenu.current close];
+          dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(), act);  // without the menu in it
+        }]];
+      }
+    }
+    [rows addObject:[RetroMenuRow heading:@"What you take is in the gallery: touch and hold the game in Xenith, or open Discover."]];
+    return rows;
+  }];
+}
+
 RetroPage* AirPlayPage() {
-  return [RetroPage title:@"AirPlay" rows:^{
-    RetroMenuRow* only = [RetroMenuRow title:@"Only the Game on the Other Screen" on:On(@"External") action:^{
-      SetSetting(@"External", @(!On(@"External")));
-      Looks();
-    }];
-    only.detail = @"The controls stay here. Off: the other screen shows all that this one does";
-    RetroMenuRow* fill = [RetroMenuRow title:@"Fill the Other Screen" on:On(@"External fill") action:^{
-      SetSetting(@"External fill", @(!On(@"External fill")));
-      Looks();
-    }];
+  return [RetroPage title:@"TV Mode" rows:^{
     return @[ [RetroMenuRow heading:@"Open the Control Centre, touch Screen Mirroring and choose your Apple TV, television or Mac. A screen on a cable works too."],
-              only, fill ];
+              [RetroMenuRow heading:@"The game then fills that screen and the iPhone is its controller. How: Xenith's Settings, TV Mode."] ];
   }];
 }
 
@@ -1651,12 +1684,26 @@ RetroPage* SystemPage() {
                                                              @"(America), scph5502.bin (Europe) or scph5500.bin (Japan)."
                                           : machine == "pce" ? @"CD games need the System Card of your own console, syscard3.pce. Games on cards need nothing."
                                           : machine == "arcade" ? @"Files of a board that many games share, such as neogeo.zip, are imported like games. Here are the cheat files, and what else the cores look for."
+                                          : machine == "saturn" ? @"Many games run without one. For the others, and for the exact core Beetle Saturn, add the system file (BIOS) of your own console: "
+                                                                  @"sega_101.bin (Japan) or mpr-17933.bin (America and Europe). Another name is fine too: saturn_bios.bin."
+                                          : machine == "dc" ? @"Most games run without one. For the others, add dc_boot.bin from your own console: it is used as soon as it is there."
+                                          : machine == "lynx" ? @"Not needed. With your own console's lynxboot.img the start picture is shown."
+                                          : machine == "dos" ? @"Not needed for games. SoundFonts (.sf2) and MT-32 files give music through General MIDI and Roland MT-32."
+                                          : machine == "scummvm" ? @"ScummVM's own data, and what some games ask for besides, such as MT-32 files or a SoundFont."
                                           : ds ? @"Not needed for DS games. With your own console's bios7.bin, bios9.bin and firmware.bin, its menu can be used; "
                                                @"dsi_bios7.bin, dsi_bios9.bin, dsi_firmware.bin and dsi_nand.bin are for DSi mode."
                                              : @"Not needed for most games. Some use fonts or system data of your own console (aes_keys.txt, sysdata)."]];
     NSString* folder = SystemFolder(*g_machine);
+    if (machine == "dc") {
+      folder = Folder(folder, @"dc");  // where Flycast looks
+    }
+    NSString* own = nil;  // the files ScummVM came with are not listed
+    if (machine == "scummvm") {
+      folder = Folder(Folder(folder, @"scummvm"), @"extra");
+      own = [Part().bundlePath stringByAppendingPathComponent:@"System/scummvm/extra"];
+    }
     for (NSString* name in [[NSFileManager.defaultManager contentsOfDirectoryAtPath:folder error:nil] sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
-      if ([name hasPrefix:@"."]) {
+      if ([name hasPrefix:@"."] || (own && [NSFileManager.defaultManager fileExistsAtPath:[own stringByAppendingPathComponent:name]])) {
         continue;
       }
       BOOL inside = NO;
@@ -1672,10 +1719,12 @@ RetroPage* SystemPage() {
       [rows addObject:row];
     }
     [rows addObject:[RetroMenuRow title:@"Add a File…" symbol:@"plus" value:nil action:^{
-      Pick(@[ @"bin", @"rom", @"txt", @"nds", @"pce", @"zip" ], ^(NSURL* file) {
+      Pick(@[ @"bin", @"rom", @"txt", @"nds", @"pce", @"img", @"sf2", @"sf3", @"zip" ], ^(NSURL* file) {
         bool worked;
         if ([file.pathExtension.lowercaseString isEqualToString:@"zip"]) {
           worked = UnpackAll(file, folder);
+        } else if (AddSystemFile(file.path)) {
+          worked = true;
         } else {
           NSString* to = [folder stringByAppendingPathComponent:file.lastPathComponent];
           NSData* data = [NSData dataWithContentsOfURL:file];
@@ -1697,8 +1746,8 @@ RetroPage* ScreensPage() {
   RetroPage* page = [RetroPage title:@"Screens" rows:^{
     NSMutableArray* rows = [NSMutableArray array];
     if (InSkin()) {
-      [rows addObject:[RetroMenuRow heading:@"For the Xenith controls, and for hidden ones. This skin has places of its own for both screens; those of the "
-                                            @"Manic FLEX skin can be moved."]];
+      [rows addObject:[RetroMenuRow heading:@"For play without a skin, and for hidden controls. This skin has places of its own for both screens; in Xenith's "
+                                            @"own skins, Edit Layout moves them."]];
     }
     for (NSArray<NSString*>* kind in kinds) {
       RetroMenuRow* row = [RetroMenuRow choice:kind[1] checked:[Setting(@"Screens") isEqualToString:kind[0]] action:^{
@@ -1716,7 +1765,7 @@ RetroPage* ScreensPage() {
 
 // The functions that need no running game.
 bool Always(NSString* id) {
-  static NSSet* const names = [NSSet setWithArray:@[ @"rewind", @"skins", @"shaders", @"palette", @"scaling", @"pixels", @"hide", @"turn", @"volume",
+  static NSSet* const names = [NSSet setWithArray:@[ @"rewind", @"skins", @"nextskin", @"shaders", @"palette", @"scaling", @"pixels", @"hide", @"turn", @"volume",
                                                       @"screens", @"swap", @"jit", @"system", @"analog",
                                                       @"haptics", @"pads", @"options", @"core", @"vram", @"shortcuts", @"order", @"trophies", @"airplay" ]];
   return [names containsObject:id] || (g_game && ([id isEqualToString:@"cheats"] || [id isEqualToString:@"manual"]));
@@ -1731,7 +1780,7 @@ RetroPage* PageOf(NSString* id) {
     @"cheats" : ^{ return CheatsPage(); }, @"pads" : ^{ return PadsPage(); }, @"forward" : ^{ return ForwardPage(); },
     @"slow" : ^{ return SlowPage(); }, @"rewind" : ^{ return RewindPage(); }, @"savefile" : ^{ return SaveFilePage(); },
     @"manual" : ^{ return ManualPage(); }, @"shortcuts" : ^{ return ShortcutsPage(); }, @"order" : ^{ return OrderPage(); },
-    @"airplay" : ^{ return AirPlayPage(); }, @"triggers" : ^{ return TriggersPage(); }, @"restart" : ^{ return RestartPage(); },
+    @"airplay" : ^{ return AirPlayPage(); }, @"clip" : ^{ return ClipPage(); }, @"triggers" : ^{ return TriggersPage(); }, @"restart" : ^{ return RestartPage(); },
     @"screens" : ^{ return ScreensPage(); }, @"system" : ^{ return SystemPage(); }, @"disc" : ^{ return DiscPage(); },
     @"trophies" : ^{ return AchievementsPage(); }, @"net" : ^{ return NetPage(); },
     @"haptics" : ^{ return ChoicePage(@"Haptics", @"Haptics", kHaptics, ^{ Haptic(); }); },
@@ -1787,7 +1836,7 @@ NSString* StateOf(NSString* id) {
     return @[ @"Auto", @"Upright", @"Lying" ][NSUInteger(std::clamp<NSInteger>(Number(@"Turn"), 0, 2))];
   }
   if (is(@"skins")) {
-    return RetroSkin.chosen.title ?: @"Xenith";
+    return RetroSkin.chosen.title ?: @"No Skin";
   }
   if (is(@"shaders")) {
     NSArray* stack = Setting(@"Shaders");
@@ -1833,7 +1882,11 @@ void Hold(NSString* id, bool down) {
       before = 1;
     }
   } else if (down && !On(@"Rewind")) {
-    Tell(@"Rewind is off: turn it on in the menu");
+    if (!Barred(@"Rewind") && !g_machine->heavy && !g_machine->large_states) {
+      SetSetting(@"Rewind", @YES);
+      ApplySpeed();
+      Tell(@"Rewind is on from here. Hold the key again to go back in time");
+    }
     return;
   } else if (!down || !Barred(@"Rewind")) {
     g_run->rewinding = down;
@@ -1881,6 +1934,14 @@ static bool Act(NSString* id) {
     if (g_run) {
       Tell(@"Used when a game is started again");
     }
+  } else if (is(@"nextskin")) {
+    NSArray<RetroSkin*>* all = RetroSkin.all;
+    NSString* now = Setting(@"Skin");
+    const NSUInteger at = [all indexOfObjectPassingTest:^(RetroSkin* each, NSUInteger, BOOL*) { return [each.key isEqualToString:now]; }];
+    RetroSkin* next = all[at == NSNotFound ? 0 : (at + 1) % all.count];
+    SetSetting(@"Skin", next.key);
+    Looks();
+    [g_screen say:next.title picture:nil];
   } else if (is(@"pixels")) {
     flip(@"Smooth");
     [g_screen lookChanged];
@@ -1893,12 +1954,29 @@ static bool Act(NSString* id) {
   } else if (is(@"screenshot")) {
     UIImage* image = PictureNow(4);
     if (image) {
-      UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil);
-      [g_screen say:@"Saved to Photos" picture:image];
+      Class<XenithCapture> xenith = (Class<XenithCapture>)NSClassFromString(@"XenithHost");
+      if ([xenith respondsToSelector:@selector(keepScreenshot:)]) {
+        if (![xenith keepScreenshot:image]) {  // else Xenith itself says so
+          [g_screen say:@"The picture could not be saved" picture:nil];
+        }
+      } else {
+        UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil);
+        [g_screen say:@"Saved to Photos" picture:image];
+      }
     }
   } else if (is(@"edit")) {
     [RetroMenu.current close];
     [g_screen editLayout];
+  } else if (is(@"keyboard")) {
+    [RetroMenu.current close];
+    [g_screen toggleKeyboard];
+  } else if (is(@"gamemenu")) {
+    [RetroMenu.current close];
+    Later([] {
+      if (const auto open = reinterpret_cast<void (*)()>(dlsym(g_run->core->library, "xenith_scummvm_menu"))) {
+        open();
+      }
+    });
   } else if (is(@"menu")) {
     [g_screen openMenu];
   } else if (is(@"quit")) {

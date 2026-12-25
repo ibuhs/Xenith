@@ -42,6 +42,7 @@ LARGEST = 2 << 20
 # and signing files.
 COPIED = ("emulators/xbox360/X360iOS/", "emulators/xbox360/data_repos/", "emulators/ps2/ARMSX2/",
           "emulators/wiiu/EspressU/", "emulators/wii/DolphiniOS/", "emulators/psp/PPSSPP/",
+          "emulators/vita/Hinoki/",
           "emulators/switch/MeloNX/")
 # On GitHub's runners the home folder is /home/runner, which the copied projects' own CI files and test data name:
 # not a personal path, so the check has nothing to look for there.

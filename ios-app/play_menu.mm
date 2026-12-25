@@ -10,18 +10,20 @@
 #include <atomic>
 
 #import "achievements.h"
+#import "capture.h"
+#import "gallery.h"
+#import "trophies.h"
 #import "controller_input.h"
+#import "continue_row.h"
 #import "controls_page.h"
 #import "dialogs.h"
+#import "pad_skins.h"
 #import "page.h"
 #include "pads.h"
 #import "style.h"
+#import "tv_mode.h"
 
 @interface PlayMenu : RowsPage
-@end
-
-// Tells whether Photos took the screenshot.
-@interface PictureKeeper : NSObject
 @end
 
 namespace xenith {
@@ -146,35 +148,25 @@ void Tick() {
   ++g_ticks;
 }
 
-PictureKeeper* g_keeper = nil;
+}  // namespace
 
-void TakePicture() {
-  NSString* file = [NSTemporaryDirectory() stringByAppendingPathComponent:@"screenshot.png"];
+bool SaveDriverPicture(NSString* file, void (^done)(bool written)) {
+  if (!g_playing || !Driver<void (*)()>("RexMetalSaveGuestPicture")) {
+    return false;
+  }
   const std::string path = file.fileSystemRepresentation;
+  NSString* driver_path = [NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:g_library ?: @""];
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     bool written = false;
-    NSString* driver_path = [NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:g_library ?: @""];
     if (void* driver = dlopen(driver_path.fileSystemRepresentation, RTLD_NOLOAD | RTLD_LAZY)) {
       const auto save = reinterpret_cast<bool (*)(const char*)>(dlsym(driver, "RexMetalSaveGuestPicture"));
       written = save && save(path.c_str());
       dlclose(driver);
     }
-    dispatch_async(dispatch_get_main_queue(), ^{
-      UIImage* picture = written ? [UIImage imageWithContentsOfFile:file] : nil;
-      if (!g_menu) {
-        return;
-      }
-      if (!picture) {
-        ShowText(g_menu, @"No screenshot", @"There was no picture to save yet.");
-        return;
-      }
-      g_keeper = g_keeper ?: [PictureKeeper new];
-      UIImageWriteToSavedPhotosAlbum(picture, g_keeper, @selector(image:keptWithError:context:), nullptr);
-    });
+    dispatch_async(dispatch_get_main_queue(), ^{ done(written); });
   });
+  return true;
 }
-
-}  // namespace
 
 void StartPlay(const Game& game, NSString* renderer_library, std::vector<std::string>& arguments) {
   g_playing = &game;
@@ -214,6 +206,7 @@ void OpenPlayMenu() {
   if (!g_playing || g_menu || !top) {
     return;
   }
+  KeepPictureOfRunningGame("menu");
   PlayMenu* menu = [[PlayMenu alloc] initWithTitle:Str(g_playing->title)];
   g_menu = menu;
   BlockPads(true);
@@ -224,14 +217,6 @@ void OpenPlayMenu() {
 }  // namespace xenith
 
 using namespace xenith;
-
-@implementation PictureKeeper
-- (void)image:(UIImage*)image keptWithError:(NSError*)error context:(void*)context {
-  if (g_menu) {
-    ShowText(g_menu, error ? @"Not saved" : @"Saved to Photos", error ? @"Allow Xenith to add to Photos in the Settings app, under Apps." : nil);
-  }
-}
-@end
 
 @implementation PlayMenu {
   ControllerInput* _controller;
@@ -268,9 +253,16 @@ using namespace xenith;
   __weak PlayMenu* weakSelf = self;
   NSUserDefaults* kept = Kept();
   [self text:@"The game goes on behind this menu, so pause it first where that matters."];
-  if (DriverHas("RexMetalSaveGuestPicture")) {
-    [self item:@"Take a Screenshot" line:@"The game’s picture without the controls, saved to Photos" value:nil image:nil action:^{ TakePicture(); }];
+  [self section:@"Screenshots and Clips" note:nil];
+  for (NSDictionary* item in [XenithHost captureItems]) {
+    void (^act)(void) = item[@"act"];
+    [self item:item[@"name"] line:nil value:nil image:nil action:^{
+      [weakSelf dismissViewControllerAnimated:YES completion:act];  // the menu is not what the clip should show
+    }];
   }
+  [self item:@"Gallery" line:@"What you have kept of this game, and how it is recorded" value:nil image:nil action:^{
+    OpenGameGallery(weakSelf, g_playing->id, g_playing->title);
+  }];
 
   [self section:@"Picture" note:nil];
   if (DriverHas("RexMetalSetFrameLimit")) {
@@ -294,6 +286,15 @@ using namespace xenith;
         chosen:[kept boolForKey:kUpscaling] action:^(NSInteger chosen) {
       [kept setBool:chosen == 1 forKey:kUpscaling];
       UseOptions();
+    }];
+  }
+
+  [self item:@"TV" line:@"The game on a television, with the phone as its controller" value:nil image:nil action:^{
+    [weakSelf presentViewController:[TvPage new] animated:YES completion:nil];
+  }];
+  if (UprightGames()) {
+    [self item:@"Upright Skin" line:@"The gamepad below the picture when the phone is held upright" value:nil image:nil action:^{
+      [weakSelf presentViewController:[[PadSkinsPage alloc] initWithConsole:@"xbox360"] animated:YES completion:nil];
     }];
   }
 
@@ -333,7 +334,7 @@ using namespace xenith;
   if (NSString* line = AchievementLine(*g_playing)) {
     [self section:@"Achievements" note:nil];
     [self item:@"Achievements" line:line value:nil image:nil action:^{
-      [weakSelf presentViewController:[[AchievementsPage alloc] initWithGame:*g_playing] animated:YES completion:nil];
+      [weakSelf presentViewController:[[TrophyTrail alloc] initWithGame:*g_playing] animated:YES completion:nil];
     }];
   }
 

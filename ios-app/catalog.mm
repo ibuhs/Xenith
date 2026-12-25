@@ -1,5 +1,7 @@
 #import "catalog.h"
 
+#include <algorithm>
+
 namespace xenith {
 
 namespace {
@@ -17,6 +19,7 @@ std::vector<Game> LoadCatalog(NSString* path) {
               .original_by_default = [entry[@"originalByDefault"] boolValue] == YES, .image = Text(entry[@"image"]),
               .title_id = Text(entry[@"titleId"]), .version = Text(entry[@"version"]),
               .play_disc = [entry[@"playDisc"] intValue]};
+    game.players = std::max(1, [entry[@"players"] intValue]);
     game.native = [entry[@"native"] boolValue] == YES;
     for (NSDictionary* disc in entry[@"discs"]) {
       game.discs.push_back({[disc[@"number"] intValue], Text(disc[@"mediaId"]), Text(disc[@"sha256"]), Text(disc[@"version"]), Text(disc[@"titleId"])});

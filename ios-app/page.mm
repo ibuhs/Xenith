@@ -34,6 +34,35 @@
 }
 @end
 
+// Cells of one size in rows, as many in each as fit.
+@interface PictureGrid : UIView
+@property(nonatomic, copy) NSArray<UIView*>* cells;
+@end
+
+@implementation PictureGrid {
+  CGFloat _height;
+}
+
+- (void)layoutSubviews {
+  [super layoutSubviews];
+  const CGFloat width = CGRectGetWidth(self.bounds), high = 104;
+  const NSInteger across = std::max<NSInteger>(3, NSInteger(width / 76));
+  const CGFloat wide = width / CGFloat(across);
+  [_cells enumerateObjectsUsingBlock:^(UIView* cell, NSUInteger index, BOOL*) {
+    cell.frame = CGRectMake(CGFloat(NSInteger(index) % across) * wide, CGFloat(NSInteger(index) / across) * high, wide, high - 4);
+  }];
+  const CGFloat height = CGFloat((NSInteger(_cells.count) + across - 1) / across) * high;
+  if (height != _height) {
+    _height = height;
+    [self invalidateIntrinsicContentSize];
+  }
+}
+
+- (CGSize)intrinsicContentSize {
+  return CGSizeMake(UIViewNoIntrinsicMetric, _height ?: 104);
+}
+@end
+
 @implementation RowsPage {
   UIStackView* _rows;
   UIScrollView* _scroll;
@@ -243,6 +272,84 @@
   [_frames addObjectsFromArray:buttons];
 }
 
+- (void)pictures:(NSArray<UIImage*>*)pictures names:(NSArray<NSString*>*)names chosen:(NSInteger)chosen
+          action:(void (^)(NSInteger))action {
+  PictureGrid* grid = [PictureGrid new];
+  NSMutableArray<UIControl*>* cells = [NSMutableArray array];
+  for (NSUInteger index = 0; index < pictures.count; ++index) {
+    const bool on = NSInteger(index) == chosen;
+    UIControl* cell = [UIControl new];
+    cell.layer.cornerRadius = 14;
+    cell.layer.cornerCurve = kCACornerCurveContinuous;
+    UIView* ring = [UIView new];
+    ring.userInteractionEnabled = NO;
+    ring.translatesAutoresizingMaskIntoConstraints = NO;
+    ring.layer.cornerRadius = 18;
+    ring.layer.cornerCurve = kCACornerCurveContinuous;
+    ring.layer.borderColor = style::Accent().CGColor;
+    ring.layer.borderWidth = on ? 3 : 0;
+    UIImageView* picture = [[UIImageView alloc] initWithImage:pictures[index]];
+    picture.translatesAutoresizingMaskIntoConstraints = NO;
+    picture.clipsToBounds = YES;
+    picture.layer.cornerRadius = 14;
+    picture.layer.cornerCurve = kCACornerCurveContinuous;
+    picture.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.14].CGColor;
+    picture.layer.borderWidth = 1 / UIScreen.mainScreen.scale;
+    UILabel* name = style::Label(style::Text(12, on ? UIFontWeightSemibold : UIFontWeightRegular), on ? style::Accent() : style::Quiet());
+    name.translatesAutoresizingMaskIntoConstraints = NO;
+    name.text = names[index];
+    name.numberOfLines = 1;
+    name.textAlignment = NSTextAlignmentCenter;
+    name.adjustsFontSizeToFitWidth = YES;
+    name.minimumScaleFactor = 0.7;
+    for (UIView* view in @[ ring, picture, name ]) {
+      [cell addSubview:view];
+    }
+    [NSLayoutConstraint activateConstraints:@[
+      [ring.centerXAnchor constraintEqualToAnchor:cell.centerXAnchor],
+      [ring.topAnchor constraintEqualToAnchor:cell.topAnchor constant:4],
+      [ring.widthAnchor constraintEqualToConstant:70],
+      [ring.heightAnchor constraintEqualToConstant:70],
+      [picture.centerXAnchor constraintEqualToAnchor:ring.centerXAnchor],
+      [picture.centerYAnchor constraintEqualToAnchor:ring.centerYAnchor],
+      [picture.widthAnchor constraintEqualToConstant:60],
+      [picture.heightAnchor constraintEqualToConstant:60],
+      [name.topAnchor constraintEqualToAnchor:ring.bottomAnchor constant:2],
+      [name.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor constant:4],
+      [name.trailingAnchor constraintEqualToAnchor:cell.trailingAnchor constant:-4],
+    ]];
+    cell.isAccessibilityElement = YES;
+    cell.accessibilityLabel = names[index];
+    cell.accessibilityTraits = UIAccessibilityTraitButton | (on ? UIAccessibilityTraitSelected : 0);
+    UIAction* choose = [UIAction actionWithHandler:^(UIAction*) { action(NSInteger(index)); }];
+    [cell addAction:choose forControlEvents:UIControlEventTouchUpInside];
+    [cell addAction:choose forControlEvents:UIControlEventPrimaryActionTriggered];
+    [grid addSubview:cell];
+    [cells addObject:cell];
+  }
+  grid.cells = cells;
+  [_rows addArrangedSubview:grid];
+  [_controls addObjectsFromArray:cells];
+  [_frames addObjectsFromArray:cells];
+}
+
+// From a cell of a grid: the nearest one in the row above or below, or -1.
+- (NSInteger)from:(NSInteger)now down:(BOOL)down {
+  const CGRect here = [_frames[NSUInteger(now)] convertRect:_frames[NSUInteger(now)].bounds toView:_rows];
+  NSInteger best = -1;
+  CGFloat least = CGFLOAT_MAX;
+  for (NSInteger index = 0; index < NSInteger(_frames.count); ++index) {
+    const CGRect there = [_frames[NSUInteger(index)] convertRect:_frames[NSUInteger(index)].bounds toView:_rows];
+    const CGFloat away = (CGRectGetMidY(there) - CGRectGetMidY(here)) * (down ? 1 : -1);
+    const CGFloat far = away * 100 + std::abs(CGRectGetMidX(there) - CGRectGetMidX(here));
+    if (away > 8 && far < least) {
+      least = far;
+      best = index;
+    }
+  }
+  return best;
+}
+
 // Up and down move between the rows, left and right change one. B closes the page.
 - (void)press:(PadButton)button {
   const NSInteger count = NSInteger(_controls.count);
@@ -256,7 +363,12 @@
   UIControl* control = _controls[NSUInteger(_focus)];
   UISegmentedControl* choice = [control isKindOfClass:UISegmentedControl.class] ? (UISegmentedControl*)control : nil;
   if (button == PadUp || button == PadDown) {
-    _focus = std::clamp<NSInteger>(_focus + (button == PadDown ? 1 : -1), 0, count - 1);
+    if ([control.superview isKindOfClass:PictureGrid.class]) {
+      const NSInteger next = [self from:_focus down:button == PadDown];
+      _focus = next < 0 ? _focus : next;
+    } else {
+      _focus = std::clamp<NSInteger>(_focus + (button == PadDown ? 1 : -1), 0, count - 1);
+    }
     [self showFocus];
   } else if (choice && (button == PadLeft || button == PadRight || button == PadA)) {
     const NSInteger choices = NSInteger(choice.numberOfSegments), now = choice.selectedSegmentIndex;

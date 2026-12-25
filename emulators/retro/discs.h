@@ -18,6 +18,7 @@ class Disc {
   bool Open(NSString* path, int track = 0);
   size_t Read(uint32_t sector, void* to, size_t bytes);  // from the track's start
   uint32_t first = 0;                                    // where on the disc the track starts
+  bool dreamcast = false;                                // a .chd of a GD-ROM
 
  private:
   bool OpenFile(NSString* path, uint64_t offset, int sector, int user);
@@ -32,7 +33,7 @@ class Disc {
 };
 
 bool IsDisc(NSString* path);                 // by its ending
-std::string DiscConsole(NSString* path);     // "ps1", "pce", "ps2", or "" for none of these
+std::string DiscConsole(NSString* path);     // "ps1", "pce", "saturn", "dc", "dos", "ps2", or "" for none of these
 bool OpenedByCore(NSString* game);           // a disc or an arcade set: not read into memory
 bool IsCDGame(NSString* game);               // of the PC Engine: from a disc
 uint32_t Fingerprint(NSString* game);        // of a game that is not in memory: from its beginning and its size
@@ -50,8 +51,23 @@ const ArcadeSet* ArcadeNamed(NSString* path);  // by the file's name
 void ArcadeFailed(NSString* game, const CoreKind& core);  // not to be tried again this session
 const CoreKind* ArcadeCore(NSString* game);    // the one that knows the game; nullptr: every one failed
 
+// ---- DOS programs and ScummVM's games ---
+
+bool IsArcade(NSString* path);        // a set one of the two cores knows
+bool IsProgramZip(NSString* path);    // a .zip with DOS programs in it
+bool TakesFolder(NSURL* folder);      // a DOS game's or one of ScummVM's
+struct Import;
+// A folder or .zip with such a game; false: it is none, and nothing was done.
+bool ImportProgram(NSURL* file, Import& result, void (^tell)(double share));
+struct ScummGame {
+  NSString *id, *title;  // "engine:game", and what ScummVM calls it
+};
+void BringScummFiles();                // the core's own data into its system folder
+ScummGame ScummIn(NSString* folder);  // programs.mm: asks ScummVM; {nil, nil}: no game it can play
+
 // ---- The consoles' own files ---
 
+bool AddSystemFile(NSString* path);  // under the name the cores look for; false: none that is known
 NSString* SystemFileProblem(const Machine& machine, const CoreKind& core, NSString* game);  // nil: it can start
 
 // ---- Import ---
@@ -71,5 +87,6 @@ NSArray<NSURL*>* WholeDisc(NSURL* file);
 void JoinDiscs();                    // discs of one game that came one after the other
 
 bool Copy(NSString* from, NSString* to, void (^progress)(double));  // XenithRetro.mm
+bool SameFile(NSString* a, NSString* b, void (^progress)(double));  // byte by byte
 
 }  // namespace xr

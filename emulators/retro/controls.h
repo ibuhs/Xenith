@@ -19,6 +19,7 @@
 @property(nonatomic, copy) NSString* key;    // as in the setting "Skin"
 @property(nonatomic, copy) NSString* title;
 @property(nonatomic, copy) NSString* folder;
+@property(nonatomic, copy) NSString* detail;  // a line about it, or nil
 @property(nonatomic) BOOL flex;
 + (NSArray<RetroSkin*>*)all;                 // for the console whose settings are in use, without Xenith's own controls
 + (RetroSkin*)chosen;                        // nil: Xenith's own controls
@@ -54,7 +55,7 @@ NSString* SkinSettingKey(RetroSkinLayout* layout);
 
 @interface RetroShortcuts : UIView
 - (void)reload;
-- (void)placeUnder:(CGRect)picture scale:(CGFloat)scale;
+- (void)placeUnder:(CGRect)picture scale:(CGFloat)scale around:(NSArray<NSValue*>*)keys;  // where the skin has its own
 @end
 
 @interface RetroTriggers : UIView
@@ -69,6 +70,7 @@ NSString* SkinSettingKey(RetroSkinLayout* layout);
 
 namespace xr {
 void Touched(int part, uint16_t mask);  // 0: the pad, 1: the extra buttons
+int Sticks();                           // how many the console's controller has
 NSString* TriggerKey();                 // the setting that holds the console's extra buttons for this shape of screen
 }  // namespace xr
 // The menu's page for one extra button; `changed` with each change (menu.mm).

@@ -1,5 +1,6 @@
 #import "added_apps.h"
 
+#include <algorithm>
 #include <memory>
 #include <string>
 
@@ -438,7 +439,7 @@ void AskToRemoveAddedApp(UIViewController* from, const Game& game, void (^remove
 namespace {
 NSString* const kHiddenAppTiles = @"XenithHiddenAppTiles";  // ids of built-in app tiles the player removed
 
-NSArray<NSString*>* HiddenAppTiles() {
+NSArray<NSString*>* HiddenIds() {
   NSArray* hidden = [NSUserDefaults.standardUserDefaults arrayForKey:kHiddenAppTiles];
   return hidden ? hidden : @[];
 }
@@ -447,10 +448,30 @@ NSArray<NSString*>* HiddenAppTiles() {
 bool IsAppTile(const Game& game) { return game.app == "launch"; }
 
 bool IsHiddenAppTile(const Game& game) {
-  return IsAppTile(game) && [HiddenAppTiles() containsObject:Str(game.id)];
+  return IsAppTile(game) && [HiddenIds() containsObject:Str(game.id)];
 }
 
-size_t HiddenAppTileCount() { return HiddenAppTiles().count; }
+std::vector<const Game*> HiddenAppTiles() {
+  std::vector<const Game*> hidden;
+  for (const auto* list : {&Apps(), &Games()}) {
+    for (const Game& game : *list) {
+      if (IsHiddenAppTile(game)) {
+        hidden.push_back(&game);
+      }
+    }
+  }
+  std::sort(hidden.begin(), hidden.end(), [](const Game* a, const Game* b) {
+    return [Str(a->title) localizedStandardCompare:Str(b->title)] == NSOrderedAscending;
+  });
+  return hidden;
+}
+
+void RestoreAppTile(const Game& game) {
+  NSMutableArray* hidden = [NSMutableArray arrayWithArray:HiddenIds()];
+  [hidden removeObject:Str(game.id)];
+  [NSUserDefaults.standardUserDefaults setObject:hidden forKey:kHiddenAppTiles];
+  Log("restored app tile " + game.id);
+}
 
 void RestoreAppTiles() {
   [NSUserDefaults.standardUserDefaults removeObjectForKey:kHiddenAppTiles];
@@ -468,7 +489,7 @@ void AskToRemoveApp(UIViewController* from, const Game& game, void (^removed)(vo
   Ask(from, [NSString stringWithFormat:@"Remove %@?", Str(game.title)],
       @"It is taken off the library. The app itself stays on this iPhone. Settings → Library → Removed Apps brings it back.",
       @"Remove", @"Keep", true, ^{
-        NSMutableArray* hidden = [NSMutableArray arrayWithArray:HiddenAppTiles()];
+        NSMutableArray* hidden = [NSMutableArray arrayWithArray:HiddenIds()];
         if (![hidden containsObject:id]) [hidden addObject:id];
         [NSUserDefaults.standardUserDefaults setObject:hidden forKey:kHiddenAppTiles];
         Log("removed app tile " + std::string(id.UTF8String));

@@ -20,11 +20,12 @@ void AddApp(UIViewController* from, void (^added)(void));
 void AskToRemoveAddedApp(UIViewController* from, const Game& game, void (^removed)(void));
 
 // Tiles built into this copy that open another app (PC and Switch ports, listed at build time). The player can take
-// one off the library; it is hidden, not deleted, and Settings can bring removed tiles back.
+// one off the library; it is hidden, not deleted, and Settings lists the removed ones to bring any of them back.
 bool IsAppTile(const Game& game);
 bool IsHiddenAppTile(const Game& game);
-size_t HiddenAppTileCount();
-void RestoreAppTiles();
+std::vector<const Game*> HiddenAppTiles();  // by title
+void RestoreAppTile(const Game& game);
+void RestoreAppTiles();  // all of them
 // Either kind: an app tile or an app the player added.
 bool IsRemovableApp(const Game& game);
 void AskToRemoveApp(UIViewController* from, const Game& game, void (^removed)(void));

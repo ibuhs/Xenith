@@ -3,6 +3,8 @@
 #import "discs.h"
 #import "retro.h"
 
+#include <set>
+
 namespace xr {
 
 const Machine* g_machine;
@@ -17,10 +19,10 @@ NSDictionary* Presets() {
   static NSDictionary* const presets = @{
     @"Volume" : @YES,
     @"Haptics" : @2,        // off, soft, light, medium, heavy, rigid
-    @"Skin" : @"standard",  // Manic's; "flex", "xenith", or "*<folder>" for one of the player's
-    @"Stretch" : @YES,      // in a skin the picture fills the skin's screen, as in Manic
+    @"Skin" : @"original",  // a style of skins.h, "xenith" (none), or "*<folder>" for one of the player's
+    @"Stretch" : @YES,      // in a skin the picture fills the skin's screen
     @"AutoState" : @YES,
-    @"Shortcuts" : @[ @"quit", @"restart", @"save", @"load" ],
+    @"Shortcuts" : @[ @"quit", @"restart", @"save", @"load", @"nextskin" ],
     @"DeadZone" : @50,
     @"Hold" : @2,
     @"JIT" : @YES,
@@ -89,6 +91,10 @@ id Setting(NSString* key) {
   if ([key isEqualToString:@"Haptics"] && [Kept() boolForKey:@"NoFeedback"]) {
     return @0;
   }
+  if ([key isEqualToString:@"Rewind"]) {  // its key is on the skins: on from the start where the states are small
+    static NSSet* const light = [NSSet setWithArray:@[ @"nes", @"snes", @"gb", @"gbc", @"gba", @"md", @"ms", @"gg", @"pce", @"ws", @"ngp", @"vb", @"lynx", @"a26", @"a78" ]];
+    return @([light containsObject:@(g_machine->id)]);
+  }
   return Presets()[key];
 }
 
@@ -115,6 +121,9 @@ const CoreKind& ChosenCore() {
   if (strcmp(g_machine->id, "arcade") == 0) {  // the one that knows the game
     const CoreKind* core = ArcadeCore(g_game);
     return core ? *core : *g_machine->cores[0];
+  }
+  if (strcmp(g_machine->id, "saturn") == 0 && SystemFileProblem(*g_machine, *g_machine->cores[0], g_game)) {
+    return *g_machine->cores[1];  // it plays without the console's system file
   }
   return *g_machine->cores[0];
 }
@@ -144,6 +153,7 @@ const std::vector<Function>& Functions() {
       {@"rewind", @"Rewind", @"backward.fill", @"rewind"},
       {@"slow", @"Slow Motion", @"slowmo", nil},
       {@"skins", @"Skins", @"gamecontroller", @"skin"},
+      {@"nextskin", @"Next Skin", @"paintbrush", nil},
       {@"edit", @"Edit Layout", @"square.resize", @"flex-fill"},
       {@"triggers", @"Extra Buttons", @"plus.circle", @"triggerpro"},
       {@"shaders", @"Shaders", @"sparkles.tv", @"shaders"},
@@ -157,13 +167,16 @@ const std::vector<Function>& Functions() {
       {@"volume", @"Sound", @"speaker.wave.2.fill", @"volume"},
       {@"haptics", @"Haptics", @"iphone.radiowaves.left.and.right", @"rumble"},
       {@"analog", @"Analog Sticks", @"l.joystick", nil},
+      {@"keyboard", @"Keyboard", @"keyboard", nil},
+      {@"gamemenu", @"ScummVM Menu", @"list.bullet.rectangle", nil},
       {@"disc", @"Change Disc", @"opticaldisc", nil},
       {@"pads", @"Controller", @"gamecontroller.fill", @"controller"},
       {@"cheats", @"Cheats", @"wand.and.stars", @"cheat"},
       {@"trophies", @"Achievements", @"trophy", @"retroachievements"},
       {@"net", @"Netplay", @"person.2.fill", @"online"},
       {@"screenshot", @"Screenshot", @"camera", @"screenshot"},
-      {@"airplay", @"AirPlay", @"airplay.video", @"airplay"},
+      {@"clip", @"Clips", @"record.circle", nil},
+      {@"airplay", @"TV Mode", @"airplay.video", @"airplay"},
       {@"manual", @"Manual", @"book", @"manuals"},
       {@"savefile", @"Save File", @"externaldrive", @"importgamesave"},
       {@"options", @"Core Settings", @"slider.horizontal.3", nil},
@@ -208,14 +221,32 @@ bool Offered(NSString* id) {
   if ([id isEqualToString:@"disc"]) {
     return g_run && g_run->discs > 1;
   }
-  if ([id isEqualToString:@"cheats"] && (machine == "pce" || machine == "arcade")) {
-    return false;  // PC Engine: the core takes none; arcade: among the core's settings, by name
+  if ([id isEqualToString:@"keyboard"]) {
+    return g_machine->desk;
   }
-  if ([id isEqualToString:@"trophies"] && core == "mame") {
+  if ([id isEqualToString:@"gamemenu"]) {
+    return machine == "scummvm";
+  }
+  if ([id isEqualToString:@"cheats"]) {  // the others' cores take none; arcade: among the core's settings, by name
+    static const std::set<std::string> kNone = {"pce", "arcade", "dc", "ngp", "vb", "lynx", "a26", "a78", "dos", "scummvm"};
+    if (kNone.contains(machine) || core == "yabause") {
+      return false;
+    }
+  }
+  if ([id isEqualToString:@"trophies"] && (core == "mame" || !g_machine->achievements)) {
     return false;  // the site knows FinalBurn Neo's sets
   }
-  if ([id isEqualToString:@"savefile"] && machine == "arcade") {
+  if ([id isEqualToString:@"savefile"]) {  // these keep theirs in a way of their own, in Saves, or have none
+    static const std::set<std::string> kOwn = {"arcade", "dc", "saturn", "ngp", "lynx", "a26", "a78", "dos", "scummvm"};
+    if (kOwn.contains(machine)) {
+      return false;
+    }
+  }
+  if ([id isEqualToString:@"rewind"] && g_machine->large_states) {
     return false;
+  }
+  if ([id isEqualToString:@"save"] || [id isEqualToString:@"load"] || [id isEqualToString:@"states"]) {
+    return machine != "scummvm";  // it saves by itself, and has its own menu
   }
   if ([id isEqualToString:@"jit"]) {
     return ChosenCore().code_mb > 0;
@@ -227,7 +258,7 @@ bool Offered(NSString* id) {
     return !g_machine->heavy;  // a 3DS game's is a folder, in Saves
   }
   if ([id isEqualToString:@"net"]) {
-    return g_machine->players > 1;
+    return g_machine->players > 1 && !g_machine->large_states && machine != "saturn";
   }
   return true;
 }

@@ -1,5 +1,6 @@
 // The core and the thread it runs on: options, picture, sound, saves, states, rewind, cheats.
 
+#import "core_guard.h"
 #import "discs.h"
 #import "retro.h"
 
@@ -47,11 +48,24 @@ const std::map<std::string, std::string> kPresets = {
     {"beetle_psx_hw_pgxp_texture", "enabled"},
     {"beetle_psx_hw_internal_resolution", "2x"},
     {"mame_cheats_enable", "enabled"},
+    {"reicast_cable_type", "VGA"},  // sharper, and most games know it
+    {"reicast_vmu_sound", "disabled"},
+    {"mupen64plus-parallel-rdp-upscaling", "2x"},
+    {"mupen64plus-parallel-rdp-synchronous", "True"},
+    {"dosbox_pure_mouse_input", "pad"},
+    {"vb_color_mode", "black & red"},
 };
 
 }  // namespace
 
+std::set<std::string> g_broken;
+
+bool Broken(const std::string& core) { return g_broken.contains(core); }
+
 Core* LoadCore(const std::string& name) {
+  if (Broken(name)) {
+    return nullptr;
+  }
   if (const auto found = g_cores.find(name); found != g_cores.end()) {
     return &found->second;
   }
@@ -70,6 +84,8 @@ Core* LoadCore(const std::string& name) {
   }
   CORE_FUNCTIONS(X)
 #undef X
+  core.library = library;
+  GuardCore(reinterpret_cast<const void*>(core.retro_init));
   return &(g_cores[name] = core);
 }
 
@@ -100,14 +116,26 @@ void TakeOptions(std::vector<Option> options) {
       }
     }
     // The part arranges the two screens itself.
-    static const std::set<std::string> kOurs = {
+    static const std::set<std::string> kOurs = {"scummvm_framerate", "scummvm_samplerate",  // which would start the game again
+      
         "melonds_show_cursor", "melonds_cursor_timeout", "melonds_touch_mode", "melonds_number_of_screen_layouts", "melonds_hybrid_ratio",
         "melonds_hybrid_small_screen", "melonds_opengl_filtering", "melonds_screen_gap", "melonds_custom_layout_config", "melonds_jit_enable",
         "desmume_screens_layout", "desmume_screens_gap", "desmume_custom_layout_config", "desmume_pointer_mouse", "desmume_pointer_type",
         "citra_layout_option", "citra_swap_screen", "citra_swap_screen_mode", "citra_render_3d", "citra_factor_3d", "citra_large_screen_proportion", "citra_custom_layout_config", "citra_use_cpu_jit",
         "citra_use_shader_jit", "citra_analog_function", "citra_enable_mouse_touchscreen", "citra_enable_touch_touchscreen",
         "beetle_psx_hw_cpu_dynarec", "citra_enable_touch_pointer_timeout", "citra_motion_rotation", "citra_use_libretro_save_path"};
-    option.shown = !kOurs.contains(option.key) && option.key.rfind("melonds_screen_layout", 0) != 0;
+    // By how they begin: ours, or of a part of the core that is not used here (the N64's other ways to draw).
+    static const char* const kNotHere[] = {
+        "melonds_screen_layout", "mupen64plus-Enable", "mupen64plus-tx", "mupen64plus-43", "mupen64plus-169", "mupen64plus-aspect", "mupen64plus-angrylion",
+        "mupen64plus-Overscan", "mupen64plus-Dithering", "mupen64plus-Bilinear", "mupen64plus-Hybrid", "mupen64plus-MultiSampling", "mupen64plus-FXAA",
+        "mupen64plus-Background", "mupen64plus-Correct", "mupen64plus-GLide", "mupen64plus-Max", "mupen64plus-RDRAM", "mupen64plus-Threaded",
+        "mupen64plus-cpucore", "mupen64plus-rdp-plugin", "mupen64plus-rsp-plugin", "mupen64plus-alt-map", "mupen64plus-u-c", "mupen64plus-d-c",
+        "mupen64plus-l-c", "mupen64plus-r-c", "reicast_upnp", "reicast_dcnet", "reicast_network", "reicast_emulate_bba", "reicast_renderer",
+        "reicast_per_content_vmus", "reicast_vmu2", "reicast_vmu3", "reicast_vmu4", "reicast_dump", "reicast_custom_textures", "reicast_oit",
+        "reicast_allow_service", "reicast_force_freeplay", "reicast_analog_stick", "wswan_rotate_keymap", "vb_right_analog", "dosbox_pure_cpu_core",
+        "dosbox_pure_savestate"};
+    option.shown = !kOurs.contains(option.key) &&
+                   std::none_of(std::begin(kNotHere), std::end(kNotHere), [&](const char* start) { return option.key.rfind(start, 0) == 0; });
   }
   std::lock_guard guard(g_options_lock);
   g_options = std::move(options);
@@ -237,6 +265,28 @@ void FixOption(const std::string& key, const std::string& value) {
   g_options_changed = true;
 }
 
+// Several cores keep a path in 256 bytes and do not look whether it fits (Nestopia, for one). An app's own folder takes 76 of
+// them, one inside LiveContainer 140 and more, and the game ended the app as it opened. Such a core then gets the path from the
+// app's folder on, which becomes the current folder. Those left out move the current folder themselves, or put one path behind
+// another (melonDS), and take any length.
+std::string CorePath(NSString* path, const Core* core) {
+  const std::string whole = path.fileSystemRepresentation;
+  static const std::string home = [] {
+    const std::string documents = g_documents.fileSystemRepresentation;
+    const size_t at = documents.rfind("/Documents/");
+    return at == std::string::npos ? std::string() : documents.substr(0, at + 1);
+  }();
+  if (home.size() < 110 || !whole.starts_with(home)) {
+    return whole;
+  }
+  for (const char* name : {"azahar", "mame", "dosbox.pure", "scummvm", "melondsds"}) {
+    if (const auto found = g_cores.find(name); core && found != g_cores.end() && core == &found->second) {
+      return whole;
+    }
+  }
+  return chdir(home.c_str()) ? whole : whole.substr(home.size());
+}
+
 NSString* SystemFolder(const Machine& machine) {
   // The player may have files to put there; the older consoles have none but the palette, which is the part's.
   return machine.files ? Folder(Folder(g_documents, @"System"), @(machine.id)) : Folder(g_library, @"System");
@@ -279,6 +329,24 @@ bool LearnOptions() {
   }
   g_options_core = name;
   return !Options().empty();
+}
+
+void BorrowCore(const Machine& machine, const std::function<void(Core&)>& ask) {
+  const Machine* const before = g_machine;
+  NSString* const game = g_game;
+  const bool only_this = g_only_this;
+  UseSettings(&machine, nil);
+  if (Core* core = g_run ? nullptr : LoadCore(machine.cores[0]->id)) {
+    TakeOptions(std::vector<Option>{});
+    ApplyOptions();
+    core->retro_set_environment(Environment);
+    core->retro_init();
+    ask(*core);
+    core->retro_deinit();
+    g_options_core.clear();  // the options are this core's now
+  }
+  UseSettings(before, game);
+  g_only_this = only_this;
 }
 
 NSString* OptionValue(const Option& option) {
@@ -389,7 +457,7 @@ void CoreLog(enum retro_log_level level, const char* format, ...) {
 void TakeGeometry(const retro_game_geometry& shape) {
   double aspect = shape.aspect_ratio;
   // The handhelds have square pixels; mGBA names the Super Game Boy's shape for the Game Boy.
-  if (aspect <= 0 || strncmp(g_run->machine->id, "gb", 2) == 0 || g_run->machine->twin) {
+  if (aspect <= 0 || strncmp(g_run->machine->id, "gb", 2) == 0 || g_run->machine->twin || !strcmp(g_run->machine->id, "ngp")) {
     aspect = shape.base_height ? double(shape.base_width) / shape.base_height : 4.0 / 3;
   }
   if (g_run->turn % 2 && aspect > 1) {
@@ -478,25 +546,53 @@ void PollPads() {
   for (size_t i = 0; i < g_run->sticks.size(); ++i) {
     g_run->polled_sticks[i] = g_run->sticks[i];
   }
-  g_run->polled_pen = g_run->pen;
+  for (size_t i = 0; i < g_run->triggers.size(); ++i) {
+    g_run->polled_triggers[i] = g_run->triggers[i];
+  }
+  g_run->polled_pens[0] = g_run->pen;
+  for (size_t i = 0; i < g_run->fingers.size(); ++i) {
+    g_run->polled_pens[i + 1] = g_run->fingers[i];
+  }
+  if (g_run->turn % 2 && !strcmp(g_run->machine->id, "ws")) {
+    // The console is held upright: what the hands see as up is another button of it.
+    static constexpr std::array<std::array<unsigned, 2>, 8> kTurned = {{
+        {RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_R}, {RETRO_DEVICE_ID_JOYPAD_RIGHT, RETRO_DEVICE_ID_JOYPAD_L2},
+        {RETRO_DEVICE_ID_JOYPAD_DOWN, RETRO_DEVICE_ID_JOYPAD_L}, {RETRO_DEVICE_ID_JOYPAD_LEFT, RETRO_DEVICE_ID_JOYPAD_R2},
+        {RETRO_DEVICE_ID_JOYPAD_R2, RETRO_DEVICE_ID_JOYPAD_RIGHT}, {RETRO_DEVICE_ID_JOYPAD_R, RETRO_DEVICE_ID_JOYPAD_DOWN},
+        {RETRO_DEVICE_ID_JOYPAD_L2, RETRO_DEVICE_ID_JOYPAD_LEFT}, {RETRO_DEVICE_ID_JOYPAD_L, RETRO_DEVICE_ID_JOYPAD_UP}}};
+    const uint16_t held = g_run->polled[0];
+    uint16_t mask = held & (Bit(RETRO_DEVICE_ID_JOYPAD_A) | Bit(RETRO_DEVICE_ID_JOYPAD_B) | Bit(RETRO_DEVICE_ID_JOYPAD_START));
+    for (const auto& [from, to] : kTurned) {
+      mask |= held >> from & 1 ? Bit(to) : 0;
+    }
+    g_run->polled[0] = mask;
+  }
 }
 int16_t PadState(unsigned port, unsigned device, unsigned index, unsigned id) {
   if (port < 4 && (device & RETRO_DEVICE_MASK) == RETRO_DEVICE_ANALOG) {
     if (index == RETRO_DEVICE_INDEX_ANALOG_BUTTON) {
+      if (id == RETRO_DEVICE_ID_JOYPAD_L2 || id == RETRO_DEVICE_ID_JOYPAD_R2) {
+        if (const int16_t pulled = g_run->polled_triggers[port * 2 + (id == RETRO_DEVICE_ID_JOYPAD_R2)]) {
+          return pulled;
+        }
+      }
       return id < 16 && (g_run->polled[port] >> id & 1) ? int16_t(0x7FFF) : int16_t(0);
     }
     return index <= RETRO_DEVICE_INDEX_ANALOG_RIGHT && id <= RETRO_DEVICE_ID_ANALOG_Y ? g_run->polled_sticks[port * 4 + index * 2 + id] : 0;
   }
   if (port == 0 && (device & RETRO_DEVICE_MASK) == RETRO_DEVICE_POINTER) {
-    const uint64_t pen = g_run->polled_pen;
-    const bool down = pen >> 32 & 1;
+    const auto& pens = g_run->polled_pens;
+    const uint64_t pen = index < pens.size() ? pens[index] : 0;
     switch (id) {
-      case RETRO_DEVICE_ID_POINTER_X: return index ? 0 : int16_t(pen);
-      case RETRO_DEVICE_ID_POINTER_Y: return index ? 0 : int16_t(pen >> 16);
-      case RETRO_DEVICE_ID_POINTER_PRESSED: return down && !index;
-      case RETRO_DEVICE_ID_POINTER_COUNT: return down;
+      case RETRO_DEVICE_ID_POINTER_X: return int16_t(pen);
+      case RETRO_DEVICE_ID_POINTER_Y: return int16_t(pen >> 16);
+      case RETRO_DEVICE_ID_POINTER_PRESSED: return pen >> 32 & 1;
+      case RETRO_DEVICE_ID_POINTER_COUNT: return int16_t(std::count_if(pens.begin(), pens.end(), [](uint64_t each) { return each >> 32 & 1; }));
       default: return 0;
     }
+  }
+  if (port == 0 && (device & RETRO_DEVICE_MASK) == RETRO_DEVICE_KEYBOARD) {
+    return id < g_run->keys.size() && g_run->keys[id];
   }
   if (port >= 4 || (device & RETRO_DEVICE_MASK) != RETRO_DEVICE_JOYPAD) {
     return 0;
@@ -562,12 +658,12 @@ bool Environment(unsigned command, void* data) {
   if (!g_run) {
     static std::string folder;  // while a core is only asked for its options
     if (command == RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY && g_machine) {
-      folder = SystemFolder(*g_machine).fileSystemRepresentation;
+      folder = CorePath(SystemFolder(*g_machine), nullptr);
       *static_cast<const char**>(data) = folder.c_str();
       return true;
     }
     if (command == RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY) {
-      static const std::string saves = Folder(g_library, @"Core Saves").fileSystemRepresentation;
+      static const std::string saves = CorePath(Folder(g_library, @"Core Saves"), nullptr);
       *static_cast<const char**>(data) = saves.c_str();
       return true;
     }
@@ -620,7 +716,15 @@ bool Environment(unsigned command, void* data) {
       if (!g_run->machine->files) {
         return false;
       }
-      *static_cast<uint64_t*>(data) = 1 << RETRO_DEVICE_JOYPAD | 1 << RETRO_DEVICE_ANALOG | 1 << RETRO_DEVICE_POINTER;
+      *static_cast<uint64_t*>(data) = 1 << RETRO_DEVICE_JOYPAD | 1 << RETRO_DEVICE_ANALOG | 1 << RETRO_DEVICE_POINTER |
+                                     (g_run->machine->desk ? 1 << RETRO_DEVICE_KEYBOARD : 0);
+      return true;
+    case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK:
+      g_run->key_event = data ? static_cast<const retro_keyboard_callback*>(data)->callback : nullptr;
+      return true;
+    case RETRO_ENVIRONMENT_SHUTDOWN:  // the program was left from within
+      Trace(@"the game ended itself");
+      g_run->quit = true;
       return true;
     case RETRO_ENVIRONMENT_SET_MESSAGE_EXT: {
       if (!g_run->machine->files) {
@@ -714,7 +818,7 @@ void LoadSave() {
 }
 
 bool LoadGame() {
-  g_run->file = g_run->path.fileSystemRepresentation;
+  g_run->file = CorePath(g_run->path, g_run->core);
   const retro_game_info game{g_run->file.c_str(), g_run->rom.bytes, g_run->rom.length, nullptr};
   if (!g_run->core->retro_load_game(&game)) {
     HardwareClose();
@@ -824,10 +928,27 @@ Past g_past;
 
 }  // namespace
 
+// Code a core makes while it runs may leave other numbers in registers that belong to the caller (Mupen64Plus: the time
+// of a picture was lost, and games ran as fast as they could). Naming them makes the compiler save them around the call.
+__attribute__((noinline)) void RunCore(Core& core) {
+  core.retro_run();
+  __asm__ volatile("" : : : "d8", "d9", "d10", "d11", "d12", "d13", "d14", "d15", "memory");
+}
+
 std::vector<uint8_t> State() {
   std::vector<uint8_t> state(g_run->core->retro_serialize_size());
-  if (state.empty() || !g_run->core->retro_serialize(state.data(), state.size())) {
+  if (state.empty()) {
     return {};
+  }
+  if (!g_run->core->retro_serialize(state.data(), state.size())) {
+    if (strcmp(g_run->kind->id, "flycast") != 0) {
+      return {};
+    }
+    // It can ask for a little less than it then writes (seen: 71 KB of 27 MB).
+    state.assign(state.size() + (size_t(4) << 20), 0);
+    if (!g_run->core->retro_serialize(state.data(), state.size())) {
+      return {};
+    }
   }
   return state;
 }
@@ -847,6 +968,15 @@ bool LoadState(const std::vector<uint8_t>& state) {
 
 // The cartridge's battery-kept memory, when the game changed it.
 void KeepSave() {
+  if (strcmp(g_run->machine->id, "scummvm") == 0) {
+    if (const auto keep = reinterpret_cast<bool (*)()>(dlsym(g_run->core->library, "xenith_scummvm_autosave"))) {
+      keep();
+      for (int i = 0; i < 3; ++i) {  // it is done where the game may save, within its next frames
+        RunCore(*g_run->core);
+      }
+    }
+    return;
+  }
   const size_t size = g_run->core->retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
   const auto* data = static_cast<const uint8_t*>(g_run->core->retro_get_memory_data(RETRO_MEMORY_SAVE_RAM));
   if (!data || !size || (g_run->save.size() == size && memcmp(g_run->save.data(), data, size) == 0)) {
@@ -864,12 +994,28 @@ void UseControllers() {
       g_run->core->retro_set_controller_port_device(port, RETRO_DEVICE_JOYPAD);
     }
   }
+  if (strcmp(g_run->kind->id, "mupen64plus.next") == 0) {  // it sees every port in use otherwise, and some games then ask for players
+    for (unsigned port = 1; port < 4; ++port) {
+      g_run->core->retro_set_controller_port_device(port, port < g_run->controllers ? RETRO_DEVICE_JOYPAD : RETRO_DEVICE_NONE);
+    }
+  }
   if (strcmp(g_run->machine->id, "ps1") == 0) {
     constexpr unsigned kDualShock = RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 1);  // the same number in both cores
     for (unsigned port = 0; port < 2; ++port) {
       g_run->core->retro_set_controller_port_device(port, g_run->analog ? kDualShock : RETRO_DEVICE_JOYPAD);
     }
   }
+}
+
+void KeyChanged(unsigned key, bool down, uint32_t text, uint16_t modifiers) {
+  Later([=] {
+    if (key < g_run->keys.size()) {
+      g_run->keys[key] = down;
+    }
+    if (g_run->key_event) {
+      g_run->key_event(down, key, text, modifiers);
+    }
+  });
 }
 
 // The drive is opened, and closed a second later with the other disc in it, as games look for that.
@@ -948,6 +1094,9 @@ NSString* WhyNot(NSString* path) {
                                       @"version %s expects. Import what is missing the same way.",
                                       name, [lacks componentsJoinedByString:@", "], more, other, g_run->kind->name];
   }
+  if (g_run->machine->desk) {
+    return !strcmp(g_run->machine->id, "dos") ? @"DOSBox could not open this game. The .zip may be damaged." : @"ScummVM could not start this game. One of its files may be missing.";
+  }
   if (IsDisc(path)) {
     return @"The emulator could not start this disc. The image may be damaged, or a file of it is missing.";
   }
@@ -968,9 +1117,7 @@ NSString* WhyNot(NSString* path) {
 
 // ---- The game's thread ---------------------------------------------------------------------------------------------------
 
-void RunGame() {
-  pthread_setname_np("Xenith retro game");
-  pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+static void Play() {
   Running& run = *g_run;
   Core& core = *run.core;
   g_past.Clear();
@@ -1054,7 +1201,7 @@ void RunGame() {
         pace = 0.75;  // a state is three frames older than the next: more than twice as fast as it was played
         if (g_past.Back()) {
           core.retro_unserialize(g_past.now.data(), core.retro_serialize_size());
-          core.retro_run();
+          RunCore(core);
         }
       } else {
         if (run.close_drive && run.frames >= run.close_drive) {
@@ -1062,7 +1209,7 @@ void RunGame() {
           run.drive.set_eject_state(false);
         }
         HardwareNext();
-        core.retro_run();
+        RunCore(core);
         AchievementsFrame();
       }
       ++run.frames;
@@ -1083,6 +1230,9 @@ void RunGame() {
       HardwareShow();
     }
   }
+  if (run.broken) {  // a thread of the core's own said so
+    longjmp(*t_core_out, 1);
+  }
   @autoreleasepool {
     if (run.lost) {
       EndCore(run);
@@ -1098,6 +1248,28 @@ void RunGame() {
                                      run.frames ? run.busy / double(run.frames) * 1000 : 0, run.sound->gaps.load()]);
   }
   Ended(nil);
+}
+
+void RunGame() {
+  pthread_setname_np("Xenith retro game");
+  pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+  static jmp_buf out;  // one game at a time
+  if (setjmp(out) == 0) {
+    t_core_out = &out;
+    Play();
+    return;
+  }
+  // What the core left is not touched again, not even to end it.
+  t_core_out = nullptr;
+  g_run->broken = true;
+  @autoreleasepool {
+    HardwareForget();
+    const std::string name = g_run->kind->id;
+    Ended([NSString stringWithFormat:@"%s could not go on with this game and has stopped. Saves made in the game are kept.\n\nTo use %s again, close Xenith "
+                                     @"in the app switcher and open it. If it happens with this game each time, %s does not support it.",
+                                     g_run->kind->name, g_run->kind->name, g_run->kind->name]);
+    dispatch_async(dispatch_get_main_queue(), ^{ g_broken.insert(name); });
+  }
 }
 
 void Later(std::function<void()> order) {
@@ -1203,8 +1375,8 @@ void LoadFrom(NSString* path, void (^then)(bool)) {
 }
 
 void KeepLast() {
-  if (g_run->machine->heavy) {
-    return;  // hundreds of megabytes
+  if (g_run->machine->heavy || strcmp(g_run->machine->id, "scummvm") == 0) {
+    return;  // hundreds of megabytes; or none at all, as the game saves itself
   }
   const auto state = State();
   NSString* path = StateFile(@"last");
@@ -1259,9 +1431,14 @@ void ApplySpeed() {
     return;
   }
   g_run->sound->off = !On(@"Volume");
+#if TARGET_OS_SIMULATOR
+  if (![NSProcessInfo.processInfo.arguments containsObject:@"--sound"]) {
+    g_run->sound->off = true;  // tests are silent on the Mac unless they ask for sound
+  }
+#endif
   g_run->sound->muted = g_run->speed != 1 || g_run->rewinding;
   g_run->sound->pace = 1 / g_run->slow;
-  g_run->rewind = On(@"Rewind") && !g_run->machine->heavy;
+  g_run->rewind = On(@"Rewind") && !g_run->machine->heavy && !g_run->machine->large_states;
 }
 
 // ---- Sound -------------------------------------------------------------------------------------------------------------------

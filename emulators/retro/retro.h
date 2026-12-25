@@ -33,6 +33,7 @@
 // The game's screen: picture, controls, menu.
 @interface RetroScreen : UIViewController
 - (void)openMenu;
+- (void)toggleKeyboard;  // of a computer
 - (void)closeMenu;
 - (void)lookChanged;                         // skin, scaling, shaders, orientation: laid out again
 - (void)say:(NSString*)text picture:(UIImage*)picture;  // a line at the top that goes away by itself
@@ -55,6 +56,7 @@ struct CoreKind {
   int code_mb = 0;             // its region for code, when it makes some (JIT)
   const char* code_name = "";  // whose that is in Xenith's room
   bool once = false;           // it can be started only once in a session, and is then kept
+  bool needs_code = false;     // it is far too slow, or ends, without that region
 };
 // Two screens in one picture: where each is in it (parts of the whole), and its shape. The second one is touched.
 struct Twin {
@@ -77,16 +79,20 @@ struct Machine {
   bool heavy = false;     // its states are too large to be made all the time
   size_t largest = size_t(64) << 20;  // of its games
   bool files = false;     // it may need files of the console's own (System Files), and its games are in a folder of theirs
+  bool large_states = false;  // tens of megabytes: kept when a game is left, but not many times a second (Rewind)
+  bool desk = false;      // a computer: with a keyboard, and the picture is touched as with a mouse
 };
 const Machine* MachineFor(NSString* file);
 const Machine* MachineNamed(NSString* id);
-extern const std::array<Machine, 13> kMachines;
+extern const std::array<Machine, 24> kMachines;
 
 extern NSString* g_documents;  // Documents/Emulators/Retro Consoles: ROMs, Saves, States, Skins, Shaders, Manuals
 extern NSString* g_library;    // Library/Emulators/Retro Consoles: covers
 extern id<XenithEmulatorHost> g_host;
 
 NSString* Folder(NSString* parent, NSString* name);  // made when it is not there
+struct Core;
+std::string CorePath(NSString* path, const Core* core);  // as a core is told it: short where the app's own folder is not
 void Trace(NSString* line);
 NSBundle* Part();                                    // this framework, with skins, shaders and palettes
 NSString* TitleOf(NSString* path);
@@ -128,6 +134,9 @@ struct Option {
 };
 std::vector<Option> Options();  // as the core last told them
 bool LearnOptions();            // asks the chosen core, when no game runs
+struct Core;
+// A core without a game, asked something while none runs (the main thread).
+void BorrowCore(const Machine& machine, const std::function<void(Core&)>& ask);
 NSString* OptionValue(const Option& option);
 void SetOption(NSString* key, NSString* value);  // nil: the core's own
 void ApplyOptions();                             // the settings' choices to the core
@@ -160,6 +169,7 @@ struct Core {
 #define X(name) decltype(&::name) name = nullptr;
   CORE_FUNCTIONS(X)
 #undef X
+  void* library = nullptr;  // for what only one core has
 };
 Core* LoadCore(const std::string& name);
 
@@ -178,10 +188,16 @@ struct Running {
   std::array<std::atomic<uint16_t>, 4> pads{};
   std::array<uint16_t, 4> polled{};  // what the core sees during one frame
   std::array<std::atomic<int16_t>, 16> sticks{};  // for each of four players: left x and y, right x and y; down is positive
+  unsigned controllers = 1;         // plugged in as the game started
   std::atomic<bool> analog{false};  // PlayStation: the controller with sticks is plugged in
   std::atomic<uint64_t> pen{0};  // on the touched screen: down << 32 | y << 16 | x, over the whole picture
+  std::array<std::atomic<uint64_t>, 3> fingers{};  // the same for more of them (Machine::desk), without a gap
+  std::array<std::atomic<int16_t>, 8> triggers{};  // for each player: L2 and R2 of a controller, as far as they are pulled
   std::array<int16_t, 16> polled_sticks{};
-  uint64_t polled_pen = 0;
+  std::array<int16_t, 8> polled_triggers{};
+  std::array<uint64_t, 4> polled_pens{};
+  retro_keyboard_event_t key_event = nullptr;  // the core wants to hear of keys
+  std::array<bool, RETROK_LAST> keys{};        // the game's thread
   bool jit = false;
   std::shared_ptr<Sound> sound = std::make_shared<Sound>();
 
@@ -195,6 +211,7 @@ struct Running {
   enum retro_pixel_format format = RETRO_PIXEL_FORMAT_0RGB1555;
   std::string file, system_folder, core_saves;
   bool lost = false;               // the game could not be loaded again
+  std::atomic<bool> broken = false;  // the core gave up: nothing of it is called any more
   unsigned turn = 0;               // quarter turns to the left the core's picture needs (upright arcade games)
   std::vector<std::string> missing;  // files of an arcade set the core did not find
   retro_disk_control_ext_callback drive{};
@@ -216,6 +233,8 @@ void Later(std::function<void()> order);  // for the game's thread, between two 
 void Order(std::function<bool()> order, void (^then)(bool worked));
 void RunGame();
 void Ended(NSString* problem);
+void WatchEnd();  // the main thread, once the game is to end: the player hears of a core that does not come back
+bool Broken(const std::string& core);  // it gave up earlier, and works again only in a new start of Xenith
 
 // The picture of a core that draws with the graphics chip (hardware.mm); the game's thread.
 bool HardwareAsked(retro_hw_render_callback* asked);
@@ -224,6 +243,7 @@ const void* HardwareInterface();
 bool HardwareOpen();
 void HardwareLeave();
 void HardwareClose();
+void HardwareForget();  // the core gave up
 void HardwareNext();
 void HardwareShow();
 void HardwarePicture(unsigned width, unsigned height);
@@ -237,12 +257,14 @@ bool PrepareCode(const CoreKind& kind);
 void LetDebuggerGo();
 
 // For the game's thread:
+void RunCore(Core& core);  // one picture, with the registers kept that a core may leave changed
 std::vector<uint8_t> State();
 bool LoadState(const std::vector<uint8_t>& state);
 // Unload and load the game; same_place: go on where it was; between: done while it is not loaded.
 bool Reload(bool same_place, const std::function<void()>& between = {});
 void ChangeDisc(int disc);
 void UseControllers();         // the kind plugged in
+void KeyChanged(unsigned key, bool down, uint32_t text, uint16_t modifiers);  // of a keyboard; any thread
 void KeepSave();
 bool KeepOwnSave();
 bool Environment(unsigned command, void* data);
@@ -299,6 +321,9 @@ const std::vector<Key>& Keys();   // the buttons of the console whose settings a
 const Key* KeyOf(unsigned id);    // nullptr: it has no such button
 inline bool Direction(unsigned id) { return id >= RETRO_DEVICE_ID_JOYPAD_UP && id <= RETRO_DEVICE_ID_JOYPAD_RIGHT; }
 uint16_t MaskOf(NSString* name);
+// A second set of directions that is made of buttons (Virtual Boy, WonderSwan, the N64's C buttons), or nullptr: up, down,
+// left, right.
+const std::array<unsigned, 4>* SecondPad();
 extern uint16_t g_touched;  // by the controls on the screen
 extern std::array<int16_t, 4> g_pushed;  // the sticks on the screen
 NSString* SystemFolder(const Machine& machine);  // where a core looks for the console's own files

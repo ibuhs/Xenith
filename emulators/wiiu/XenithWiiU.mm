@@ -32,6 +32,9 @@
 + (BOOL)play:(NSString*)path;
 @property(class, readonly) NSInteger phase;
 + (void)quit;
+@property(class, nonatomic, readonly, nullable) UIView* picture;
++ (void)showPictureIn:(nullable UIView*)place;
++ (void)openMenu;
 @property(class, readonly) NSUInteger orientations;
 + (UIViewController*)settings:(void (^)(void))closed;
 + (nullable UIViewController*)gamePage:(NSString*)path closed:(void (^)(void))closed;
@@ -273,7 +276,13 @@ extern "C" std::atomic<int> XenithWiiUPicture;
 // Xenith's Picture setting for this console's games (Settings, the emulator's section, Picture): 0 Fit, 1 Fill, 2 Zoom.
 // Read when the part opens and again whenever defaults change, on the thread that changed them: never queued to the
 // main thread, which a defaults write elsewhere would then wait for.
+static std::atomic<int> g_tv_picture{-1};  // while the game is on a television: 0 Fit, 1 Fill
+
 static void ReadPicture() {
+  if (const int tv = g_tv_picture.load(); tv >= 0) {
+    XenithWiiUPicture.store(tv, std::memory_order_relaxed);
+    return;
+  }
   NSUserDefaults* defaults = [[NSUserDefaults alloc] initWithSuiteName:@"org.xenith.emulator.wiiu"];
   XenithWiiUPicture.store(int(std::clamp<NSInteger>([defaults integerForKey:@"XenithPicture"], 0, 2)), std::memory_order_relaxed);
 }
@@ -353,6 +362,24 @@ static void WatchPicture() {
     EndGame();  // not started yet (JIT being turned on)
   } else {
     [XenithWiiUPages quit];  // ended follows
+  }
+}
+
+// The gallery and TV mode.
++ (UIView*)pictureView {
+  UIView* view = g_game ? XenithWiiUPages.picture : nil;
+  return view.window ? view : nil;
+}
+
++ (void)showPictureIn:(UIView*)place fill:(BOOL)fill {
+  g_tv_picture.store(place ? fill : -1);
+  ReadPicture();
+  [XenithWiiUPages showPictureIn:place];
+}
+
++ (void)openMenu {
+  if (g_game) {
+    [XenithWiiUPages openMenu];
   }
 }
 

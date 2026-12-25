@@ -16,6 +16,17 @@ NSUInteger Find(NSArray<NSDictionary*>* all, NSString* name) {
 
 NSArray<NSString*>* Collections() { return [Stored() valueForKey:@"name"]; }
 
+std::set<std::string> GamesIn(NSString* name) {
+  std::set<std::string> games;
+  NSArray<NSDictionary*>* all = Stored();
+  if (const NSUInteger at = Find(all, name); at != NSNotFound) {
+    for (NSString* game in all[at][@"games"]) {
+      games.insert(game.UTF8String);
+    }
+  }
+  return games;
+}
+
 bool InCollection(NSString* name, const Game& game) {
   NSArray<NSDictionary*>* all = Stored();
   const NSUInteger at = Find(all, name);

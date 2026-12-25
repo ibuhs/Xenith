@@ -41,6 +41,8 @@
 #import "SoftwarePropertiesViewController.h"
 #import "Swift.h"
 
+#import "XenithWiiUpright.h"
+
 @interface XenithWiiPages : NSObject
 @end
 
@@ -165,50 +167,8 @@ bool FitControllers() {
 
 }  // namespace
 
-// DolphiniOS's game screen lays the picture and the touch controls out by size class: the picture in the top half and
-// the controls below it only in an iPhone's upright class (compact width, regular height). A two-screen iPhone such as
-// the Duo reports regular width when it is upright, as an iPad does, so the picture sat in the middle of the screen with
-// the controls over it. Upright on a phone, the game screen is told it is compact width; turned, it keeps its own.
-@interface XenithWiiNavigation : UINavigationController
-@end
-
-@implementation XenithWiiNavigation
-
-- (void)xenithFitClasses:(CGSize)size {
-  if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone) {
-    return;
-  }
-  const bool upright = size.height > size.width;
-  const bool overridden = [self.traitOverrides containsTrait:UITraitHorizontalSizeClass.class];
-  if (upright && !overridden) {
-    self.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassCompact;
-  } else if (!upright && overridden) {
-    [self.traitOverrides removeTrait:UITraitHorizontalSizeClass.class];
-  }
-}
-
-- (void)viewWillLayoutSubviews {
-  [self xenithFitClasses:self.view.bounds.size];
-  [super viewWillLayoutSubviews];
-}
-
-- (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
-  [self xenithFitClasses:size];
-  [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
-}
-
-@end
-
-// The touch controls are pinned to the safe area, which on the Duo turned sideways is inset on one side only (about 200
-// pixels): the controls on that side stood well in from the edge. On a phone they use the smaller of the two side
-// insets on both sides; on an iPhone with equal insets nothing changes.
-@interface EmulationiOSViewController (XenithTouchPads)
-- (void)updateVisibleTouchPadToWii;
-- (void)updateVisibleTouchPadToGameCube;
-- (void)updateVisibleTouchPadWithType:(NSInteger)touchPad;  // 0: none
-@end
-
-@interface XenithWiiScreen : EmulationiOSViewController
+// Its touch controls go when a controller is connected.
+@interface XenithWiiScreen : XenithWiiDressedScreen
 @end
 
 @implementation XenithWiiScreen
@@ -247,95 +207,6 @@ bool FitControllers() {
       [screen updateVisibleTouchPadToGameCube];
     }
   });
-}
-
-- (void)viewDidLayoutSubviews {
-  [super viewDidLayoutSubviews];
-  UIView* screen = self.view;
-  if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone) {
-    return;
-  }
-  const UIEdgeInsets insets = screen.safeAreaInsets;
-  const CGFloat even = MIN(insets.left, insets.right);
-  static CGFloat logged_left = -1, logged_right = -1;
-  if (insets.left != logged_left || insets.right != logged_right) {
-    logged_left = insets.left;
-    logged_right = insets.right;
-    XenithWiiTrace("game screen %.0f x %.0f, safe area insets left %.0f, right %.0f", screen.bounds.size.width,
-                   screen.bounds.size.height, insets.left, insets.right);
-  }
-  // DolphiniOS pins each touch control's view to the screen's safe area, and inside it each group of buttons to that
-  // view's own safe area, which iOS insets by the same amount: both levels move outwards by the difference to the
-  // smaller inset. Either item of a constraint may be the guide.
-  const CGFloat out_left = insets.left - even, out_right = insets.right - even;
-  NSMutableSet<NSString*>* seen = [NSMutableSet set];
-  NSMutableArray<UIView*>* pads = [NSMutableArray array];
-  const auto even_out = [&](UIView* owner, bool only_controls) {
-    int adjusted = 0;
-    for (NSLayoutConstraint* constraint in owner.constraints) {
-      const bool guide_first = constraint.firstItem == owner.safeAreaLayoutGuide;
-      const bool guide_second = constraint.secondItem == owner.safeAreaLayoutGuide;
-      id other = guide_first ? constraint.secondItem : guide_second ? constraint.firstItem : nil;
-      if (!other || constraint.firstAttribute != constraint.secondAttribute) {
-        continue;
-      }
-      if (only_controls) {
-        [seen addObject:NSStringFromClass([other class])];
-        if (![other isKindOfClass:UIView.class] || ![NSStringFromClass([other class]) containsString:@"TC"]) {
-          continue;
-        }
-        if (![pads containsObject:other]) {
-          [pads addObject:other];
-        }
-      }
-      CGFloat outwards;  // how far the item's edge goes beyond the guide's
-      const NSLayoutAttribute edge = constraint.firstAttribute;
-      if (edge == NSLayoutAttributeLeading || edge == NSLayoutAttributeLeft) {
-        outwards = -out_left;
-      } else if (edge == NSLayoutAttributeTrailing || edge == NSLayoutAttributeRight) {
-        outwards = out_right;
-      } else {
-        continue;
-      }
-      // The storyboard's own constant is kept as the base the first time a constraint is seen.
-      static const void* kBase = &kBase;
-      NSNumber* base = objc_getAssociatedObject(constraint, kBase);
-      if (!base) {
-        base = @(constraint.constant);
-        objc_setAssociatedObject(constraint, kBase, base, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-      }
-      // guide first: guide.edge = item.edge + constant; item first: item.edge = guide.edge + constant.
-      const CGFloat want = base.doubleValue + (guide_first ? -outwards : outwards);
-      if (constraint.constant != want) {
-        constraint.constant = want;
-        ++adjusted;
-      }
-    }
-    return adjusted;
-  };
-  int adjusted = even_out(screen, true);
-  // Each control view loads its layout and adds the layout's own top view inside it: the groups of buttons are pinned
-  // to that view's safe area, so every view inside a control view is looked at.
-  for (UIView* pad in pads) {
-    NSMutableArray<UIView*>* inside = [NSMutableArray arrayWithObject:pad];
-    while (inside.count) {
-      UIView* view = inside.lastObject;
-      [inside removeLastObject];
-      adjusted += even_out(view, false);
-      [inside addObjectsFromArray:view.subviews];
-    }
-  }
-  if (adjusted) {
-    XenithWiiTrace("touch controls: %d edges moved for even side insets of %.0f (%lu control views)", adjusted, even,
-                   (unsigned long)pads.count);
-  } else if (insets.left != insets.right) {
-    static bool told = false;
-    if (!told) {
-      told = true;
-      XenithWiiTrace("touch controls: none moved; items pinned to the safe area: %s",
-                     [[seen.allObjects componentsJoinedByString:@", "] UTF8String]);
-    }
-  }
 }
 
 @end
@@ -453,7 +324,7 @@ bool FitControllers() {
   boot.isNKit = wrapper.gameFile->IsNKit();
   UIStoryboard* storyboard = [UIStoryboard storyboardWithName:@"Emulation" bundle:XenithWiiBundle()];
   UINavigationController* emulation = [storyboard instantiateInitialViewController];
-  object_setClass(emulation, XenithWiiNavigation.class);  // subclasses without state of their own (see above)
+  object_setClass(emulation, XenithWiiNavigation.class);  // subclasses without state of their own (XenithWiiUpright.h)
   if ([emulation.viewControllers.firstObject isMemberOfClass:EmulationiOSViewController.class]) {
     object_setClass(emulation.viewControllers.firstObject, XenithWiiScreen.class);
   }
@@ -466,6 +337,23 @@ bool FitControllers() {
 
 // 0: no game; 1: being started; 2: running; 3: the core is starting; 4: DolphiniOS asks the player something before
 // the start (a warning about the game's file, the Wii Remote pointer's questions).
+// TV mode, as DolphiniOS's own external display screen does it: the one Metal view goes into `place`, and back into the
+// game's screen for nil.
++ (void)showPictureIn:(UIView*)place {
+  EmulationCoordinator* coordinator = [EmulationCoordinator shared];
+  if (place) {
+    coordinator.isExternalDisplayConnected = true;
+    [coordinator registerExternalDisplayView:place];
+  } else if (coordinator.isExternalDisplayConnected) {
+    coordinator.isExternalDisplayConnected = false;
+  }
+}
+
++ (UIView*)pictureView {
+  UIView* view = [EmulationCoordinator shared].xenithPicture;
+  return view.window ? view : nil;
+}
+
 + (NSInteger)phase {
   if (!g_emulation || !g_emulation.presentingViewController) {
     return 0;

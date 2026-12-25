@@ -21,6 +21,8 @@ What changes:
   is told by XENITH_MELONX_HOME), its defaults are a suite of their own, its bundle is the part's framework.
 - Its RAM donor (helper processes lending memory, an app extension Xenith does not carry) is off by default, and its
   standard output stays Xenith's (MeloNX sends the whole process's output to a file of its own).
+- Its touch controls: held upright they can have one of Xenith's skins (Xenith/XenithMeloNXPad.swift); without one, and
+  lying, they are MeloNX's as before.
 - Xenith's side, written into the app's sources (src/MeloNX/MeloNX/Xenith, compiled with them as the folder is one
   Xcode reads whole): the part's class, its pages and the code region.
 """
@@ -119,6 +121,44 @@ def core(source: Path, out: Path) -> None:
             "            }",
             "            // Xenith: the debugger has already been let go by Xenith; BreakpointJIT is not in the part.\n"
             "            return;"))
+    # Quitting: Exit() disposes the controllers while the main loop may still be reading them. The loop then ended with
+    # an exception and never said so, and Exit() waited for ever (seen on a phone: iOS ended the app).
+    change(source, out, "src/Ryujinx.Library/Window/WindowBase.cs",
+           ("        private bool _isStopped;\n",
+            "        private bool _isStopped;\n        private volatile bool _exiting;\n"),
+           ("        public void Exit()\n        {\n",
+            "        public void Exit()\n        {\n            _exiting = true;\n"),
+           ("            _exitEvent.WaitOne();\n", "            _exitEvent.WaitOne(5000);\n"),
+           ("""            while (_isActive)
+            {
+                UpdateFrame();
+
+                ProcessMainThreadQueue();
+
+                _inputUpdatedEvent.WaitOne(1);
+            }
+
+            _exitEvent.Set();
+""", """            try
+            {
+                while (_isActive)
+                {
+                    UpdateFrame();
+
+                    ProcessMainThreadQueue();
+
+                    _inputUpdatedEvent.WaitOne(1);
+                }
+            }
+            catch (Exception e) when (_exiting)
+            {
+                Console.WriteLine("The main loop ended while the game was closing: " + e.Message);
+            }
+            finally
+            {
+                _exitEvent.Set();
+            }
+"""))
     change(source, out, "src/Ryujinx.Library/Library.cs",
            ("AppDataManager.Initialize(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));",
             "// Xenith: the part's folder in Documents, which Xenith/XenithMeloNX.swift names.\n"
@@ -218,10 +258,38 @@ def app(source: Path, out: Path) -> None:
             '#include "Memory/MLXRamDonor.h"\n#include "../Xenith/XenithMeloNXJIT.h"  // Xenith\n'
             '#import "../Xenith/XenithEmulatorPart.h"  // Xenith\n'))
 
+    # Held upright, the controls below the picture can have one of Xenith's skins (Xenith/XenithMeloNXPad.swift).
+    change(source, out, f"{APP}/UI/Emulation/EmulationView.swift",
+           ("                        ControllerView(controller: VirtualControllerManager.shared, isEditing: false, gameId: game.titleId, gameName: game.titleName)\n"
+            "                            .opacity(nativeSettingsManager.setting(forKey: \"On-ScreenControllerOpacity\", default: 1.0).value)\n"
+            "                            .ignoresSafeArea(.all, edges: .vertical)\n",
+            "                        XenithMeloNXControls(gameId: game.titleId, statistics: statisticsHandler) {  // Xenith\n"
+            "                        ControllerView(controller: VirtualControllerManager.shared, isEditing: false, gameId: game.titleId, gameName: game.titleName)\n"
+            "                            .opacity(nativeSettingsManager.setting(forKey: \"On-ScreenControllerOpacity\", default: 1.0).value)\n"
+            "                            .ignoresSafeArea(.all, edges: .vertical)\n"
+            "                        }\n"))
+    change(source, out, f"{APP}/UI/Emulation/Metal/MetalViewContainer.swift",
+           ("                        .frame(width: size.width, height: size.height)\n"
+            "                        .allowsHitTesting(true)\n",
+            "                        .frame(width: size.width, height: size.height)\n"
+            "                        .allowsHitTesting(true)\n"
+            "                        .xenithReportsPicture()  // Xenith: where the drawn controls begin\n"))
+    change(source, out, f"{APP}/UI/Emulation/Config/InGameConfigView.swift",
+           ("struct InGameConfigView: View {\n",
+            "struct InGameConfigView: View {\n    var xenithDrawn = false  // Xenith: over the menu key of a skin, always there\n"),
+           ("            ButtonView(controller: VirtualControllerManager.shared, disabled: true, button: .guide, opacity: 0.4)\n",
+            "            if xenithDrawn {\n"
+            "                Color.white.opacity(0.02).frame(width: 44, height: 44).contentShape(Circle())\n"
+            "            } else {\n"
+            "                ButtonView(controller: VirtualControllerManager.shared, disabled: true, button: .guide, opacity: 0.4)\n"
+            "            }\n"),
+           ("        .opacity(menuViewHandler.showButton ? 1 : 0)\n",
+            "        .opacity(xenithDrawn || menuViewHandler.showButton ? 1 : 0)\n"))
+
     # Xenith's side, compiled with the app's sources.
     xenith = out / APP / "Xenith"
     xenith.mkdir(parents=True, exist_ok=True)
-    for file in ["XenithMeloNX.swift", "XenithMeloNXStorage.swift", "XenithMeloNXJIT.c", "XenithMeloNXJIT.h"]:
+    for file in ["XenithMeloNX.swift", "XenithMeloNXPad.swift", "XenithMeloNXStorage.swift", "XenithMeloNXJIT.c", "XenithMeloNXJIT.h"]:
         write(xenith / file, (HERE / file).read_text())
     write(xenith / "XenithEmulatorPart.h", (HERE.parent / "XenithEmulatorPart.h").read_text())
     write(xenith / "XenithJITRoom.h", (HERE.parent / "XenithJITRoom.h").read_text())

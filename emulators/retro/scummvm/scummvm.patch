@@ -1,0 +1,866 @@
+diff --git a/audio/cms.cpp b/audio/cms.cpp
+index a3215aee..b7da73ff 100644
+--- a/audio/cms.cpp
++++ b/audio/cms.cpp
+@@ -35,7 +35,7 @@ bool CMS::_hasInstance = false;
+ 
+ CMS::CMS() {
+ 	if (_hasInstance)
+-		error("There are multiple CMS output instances running.");
++		warning("There are multiple CMS output instances running.");
+ 	_hasInstance = true;
+ }
+ 
+diff --git a/audio/fmopl.cpp b/audio/fmopl.cpp
+index 39ba8393..9631f5f7 100644
+--- a/audio/fmopl.cpp
++++ b/audio/fmopl.cpp
+@@ -85,7 +85,7 @@ enum OplEmulator {
+ 
+ OPL::OPL() {
+ 	if (_hasInstance)
+-		error("There are multiple OPL output instances running");
++		warning("There are multiple OPL output instances running");
+ 	_hasInstance = true;
+ 	_rhythmMode = false;
+ 	_connectionFeedbackValues[0] = 0;
+diff --git a/audio/sid.cpp b/audio/sid.cpp
+index 4bd572e9..5eeefdc1 100644
+--- a/audio/sid.cpp
++++ b/audio/sid.cpp
+@@ -49,7 +49,7 @@ bool SID::_hasInstance = false;
+ 
+ SID::SID() {
+ 	if (_hasInstance)
+-		error("There are multiple SID output instances running.");
++		warning("There are multiple SID output instances running.");
+ 	_hasInstance = true;
+ }
+ 
+diff --git a/audio/ym2149.cpp b/audio/ym2149.cpp
+index 676b4f11..6d3d29e3 100644
+--- a/audio/ym2149.cpp
++++ b/audio/ym2149.cpp
+@@ -42,7 +42,7 @@ bool YM2149::_hasInstance = false;
+ 
+ YM2149::YM2149() {
+ 	if (_hasInstance)
+-		error("There are multiple YM2149 output instances running.");
++		warning("There are multiple YM2149 output instances running.");
+ 	_hasInstance = true;
+ }
+ 
+diff --git a/backends/events/default/default-events.cpp b/backends/events/default/default-events.cpp
+index 1179c478..f1c1cb88 100644
+--- a/backends/events/default/default-events.cpp
++++ b/backends/events/default/default-events.cpp
+@@ -27,6 +27,9 @@
+ #include "common/config-manager.h"
+ #include "common/translation.h"
+ #include "backends/events/default/default-events.h"
++#ifdef __LIBRETRO__
++#include "backends/platform/libretro/include/libretro-xenith.h"
++#endif
+ #include "backends/keymapper/action.h"
+ #include "backends/keymapper/keymapper.h"
+ #include "backends/keymapper/virtual-mouse.h"
+@@ -85,6 +88,9 @@ bool DefaultEventManager::pollEvent(Common::Event &event) {
+ 	if (g_engine)
+ 		// Handle autosaves if enabled
+ 		g_engine->handleAutoSave();
++#ifdef __LIBRETRO__
++	xenith_autosave_if_asked();
++#endif
+ 
+ 	if (_eventQueue.empty()) {
+ 		return false;
+diff --git a/backends/platform/libretro/Makefile b/backends/platform/libretro/Makefile
+index 5c0d7570..65b7dc2c 100644
+--- a/backends/platform/libretro/Makefile
++++ b/backends/platform/libretro/Makefile
+@@ -567,8 +567,8 @@ endif
+ 
+ ifneq (,$(findstring $(platform), wiiu vita))
+    DEFINES += -Os
+-else ifneq (,$(findstring $(platform), ios osx))
+-   DEFINES += -O1
++else ifneq (,$(filter $(platform), ios ios-arm64 osx))
++   DEFINES += -O2 -Wno-macro-redefined
+ else ifneq (,$(findstring armv7, $(platform))) # fixes a GCC 15.1 internal compiler error. TODO check if it is fixed in GCC newer releases.
+    DEFINES += -O1
+ else ifneq (,$(findstring $(platform), msvc genode rpi))
+diff --git a/backends/platform/libretro/Makefile.common b/backends/platform/libretro/Makefile.common
+index b112a3ae..ad6fb509 100644
+--- a/backends/platform/libretro/Makefile.common
++++ b/backends/platform/libretro/Makefile.common
+@@ -161,7 +161,7 @@ DEFINES += -DUSE_VPX
+ endif
+ 
+ USE_MPCDEC         ?= 0
+-UNAVAILABLE_DEPS += $(call check_deps_availability, $(USE_MPCDEC), component_mpcdec)
++UNAVAILABLE_DEPS += $(call check_deps_availability, $(USE_MPCDEC), component_mpc)
+ ifneq ($(USE_MPCDEC),1)
+ USE_MPCDEC=
+ else
+@@ -204,6 +204,9 @@ DEFINES += -DUSE_VGMTRANS_AUDIO
+ USE_MIDI         = 1
+ DEFINES += -DUSE_MIDI
+ 
++USE_SJIS         = 1
++DEFINES += -DUSE_SJIS
++
+ # Paths
+ SCUMMVM_PATH         := $(ROOT_PATH)/../../..
+ DEPS_PATH            := $(ROOT_PATH)/deps
+@@ -281,6 +284,7 @@ LIBRETRO_OBJS := $(CORE_PATH)/libretro-core.o \
+ 	$(CORE_PATH)/libretro-mapper.o \
+ 	$(CORE_PATH)/libretro-options-widget.o \
+ 	$(CORE_PATH)/libretro-graphics-surface.o \
++	$(CORE_PATH)/libretro-xenith.o \
+ 	$(CORE_PATH)/libretro-midi.o
+ 
+ ifeq ($(or $(HAVE_OPENGL), $(HAVE_OPENGLES2)), 1)
+diff --git a/backends/platform/libretro/dependencies.mk b/backends/platform/libretro/dependencies.mk
+index b5189973..30813b0e 100644
+--- a/backends/platform/libretro/dependencies.mk
++++ b/backends/platform/libretro/dependencies.mk
+@@ -243,7 +243,7 @@ this_lib_header := mad.h
+ this_lib_flags := -lmad
+ include $(ROOT_PATH)/sharedlib_test.mk
+ ifneq ($(this_lib_available), yes)
+-INCLUDES += -I$(DEPS_PATH)/$(DEPS_FOLDER_libretro-deps)/libmad
++INCLUDES += -idirafter $(DEPS_PATH)/$(DEPS_FOLDER_libretro-deps)/libmad
+ OBJS_DEPS += $(DEPS_PATH)/$(DEPS_FOLDER_libretro-deps)/libmad/bit.o \
+ 	$(DEPS_PATH)/$(DEPS_FOLDER_libretro-deps)/libmad/decoder.o \
+ 	$(DEPS_PATH)/$(DEPS_FOLDER_libretro-deps)/libmad/frame.o \
+diff --git a/backends/platform/libretro/include/config.h b/backends/platform/libretro/include/config.h
+index 8c09f3b7..984030ea 100644
+--- a/backends/platform/libretro/include/config.h
++++ b/backends/platform/libretro/include/config.h
+@@ -22,6 +22,9 @@
+ #ifndef CONFIG_H
+ #define CONFIG_H
+ 
++/* What engines.awk chose: the Makefile does not name all of it. */
++#include "config.h.engines"
++
+ #if defined(WIIU) || defined(__CELLOS_LV2__) || defined(GEKKO)
+ #undef  SCUMM_LITTLE_ENDIAN
+ #define SCUMM_BIG_ENDIAN
+diff --git a/backends/platform/libretro/include/libretro-core-options.h b/backends/platform/libretro/include/libretro-core-options.h
+index cdc8635b..b5d329d1 100644
+--- a/backends/platform/libretro/include/libretro-core-options.h
++++ b/backends/platform/libretro/include/libretro-core-options.h
+@@ -566,6 +566,34 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+ 		},
+ 		"RETROK_RIGHT"
+ 	},
++	{
++		"scummvm_aspect_correction",
++		"Video > Shape as on a monitor",
++		"Shape as on a monitor",
++		"Pictures of 320x200 and 640x400 filled a 4:3 monitor. Off: square pixels.",
++		NULL,
++		"video",
++		{
++			{"enabled", NULL},
++			{"disabled", NULL},
++			{NULL, NULL},
++		},
++		"enabled"
++	},
++	{
++		"scummvm_resume_autosave",
++		"System > Go on at the autosave",
++		"Go on at the autosave",
++		"Start where the autosave was made, if there is one and the game can load it as it starts.",
++		NULL,
++		"system",
++		{
++			{"disabled", NULL},
++			{"enabled", NULL},
++			{NULL, NULL},
++		},
++		"disabled"
++	},
+ 	{
+ 		"scummvm_video_hw_acceleration",
+ 		"Video > Hardware acceleration",
+diff --git a/backends/platform/libretro/include/libretro-graphics-surface.h b/backends/platform/libretro/include/libretro-graphics-surface.h
+index e462dfac..d571dbdc 100644
+--- a/backends/platform/libretro/include/libretro-graphics-surface.h
++++ b/backends/platform/libretro/include/libretro-graphics-surface.h
+@@ -27,7 +27,7 @@ class LibretroGraphics : public WindowedGraphicsManager {
+ public:
+ 	Graphics::ManagedSurface _screen;
+ 	Graphics::Surface _gameScreen;
+-	Graphics::Surface _overlay;
++	Graphics::ManagedSurface _overlay;
+ 	Graphics::Surface _cursor;
+ 	Graphics::Palette _cursorPalette;
+ 	Graphics::Palette _gamePalette;
+diff --git a/backends/platform/libretro/include/libretro-os.h b/backends/platform/libretro/include/libretro-os.h
+index 2f42edb3..59f9af8c 100644
+--- a/backends/platform/libretro/include/libretro-os.h
++++ b/backends/platform/libretro/include/libretro-os.h
+@@ -64,6 +64,7 @@ private:
+ 	float _adjusted_cursor_speed;
+ 	float _inverse_acceleration_time;
+ 	uint32 _startTime;
++	uint32 _touchSession; /* another number for each OSystem */
+ 	uint8 _cursorStatus;
+ 	Common::String s_systemDir;
+ 	Common::String s_saveDir;
+@@ -86,6 +87,9 @@ public:
+ 	void refreshScreen(void);
+ 	void destroy(void);
+ 	void quit() override {}
++	void fatalError() override;
++	void pushEvent(Common::EventType type);
++	void skipTime(uint32 msecs); /* the frontend stood still that long: so does the game's clock */
+ 	void resetGraphicsManager(void);
+ 	void getScreen(const Graphics::ManagedSurface *&screen);
+ 	int16 getScreenWidth(void);
+diff --git a/backends/platform/libretro/src/libretro-core.cpp b/backends/platform/libretro/src/libretro-core.cpp
+index 5cf037d6..65246071 100644
+--- a/backends/platform/libretro/src/libretro-core.cpp
++++ b/backends/platform/libretro/src/libretro-core.cpp
+@@ -61,6 +61,7 @@
+ #include "backends/platform/libretro/include/libretro-os.h"
+ #include "backends/platform/libretro/include/libretro-fs.h"
+ #include "backends/platform/libretro/include/libretro-mapper.h"
++#include "backends/platform/libretro/include/libretro-xenith.h"
+ 
+ static struct retro_game_info game_buf;
+ static struct retro_game_info *game_buf_ptr;
+@@ -91,7 +92,7 @@ static float gamepad_acceleration_time = 0.2f;
+ static int mouse_fine_control_speed_reduction = 4;
+ static int pointer_device = RETRO_DEVICE_JOYPAD; // default pointer/mouse device
+ 
+-char cmd_params[20][200];
++char cmd_params[20][2048];
+ char cmd_params_num;
+ 
+ static uint8 video_hw_mode = 0;
+@@ -116,6 +117,18 @@ static int16 *audio_sample_buffer = NULL; // pointer to output buffer
+ static bool input_bitmask_supported = false;
+ static bool browsing_mode_authorized = false;
+ static bool updating_variables = false;
++static bool aspect_correction = true;
++static bool resume_autosave = false;
++static bool started_with_game = false;
++static retro_time_t last_run_usec = 0;
++
++bool retro_setting_get_resume_autosave(void) {
++	return resume_autosave;
++}
++
++bool retro_started_with_game(void) {
++	return started_with_game;
++}
+ 
+ #ifdef USE_OPENGL
+ static struct retro_hw_render_callback hw_render;
+@@ -408,6 +421,19 @@ static void update_variables(void) {
+ 	} else
+ 		sample_rate = DEFAULT_SAMPLE_RATE;
+ 
++	var.key = "scummvm_aspect_correction";
++	var.value = NULL;
++	{
++		const bool was = aspect_correction;
++		aspect_correction = !(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value && strcmp(var.value, "disabled") == 0);
++		if (was != aspect_correction)
++			av_status |= AV_STATUS_UPDATE_GEOMETRY;
++	}
++
++	var.key = "scummvm_resume_autosave";
++	var.value = NULL;
++	resume_autosave = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value && strcmp(var.value, "enabled") == 0;
++
+ 	var.key = "scummvm_browsing_mode";
+ 	var.value = NULL;
+ 	if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+@@ -796,10 +822,24 @@ static void exit_to_frontend(void) {
+ 	environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
+ }
+ 
++static void mix_unheard(void) {
++	if (g_system->getMixer() && audio_sample_buffer)
++		((Audio::MixerImpl *)g_system->getMixer())->mixCallback((byte *)audio_sample_buffer, 256 * 2 * sizeof(int16));
++}
++
+ static void close_emu_thread(void) {
++	const retro_time_t since = cpu_features_get_time_usec();
+ 	while (retro_emu_thread_started() && !retro_emu_thread_exited()) {
++		if (cpu_features_get_time_usec() - since > 5000000) { /* an engine that does not listen */
++			retro_log_cb(RETRO_LOG_WARN, "[scummvm] The game does not end; it is left as it is.\n");
++			retro_abandon_emu_thread();
++			break;
++		}
+ 		LIBRETRO_G_SYSTEM->requestQuit();
+ 		retro_switch_to_emu_thread();
++		/* Some wait for a sound to end, and sound goes on only when somebody takes it. */
++		if (!retro_emu_thread_exited())
++			xenith_guarded(mix_unheard);
+ 	}
+ 	retro_deinit_emu_thread();
+ }
+@@ -925,6 +965,8 @@ void retro_get_system_av_info(struct retro_system_av_info *info) {
+ 	info->geometry.max_width = max_width;
+ 	info->geometry.max_height = max_height;
+ 	info->geometry.aspect_ratio = (float)base_width / (float)base_height;
++	if (aspect_correction && ((base_width == 320 && base_height == 200) || (base_width == 640 && base_height == 400)))
++		info->geometry.aspect_ratio = 4.0f / 3.0f;
+ 	info->timing.fps = frame_rate;
+ 	info->timing.sample_rate = sample_rate;
+ }
+@@ -1066,6 +1108,8 @@ void retro_init(void) {
+ 	refresh_authorized_locations();
+ 
+ 	update_variables();
++	if (!audio_sample_buffer) /* retro_deinit freed it, and the rates are the old ones */
++		audio_buffer_init(sample_rate, (uint16)frame_rate);
+ 
+ 	if (retro_setting_get_browsing_mode_authorized() && !LibRetroFilesystemNode::hasAuthorizedLocations()) {
+ 		if (retro_log_cb)
+@@ -1108,7 +1152,10 @@ void retro_init(void) {
+ }
+ 
+ void retro_deinit(void) {
++	if (!g_system)
++		return;
+ 	LIBRETRO_G_SYSTEM->destroy();
++	g_system = nullptr;
+ 
+ 	if (audio_sample_buffer)
+ 		free(audio_sample_buffer);
+@@ -1167,7 +1214,7 @@ bool retro_load_game(const struct retro_game_info *game) {
+ 		Common::FSNode detect_target = Common::FSNode(game->path);
+ 		Common::FSNode parent_dir = detect_target.getParent();
+ 		char target_id[400] = {0};
+-		char buffer[400] = {0};
++		Common::String target;
+ 		int test_game_status = TEST_GAME_KO_NOT_FOUND;
+ 
+ 		const char *target_file_ext = ".scummvm";
+@@ -1199,7 +1246,9 @@ bool retro_load_game(const struct retro_game_info *game) {
+ 				return false;
+ 			}
+ 
+-			test_game_status = LIBRETRO_G_SYSTEM->testGame(target_id, false);
++			target = xenith_target_for(parent_dir.getPath().toString('/'), target_id);
++			if (target.empty())
++				test_game_status = LIBRETRO_G_SYSTEM->testGame(target_id, false);
+ 		} else {
+ 			if (detect_target.isDirectory()) {
+ 				parent_dir = detect_target;
+@@ -1211,36 +1260,32 @@ bool retro_load_game(const struct retro_game_info *game) {
+ 				}
+ 			}
+ 
+-			test_game_status = LIBRETRO_G_SYSTEM->testGame(parent_dir.getPath().toString().c_str(), true);
++			target = xenith_target_for(parent_dir.getPath().toString('/'), "");
+ 		}
+ 
+-		// Preliminary game scan results
+-		switch (test_game_status) {
+-		case TEST_GAME_OK_ID_FOUND:
+-			snprintf(buffer, sizeof(buffer), "-p \"%s\" %s", parent_dir.getPath().toString().c_str(), target_id);
+-			retro_log_cb(RETRO_LOG_DEBUG, "[scummvm] launch via target id and game dir\n");
+-			break;
+-		case TEST_GAME_OK_TARGET_FOUND:
+-			snprintf(buffer, sizeof(buffer), "%s", target_id);
+-			retro_log_cb(RETRO_LOG_DEBUG, "[scummvm] launch via target id and scummvm.ini\n");
+-			break;
+-		case TEST_GAME_OK_ID_AUTODETECTED:
+-			snprintf(buffer, sizeof(buffer), "-p \"%s\" --auto-detect", parent_dir.getPath().toString().c_str());
+-			retro_log_cb(RETRO_LOG_DEBUG, "[scummvm] launch via autodetect\n");
+-			break;
+-		case TEST_GAME_KO_MULTIPLE_RESULTS:
+-			retro_log_cb(RETRO_LOG_WARN, "[scummvm] Multiple targets found for '%s' in scummvm.ini\n", target_id);
+-			retro_osd_notification("Multiple targets found", RETRO_LOG_WARN);
+-			break;
+-		case TEST_GAME_KO_NOT_FOUND:
+-		default:
+-			retro_log_cb(RETRO_LOG_WARN, "[scummvm] Game not found. Check path and content of '%s'\n", game->path);
+-			retro_osd_notification("Game not found", RETRO_LOG_ERROR);
++		/* Without the game ScummVM would show its launcher; the frontend is told instead. */
++		/* The folder for saves from here and not from scummvm.ini, which may hold the one of an older installation. */
++		init_command_params();
++		const char *save_dir = retro_get_save_dir();
++		if (save_dir && *save_dir)
++			append_command_param((Common::String("--savepath=") + save_dir).c_str());
++		if (!target.empty()) {
++			append_command_param(target.c_str());
++		} else if (test_game_status == TEST_GAME_OK_TARGET_FOUND) {
++			append_command_param(target_id);
++		} else if (test_game_status == TEST_GAME_OK_ID_FOUND) {
++			append_command_param(("--path=" + parent_dir.getPath().toString('/')).c_str());
++			append_command_param(target_id);
++		} else {
++			retro_log_cb(RETRO_LOG_WARN, "[scummvm] No game found for '%s'\n", game->path);
++			retro_osd_notification(test_game_status == TEST_GAME_KO_MULTIPLE_RESULTS ? "Several games have this name. Write engine:game into the .scummvm file." :
++			                       "ScummVM knows no game with these files.", RETRO_LOG_ERROR);
++			return false;
+ 		}
+-
+-		parse_command_params(buffer);
++		started_with_game = true;
+ 	} else {
+ 		game_buf_ptr = NULL;
++		started_with_game = false;
+ 	}
+ 
+ 	if (!retro_init_emu_thread()) {
+@@ -1303,8 +1348,14 @@ void retro_run(void) {
+ 		audio_video_enable = RETRO_AV_ENABLE_VIDEO | RETRO_AV_ENABLE_AUDIO;
+ 
+ 	if (g_system) {
++		/* The game's clock stood still while the frontend did not run it (a menu, the app in the background). */
++		const retro_time_t now_usec = cpu_features_get_time_usec();
++		if (last_run_usec && now_usec - last_run_usec > 250000)
++			LIBRETRO_G_SYSTEM->skipTime((uint32)((now_usec - last_run_usec) / 1000));
++
+ 		/* Switch to ScummVM thread */
+ 		retro_switch_to_emu_thread();
++		last_run_usec = cpu_features_get_time_usec();
+ 
+ 		if (retro_emu_thread_exited()) {
+ 			exit_to_frontend();
+@@ -1312,8 +1363,10 @@ void retro_run(void) {
+ 		}
+ 
+ 		/* Retrieve audio */
+-		if (audio_video_enable & 2)
+-			audio_run();
++		if ((audio_video_enable & 2) && !xenith_guarded(audio_run)) {
++			exit_to_frontend();
++			return;
++		}
+ 
+ 		/* Retrieve video */
+ 		if (audio_video_enable & 1) {
+@@ -1335,6 +1388,7 @@ void retro_run(void) {
+ 
+ void retro_unload_game(void) {
+ 	close_emu_thread();
++	last_run_usec = 0;
+ }
+ 
+ void retro_reset(void) {
+diff --git a/backends/platform/libretro/src/libretro-graphics-surface.cpp b/backends/platform/libretro/src/libretro-graphics-surface.cpp
+index 8405e6c4..056d58d4 100644
+--- a/backends/platform/libretro/src/libretro-graphics-surface.cpp
++++ b/backends/platform/libretro/src/libretro-graphics-surface.cpp
+@@ -126,7 +126,7 @@ void LibretroGraphics::updateScreen() {
+ }
+ 
+ void LibretroGraphics::realUpdateScreen(void) {
+-	const Graphics::Surface &srcSurface = _overlayVisible ? _overlay : _gameScreen;
++	const Graphics::Surface &srcSurface = _overlayVisible ? _overlay.rawSurface() : _gameScreen;
+ 
+ 	if (srcSurface.w && srcSurface.h)
+ 		_screen.blitFrom(srcSurface, Common::Rect(srcSurface.w, srcSurface.h), Common::Rect(_screen.w, _screen.h), &_gamePalette);
+@@ -139,7 +139,10 @@ void LibretroGraphics::realUpdateScreen(void) {
+ }
+ 
+ void LibretroGraphics::clearOverlay() {
+-	_overlay.fillRect(Common::Rect(_overlay.w, _overlay.h), 0);
++	if (!_overlayInGUI && _gameScreen.w && _gameScreen.h && _overlay.w && _overlay.h)
++		_overlay.blitFrom(_gameScreen, Common::Rect(_gameScreen.w, _gameScreen.h), Common::Rect(_overlay.w, _overlay.h), &_gamePalette);
++	else
++		_overlay.fillRect(Common::Rect(_overlay.w, _overlay.h), 0);
+ }
+ 
+ void LibretroGraphics::grabOverlay(Graphics::Surface &surface) const {
+@@ -147,7 +150,15 @@ void LibretroGraphics::grabOverlay(Graphics::Surface &surface) const {
+ }
+ 
+ void LibretroGraphics::copyRectToOverlay(const void *buf, int pitch, int x, int y, int w, int h) {
+-	_overlay.copyRectToSurface(buf, pitch, x, y, w, h);
++	const int64 left = MAX<int64>(x, 0);
++	const int64 top = MAX<int64>(y, 0);
++	const int64 right = MIN<int64>((int64)x + w, _overlay.w);
++	const int64 bottom = MIN<int64>((int64)y + h, _overlay.h);
++	if (right <= left || bottom <= top)
++		return;
++
++	const byte *src = (const byte *)buf + (top - y) * pitch + (left - x) * _overlay.format.bytesPerPixel;
++	_overlay.copyRectToSurface(src, pitch, (int)left, (int)top, (int)(right - left), (int)(bottom - top));
+ }
+ 
+ int16 LibretroGraphics::getOverlayHeight() const {
+diff --git a/backends/platform/libretro/src/libretro-os-base.cpp b/backends/platform/libretro/src/libretro-os-base.cpp
+index 7d86fa93..f361615d 100644
+--- a/backends/platform/libretro/src/libretro-os-base.cpp
++++ b/backends/platform/libretro/src/libretro-os-base.cpp
+@@ -28,6 +28,7 @@
+ #include "backends/base-backend.h"
+ #include "common/config-manager.h"
+ #include "common/system.h"
++#include "common/textconsole.h"
+ #include "graphics/surface.h"
+ 
+ #include "backends/events/default/default-events.h"
+@@ -37,6 +38,7 @@
+ #include "backends/platform/libretro/include/libretro-timer.h"
+ #include "backends/platform/libretro/include/libretro-os.h"
+ #include "backends/platform/libretro/include/libretro-graphics-surface.h"
++#include "backends/platform/libretro/include/libretro-xenith.h"
+ #ifdef USE_OPENGL
+ #include "backends/platform/libretro/include/libretro-graphics-opengl.h"
+ #endif
+@@ -49,6 +51,8 @@ OSystem_libretro::OSystem_libretro() : _mouseX(0), _mouseY(0), _mouseXAcc(0.0),
+ 	setLibretroDir(retro_get_playlist_dir(), s_playlistDir);
+ 
+ 	memset(_mouseButtons, 0, sizeof(_mouseButtons));
++	static uint32 sessions = 0;
++	_touchSession = ++sessions;
+ 
+ 	_startTime = (uint32)(cpu_features_get_time_usec() / 1000);
+ }
+@@ -96,7 +100,15 @@ void OSystem_libretro::initBackend() {
+ 	refreshRetroSettings();
+ }
+ 
++/* ScummVM's own handler opens a console that wants a keyboard. */
++static bool plainErrorHandler(const char *) {
++	return false;
++}
++
+ void OSystem_libretro::engineInit() {
++	Common::setErrorHandler(plainErrorHandler);
++	xenith_resume_autosave();
++
+ 	Common::String engineId = ConfMan.get("engineid");
+ 	if (engineId.equalsIgnoreCase("scumm") && ConfMan.getBool("original_gui")) {
+ 		ConfMan.setBool("original_gui", false);
+@@ -123,6 +135,8 @@ bool OSystem_libretro::hasFeature(Feature f) {
+ }
+ 
+ void OSystem_libretro::refreshRetroSettings() {
++	if (!_graphicsManager)
++		return; /* options changed before the first frame: initBackend comes here again */
+ 	_adjusted_cursor_speed = (float)BASE_CURSOR_SPEED * retro_setting_get_gamepad_cursor_speed() * (float)getScreenWidth() / 320.0f; // Dpad cursor speed should always be based off a 320 wide screen, to keep speeds consistent;
+ 	_inverse_acceleration_time = (retro_setting_get_gamepad_acceleration_time() > 0.0) ? (1.0f / (float)retro_setting_get_frame_rate()) * (1.0f / retro_setting_get_gamepad_acceleration_time()) : 1.0f;
+ }
+diff --git a/backends/platform/libretro/src/libretro-os-events.cpp b/backends/platform/libretro/src/libretro-os-events.cpp
+index 11cc9de9..9040a63c 100644
+--- a/backends/platform/libretro/src/libretro-os-events.cpp
++++ b/backends/platform/libretro/src/libretro-os-events.cpp
+@@ -67,6 +67,16 @@ void OSystem_libretro::requestQuit() {
+ 	LIBRETRO_G_SYSTEM->getEventManager()->pushEvent(ev);
+ }
+ 
++void OSystem_libretro::pushEvent(Common::EventType type) {
++	Common::Event ev;
++	ev.type = type;
++	_events.push_back(ev);
++}
++
++void OSystem_libretro::skipTime(uint32 msecs) {
++	_startTime += msecs;
++}
++
+ void OSystem_libretro::resetQuit() {
+ 	LIBRETRO_G_SYSTEM->getEventManager()->resetQuit();
+ }
+diff --git a/backends/platform/libretro/src/libretro-os-inputs.cpp b/backends/platform/libretro/src/libretro-os-inputs.cpp
+index 2e577827..2c0fcace 100644
+--- a/backends/platform/libretro/src/libretro-os-inputs.cpp
++++ b/backends/platform/libretro/src/libretro-os-inputs.cpp
+@@ -237,6 +237,14 @@ void OSystem_libretro::processInputs(void) {
+ 		static int  leftDownY      = 0;
+ 		static bool rightDown      = false;
+ 
++		/* A new game knows nothing of the last one's finger. */
++		static uint32 startedAt = 0;
++		if (startedAt != _touchSession) {
++			startedAt = _touchSession;
++			wasPressed = dragging = leftDown = leftUpPending = rightDown = false;
++			holdFrames = leftUpDelay = 0;
++		}
++
+ 		// DOWN edge: start tracking
+ 		if (p_press && !wasPressed) {
+ 			// If a fast tap armed a deferred LEFT UP, a new press within TAP_MAX_FRAMES
+@@ -443,6 +451,9 @@ void OSystem_libretro::processKeyEvent(bool down, unsigned keycode, uint32 chara
+ 	ev.kbd.keycode = (Common::KeyCode)keycode;
+ 	ev.kbd.flags = _keyflags;
+ 	ev.kbd.ascii = keycode;
++	/* What the player's keyboard makes of the key: other signs with shift, other layouts. */
++	if (character >= 32 && character < 256 && character != 127 && !(_keyflags & (Common::KBD_CTRL | Common::KBD_ALT | Common::KBD_META)))
++		ev.kbd.ascii = character;
+ 
+ 	/* If shift was down then send upper case letter to engine */
+ 	if (ev.kbd.ascii >= 97 && ev.kbd.ascii <= 122 && (_keyflags & Common::KBD_SHIFT))
+diff --git a/backends/platform/libretro/src/libretro-os-utils.cpp b/backends/platform/libretro/src/libretro-os-utils.cpp
+index bbcc300e..1e14d4b6 100644
+--- a/backends/platform/libretro/src/libretro-os-utils.cpp
++++ b/backends/platform/libretro/src/libretro-os-utils.cpp
+@@ -16,6 +16,7 @@
+  */
+ #define FORBIDDEN_SYMBOL_ALLOW_ALL
+ 
++#include <time.h>
+ #include <features/features_cpu.h>
+ 
+ #include "common/tokenizer.h"
+@@ -31,45 +32,33 @@
+ #include "backends/platform/libretro/include/libretro-os.h"
+ #include "backends/platform/libretro/include/libretro-options-widget.h"
+ #include "backends/platform/libretro/include/libretro-fs.h"
++#include "backends/platform/libretro/include/libretro-xenith.h"
+ 
+ #ifdef EMSCRIPTEN
+ #include <emscripten.h>
+ #endif
+ 
+ void OSystem_libretro::getTimeAndDate(TimeDate &t, bool skipRecord) const {
+-	uint32 curTime = (uint32)(cpu_features_get_time_usec() / 1000000);
+-
+-#define YEAR0 1900
+-#define EPOCH_YR 1970
+-#define SECS_DAY (24L * 60L * 60L)
+-#define LEAPYEAR(year) (!((year) % 4) && (((year) % 100) || !((year) % 400)))
+-#define YEARSIZE(year) (LEAPYEAR(year) ? 366 : 365)
+-	const int _ytab[2][12] = {{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}, {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}};
+-	int year = EPOCH_YR;
+-	unsigned long dayclock = (unsigned long)curTime % SECS_DAY;
+-	unsigned long dayno = (unsigned long)curTime / SECS_DAY;
+-	t.tm_sec = dayclock % 60;
+-	t.tm_min = (dayclock % 3600) / 60;
+-	t.tm_hour = dayclock / 3600;
+-	t.tm_wday = (dayno + 4) % 7; /* day 0 was a thursday */
+-	while (dayno >= YEARSIZE(year)) {
+-		dayno -= YEARSIZE(year);
+-		year++;
+-	}
+-	t.tm_year = year - YEAR0;
+-	t.tm_mon = 0;
+-	while (dayno >= _ytab[LEAPYEAR(year)][t.tm_mon]) {
+-		dayno -= _ytab[LEAPYEAR(year)][t.tm_mon];
+-		t.tm_mon++;
+-	}
+-	t.tm_mday = dayno + 1;
++	/* The player's own time: saves are listed with it. */
++	time_t now = time(nullptr);
++	struct tm local;
++	localtime_r(&now, &local);
++	t.tm_sec = local.tm_sec;
++	t.tm_min = local.tm_min;
++	t.tm_hour = local.tm_hour;
++	t.tm_mday = local.tm_mday;
++	t.tm_mon = local.tm_mon;
++	t.tm_year = local.tm_year;
++	t.tm_wday = local.tm_wday;
+ }
+ 
+ Common::Path OSystem_libretro::getDefaultConfigFileName() {
++	/* With the saves: the system folder may be one of the app's own, which cannot be written to. */
++	if (!s_saveDir.empty())
++		return Common::Path(s_saveDir).appendComponent("scummvm.ini");
+ 	if (s_systemDir.empty())
+ 		return Common::Path("scummvm.ini");
+-	else
+-		return Common::Path(s_systemDir).appendComponent("scummvm.ini");
++	return Common::Path(s_systemDir).appendComponent("scummvm.ini");
+ }
+ 
+ void OSystem_libretro::logMessage(LogMessageType::Type type, const char *message) {
+@@ -86,10 +75,16 @@ void OSystem_libretro::logMessage(LogMessageType::Type type, const char *message
+ 		break;
+ 	}
+ 
++	if (type == LogMessageType::kError)
++		xenith_note_error(message);
+ 	if (retro_log_cb)
+ 		retro_log_cb(loglevel, "%s\n", message);
+ }
+ 
++void OSystem_libretro::fatalError() {
++	exit(1); /* ends the game only (libretro-xenith.cpp) */
++}
++
+ 
+ bool OSystem_libretro::parseGameName(const Common::String &gameName, Common::String &engineId,
+                                      Common::String &gameId) {
+@@ -188,14 +183,18 @@ bool OSystem_libretro::checkPathSetting(const char *setting, Common::String cons
+ 	Common::String setPath;
+ 	if (ConfMan.hasKey(setting))
+ 		setPath = Common::Path::fromConfig(ConfMan.get(setting)).toString();
+-	if (setPath.empty() || !(isDirectory ? LibRetroFilesystemNode(setPath).isDirectory() : LibRetroFilesystemNode(setPath).exists()))
++	if (setPath.empty() || !(isDirectory ? LibRetroFilesystemNode(setPath).isDirectory() : LibRetroFilesystemNode(setPath).exists())) {
+ 		ConfMan.removeKey(setting, Common::ConfigManager::kApplicationDomain);
++		if (ConfMan.getActiveDomain())
++			ConfMan.getActiveDomain()->erase(setting);
++	}
+ 
+ 	if (! ConfMan.hasKey(setting))
+ 		if (defaultPath.empty())
+ 			return false;
+ 		else
+-			ConfMan.set(setting, defaultPath);
++			/* Not kept: the folders move with every update on iOS. */
++			ConfMan.set(setting, defaultPath, Common::ConfigManager::kSessionDomain);
+ 	return true;
+ }
+ 
+diff --git a/backends/platform/libretro/src/libretro-threads.cpp b/backends/platform/libretro/src/libretro-threads.cpp
+index 82173898..df80fcbb 100644
+--- a/backends/platform/libretro/src/libretro-threads.cpp
++++ b/backends/platform/libretro/src/libretro-threads.cpp
+@@ -14,14 +14,20 @@
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+ 
++#define FORBIDDEN_SYMBOL_ALLOW_ALL
++
++#include <exception>
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <libretro.h>
+ #include "base/main.h"
++#include "common/error.h"
+ #include "backends/platform/libretro/include/libretro-core.h"
+ #include "backends/platform/libretro/include/libretro-gl-context-handoff.h"
+ #include "backends/platform/libretro/include/libretro-threads.h"
++#include "backends/platform/libretro/include/libretro-xenith.h"
+ 
+-extern char cmd_params[20][200];
++extern char cmd_params[20][2048];
+ extern char cmd_params_num;
+ 
+ static int scummvm_res = -1;
+@@ -40,13 +46,11 @@ int retro_get_scummvm_res() {
+ 
+ #ifdef USE_LIBCO
+ 
+-#include <libco.h>
+-
+ #ifndef EMU_THREAD_STACK_SIZE
+-#define EMU_THREAD_STACK_SIZE (1024 * 1024)
++#define EMU_THREAD_STACK_SIZE (8 * 1024 * 1024)
+ #endif
+ 
+-/* Since there is no guard page, the only warning available is a watermark. */
++/* A guard page ends the app; this says before it what is coming. */
+ static const char *stack_anchor = NULL;
+ static bool stack_warned = false;
+ 
+@@ -66,7 +70,7 @@ static void check_stack_headroom(void) {
+ 
+ 	stack_warned = true;
+ 	if (retro_log_cb)
+-		retro_log_cb(RETRO_LOG_WARN, "[scummvm] Emulation stack at %u KB of %u KB; libco stacks have no guard page.\n",
++		retro_log_cb(RETRO_LOG_WARN, "[scummvm] Emulation stack at %u KB of %u KB; it is nearly full.\n",
+ 		             (unsigned)(used / 1024), (unsigned)(EMU_THREAD_STACK_SIZE / 1024));
+ }
+ 
+@@ -76,12 +80,12 @@ static void check_stack_headroom(void) {
+ #define EMU_EXITED     (1 << 3)
+ static uint8 status = EMU_WAITING | MAIN_WAITING;
+ 
+-static cothread_t main_thread;
+-static cothread_t emu_thread;
++static XenithFiber *emu_thread;
++static bool abandoned = false;
+ 
+ static void retro_exit_to_main_thread(void) {
+ 	check_stack_headroom();
+-	co_switch(main_thread);
++	xenith_fiber_leave();
+ }
+ 
+ static void retro_wrap_emulator(void) {
+@@ -90,7 +94,14 @@ static void retro_wrap_emulator(void) {
+ 
+ 	status &= ~EMU_EXITED;
+ 	status |= EMU_STARTED;
+-	scummvm_res = retro_run_emulator();
++	try {
++		scummvm_res = retro_run_emulator();
++	} catch (const std::exception &error) { /* no memory left, most likely */
++		xenith_note_error(error.what());
++		abort();
++	} catch (...) {
++		abort();
++	}
+ 	status |= EMU_EXITED;
+ 	status &= ~EMU_STARTED;
+ 	retro_exit_to_main_thread();
+@@ -98,14 +109,14 @@ static void retro_wrap_emulator(void) {
+ 
+ static void retro_free_emu_thread(void) {
+ 	if (emu_thread)
+-		co_delete(emu_thread);
++		xenith_fiber_delete(emu_thread);
+ 	emu_thread = NULL;
+ }
+ 
+ void retro_switch_to_emu_thread(void) {
+ 	if (retro_emu_thread_exited() || !retro_emu_thread_initialized())
+ 		return;
+-	co_switch(emu_thread);
++	xenith_fiber_enter(emu_thread);
+ }
+ 
+ void retro_switch_to_main_thread(void) {
+@@ -128,8 +139,9 @@ bool retro_init_emu_thread(void) {
+ 	if (retro_emu_thread_initialized())
+ 		return true;
+ 
+-	main_thread = co_active();
+-	emu_thread = co_create(EMU_THREAD_STACK_SIZE, retro_wrap_emulator);
++	abandoned = false;
++	stack_warned = false;
++	emu_thread = xenith_fiber_create(EMU_THREAD_STACK_SIZE, retro_wrap_emulator);
+ 	if (!emu_thread) {
+ 		retro_free_emu_thread();
+ 		return false;
+@@ -142,6 +154,19 @@ bool retro_init_emu_thread(void) {
+ void retro_deinit_emu_thread(void) {
+ 	if (retro_emu_thread_initialized())
+ 		retro_free_emu_thread();
++	if (abandoned)
++		xenith_forget_game();
++	abandoned = false;
++}
++
++/* Called on the fiber, it does not come back; from the other side the fiber is just not entered again. */
++void retro_abandon_emu_thread(void) {
++	scummvm_res = Common::kUnknownError;
++	abandoned = true;
++	status |= EMU_EXITED;
++	status &= ~EMU_STARTED;
++	if (xenith_on_fiber())
++		xenith_fiber_leave();
+ }
+ 
+ #else /* !USE_LIBCO */
+diff --git a/base/main.cpp b/base/main.cpp
+index ef3997f1..5b8fda15 100644
+--- a/base/main.cpp
++++ b/base/main.cpp
+@@ -35,6 +35,9 @@
+ #include "base/commandLine.h"
+ #include "base/plugins.h"
+ #include "base/version.h"
++#ifdef __LIBRETRO__
++#include "backends/platform/libretro/include/libretro-xenith.h"
++#endif
+ 
+ #include "common/archive.h"
+ #include "common/config-manager.h"
+@@ -932,6 +935,10 @@ extern "C" int scummvm_main(int argc, const char * const argv[]) {
+ 				system.destroy();
+ 				OSystem_PS3::spawnProcess(PREFIX "/scummvm.self", nullptr);
+ 			}
++#endif
++#ifdef __LIBRETRO__
++			if (retro_started_with_game())
++				break; // "Return to Launcher" goes back to the frontend's library
+ #endif
+ 			launcherDialog();
+ 		}

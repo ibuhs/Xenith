@@ -1,5 +1,6 @@
 #include "jit_room.h"
 
+#include <dlfcn.h>
 #include <libkern/OSCacheControl.h>
 #include <mach/mach.h>
 #include <signal.h>
@@ -15,6 +16,7 @@
 #include <cstring>
 #include <format>
 #include <mutex>
+#include <string_view>
 #include <vector>
 
 #ifdef XENITH_JIT_ROOM_TEST
@@ -56,14 +58,19 @@ uint8_t* g_write = nullptr;  // the prepared units again, writable; for putting 
 size_t g_writable = 0;
 User* g_turn = nullptr;
 
-std::array<User, 8> g_users{{{"GameCube and Wii", "GameCube and Wii", 96 * kMB, 16 * kMB},
+std::array<User, 13> g_users{{{"GameCube and Wii", "GameCube and Wii", 96 * kMB, 16 * kMB},
                              {"Wii U", "Wii U", 128 * kMB, 128 * kMB},  // its arena: 128, 256, 384 or 512 MB
                              {"PSP", "PSP", 32 * kMB, 16 * kMB},
                              {"Switch", "Switch", 128 * kMB, 64 * kMB},
                              {"PlayStation 2", "PlayStation 2", 304 * kMB, 16 * kMB},
                              {"Xbox 360", "Xbox 360", 512 * kMB, 16 * kMB},
                              {"Nintendo DS", "", 16 * kMB, 16 * kMB},
-                             {"Nintendo 3DS", "", 256 * kMB, 16 * kMB}}};
+                             {"Nintendo 3DS", "", 256 * kMB, 16 * kMB},
+                             {"PlayStation Vita", "PlayStation Vita", 128 * kMB, 64 * kMB},
+                             {"Nintendo 64", "", 64 * kMB, 16 * kMB},
+                             {"Dreamcast", "", 64 * kMB, 16 * kMB},
+                             {"DOS", "", 16 * kMB, 16 * kMB},
+                             {"Xbox", "Xbox", 32 * kMB, 16 * kMB}}};
 
 User* Find(const std::string& who) {
   for (User& user : g_users) {
@@ -383,19 +390,37 @@ extern "C" __attribute__((visibility("default"), used)) void XenithJITRoomLetGo(
 
 // ---- For cores that map their region themselves (emulators/retro/core_jit.py) -----------------------------------------
 
-// vm_map: a region for code, known by its size, is the core's in the room, and prepared by now. The rest is the system's.
+// Whose region a core's program asks for, by the program's name and, where a core also maps other executable memory, the size.
+static const char* CoreUser(const void* caller, size_t size) {
+  Dl_info info{};
+  const char* path = dladdr(caller, &info) && info.dli_fname ? info.dli_fname : "";
+  const char* name = std::strrchr(path, '/');
+  const std::string_view core = name ? name + 1 : path;
+  struct Core { std::string_view name; const char* who; size_t from, to; };
+  static constexpr Core kCores[] = {{"mupen64plus", "Nintendo 64", 64 * kMB, 64 * kMB}, {"flycast", "Dreamcast", 32 * kMB, 64 * kMB},
+                                    {"dosbox", "DOS", 1 * kMB, 16 * kMB}, {"melonds", "Nintendo DS", 16 * kMB, 16 * kMB},
+                                    {"azahar", "Nintendo 3DS", 256 * kMB, 256 * kMB}};
+  for (const Core& each : kCores) {
+    if (core.starts_with(each.name)) {
+      return size >= each.from && size <= each.to ? each.who : nullptr;
+    }
+  }
+  return nullptr;
+}
+
+// vm_map: a core's region for code is in the room, and prepared by now. The rest is the system's.
 extern "C" __attribute__((visibility("default"), used)) kern_return_t xr_map(
     vm_map_t task, vm_address_t* address, vm_size_t size, vm_address_t mask, int flags, mem_entry_name_port_t object,
     vm_offset_t offset, boolean_t copy, vm_prot_t current, vm_prot_t most, vm_inherit_t inheritance) {
-  const char* who = !object || !(current & VM_PROT_EXECUTE) ? nullptr
-                    : size == 16 * kMB ? "Nintendo DS" : size == 256 * kMB ? "Nintendo 3DS" : nullptr;
+  const char* who = !object || !(current & VM_PROT_EXECUTE) ? nullptr : CoreUser(__builtin_return_address(0), size);
   if (!who) {
     return vm_map(task, address, size, mask, flags, object, offset, copy, current, most, inheritance);
   }
-  size_t got = size;
+  const size_t whole = (size + kUnit - 1) / kUnit * kUnit;
+  size_t got = whole;
   void* region = XenithJITRoomBorrow(&got, who);
-  if (!region || got < size || !XenithJITRoomPrepared(region, size)) {
-    Log(std::format("JIT room: {}'s core asked for its region, which is not prepared", who));
+  if (!region || got < size || !XenithJITRoomPrepared(region, whole)) {
+    Log(std::format("JIT room: {}'s core asked for its region of {} KB, which is not prepared", who, size >> 10));
     return KERN_NO_SPACE;
   }
   *address = reinterpret_cast<vm_address_t>(region);

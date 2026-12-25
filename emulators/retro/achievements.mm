@@ -109,12 +109,39 @@ void Say(NSString* text, NSString* url) {
   });
 }
 
+// Tells Xenith what is earned in this game and what is not, for its achievements page.
+void SendList() {
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (!g_known) {
+      return;
+    }
+    rc_client_achievement_list_t* found = rc_client_create_achievement_list(g_client, RC_CLIENT_ACHIEVEMENT_CATEGORY_CORE,
+                                                                            RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_LOCK_STATE);
+    NSMutableArray* list = [NSMutableArray array];
+    for (uint32_t i = 0; found && i < found->num_buckets; ++i) {
+      for (uint32_t j = 0; j < found->buckets[i].num_achievements; ++j) {
+        const rc_client_achievement_t* one = found->buckets[i].achievements[j];
+        [list addObject:@{
+          @"id" : @(one->id), @"score" : @(one->points), @"name" : @(one->title ?: ""), @"done" : @(one->description ?: ""),
+          @"todo" : @(one->description ?: ""), @"unlocked" : @(one->unlocked != RC_CLIENT_ACHIEVEMENT_UNLOCKED_NONE),
+          @"time" : @(double(one->unlock_time)), @"image" : BadgeOf(one, RC_CLIENT_ACHIEVEMENT_STATE_UNLOCKED) ?: @"",
+        }];
+      }
+    }
+    if (found) {
+      rc_client_destroy_achievement_list(found);
+    }
+    [NSNotificationCenter.defaultCenter postNotificationName:@"XenithAchievementList" object:nil userInfo:@{@"list" : list}];
+  });
+}
+
 void Event(const rc_client_event_t* event, rc_client_t*) {
   switch (event->type) {
     case RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED:
       Trace([NSString stringWithFormat:@"achievement %u", event->achievement->id]);
       Say([NSString stringWithFormat:@"%s · %u points\n%s", event->achievement->title, event->achievement->points, event->achievement->description],
           BadgeOf(event->achievement, RC_CLIENT_ACHIEVEMENT_STATE_UNLOCKED));
+      SendList();
       break;
     case RC_CLIENT_EVENT_ACHIEVEMENT_CHALLENGE_INDICATOR_SHOW:
       Say([@"Challenge: " stringByAppendingString:@(event->achievement->title)], BadgeOf(event->achievement, RC_CLIENT_ACHIEVEMENT_STATE_UNLOCKED));
@@ -159,6 +186,7 @@ void GameKnown(int result, const char* error, rc_client_t* client, void*) {
     }
     return;
   }
+  SendList();
   rc_client_user_game_summary_t summary{};
   rc_client_get_user_game_summary(client, &summary);
   char url[256] = "";

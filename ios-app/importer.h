@@ -45,6 +45,7 @@ struct Game {
   std::string title;
   std::string genre;
   int year = 0;
+  int players = 1;  // at one screen
   double art_focus = 0.5;  // what to keep in view of the wide art on an upright screen, 0 to 1
   std::string second_renderer;  // a newer renderer the game can use, by its driver name; empty for most
   bool original_by_default = false;  // it starts on the original one until the player chooses

@@ -1,4 +1,5 @@
 #import "launch_requests.h"
+#import "edition.h"
 
 #import <CoreSpotlight/CoreSpotlight.h>
 #import <Intents/Intents.h>
@@ -58,8 +59,8 @@ Connect g_connect = nullptr;
 // methods are put in place before the app starts, as the system asks a delegate only once what it answers.
 __attribute__((constructor)) void Listen() {
   Class delegate = NSClassFromString(@"SDLUIKitSceneDelegate");
-#if XENITH_PREVIEW
-  delegate = NSClassFromString(@"PreviewScene");
+#if !XENITH_NATIVE
+  delegate = NSClassFromString(@"XenithScene");
 #endif
   if (!delegate) {
     return;

@@ -1,18 +1,30 @@
 #import "settings.h"
+#import "outside_jit.h"
 
 #include <algorithm>
 #include <functional>
 #include <vector>
 
 #import "added_apps.h"
+#import "continue_row.h"
+#import "rows_view.h"
+#import "backup.h"
+#import "backup_pages.h"
 #import "dialogs.h"
+#import "downloads.h"
+#import "drive_pages.h"
 #import "emulators.h"
+#import "gallery.h"
+#import "health.h"
 #import "host.h"
 #import "linked_folder.h"
 #import "save_history.h"
+#import "tv_mode.h"
 #import "import_page.h"
 #import "controls_page.h"
+#import "pad_skins.h"
 #import "statistics.h"
+#import "trophies.h"
 #import "storage.h"
 #import "style.h"
 #import "switch_games.h"
@@ -91,7 +103,7 @@ bool MovingArt() { return Saved(kMovingArt, 1) != 0; }
 Order LibraryOrder() { return Order(std::clamp<NSInteger>(Saved(kOrder, 0), 0, 2)); }
 void SetLibraryOrder(Order order) { [NSUserDefaults.standardUserDefaults setInteger:NSInteger(order) forKey:kOrder]; }
 NSInteger CoversPerRow() { return std::clamp<NSInteger>(Saved(kCoversPerRow, 3), 2, 4); }
-NSInteger UprightPicture() { return std::clamp<NSInteger>(Saved(kUprightPicture, 1), 0, 2); }
+NSInteger UprightPicture() { return std::clamp<NSInteger>(Saved(kUprightPicture, TallPhone() ? 0 : 1), 0, 2); }
 void SetUprightPicture(NSInteger shape) {
   [NSUserDefaults.standardUserDefaults setInteger:shape forKey:kUprightPicture];
 }
@@ -164,8 +176,26 @@ void OpenGitHub() {
          @"NX2Apple by LNPANDY, seedds, jhaizhou and the NX2Apple contributors, and nxnative by seedds, for the "
          @"Nintendo Switch games.",
          @"Chiaki, through Pylux by ForWard Technologies, for PlayStation Remote Play.",
+         @"Covers looked up online: GameTDB (gametdb.com), the libretro thumbnail collection, Steam and Wikipedia.",
        ]) {
     [self text:line];
+  }
+  // The photos of the consoles, whose licenses ask for their authors' names.
+  NSData* listed = [NSData dataWithContentsOfFile:[NSBundle.mainBundle pathForResource:@"credits" ofType:@"json" inDirectory:@"consoles"]];
+  NSDictionary<NSString*, NSDictionary*>* photos = listed ? [NSJSONSerialization JSONObjectWithData:listed options:0 error:nil] : nil;
+  if (photos.count) {
+    [self section:@"Console Photos" note:@"From Wikimedia Commons, made smaller and cut out of their backgrounds. The changed photos have the same licenses."];
+    NSMutableDictionary<NSString*, NSMutableArray<NSString*>*>* by = [NSMutableDictionary dictionary];
+    for (NSString* console in [photos.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+      NSDictionary* photo = photos[console];
+      NSString* who = [NSString stringWithFormat:@"%@ (%@%@)", photo[@"artist"], photo[@"license"],
+                                                 [photo[@"license_url"] length] ? [@", " stringByAppendingString:photo[@"license_url"]] : @""];
+      by[who] = by[who] ?: [NSMutableArray array];
+      [by[who] addObject:[photo[@"file"] stringByDeletingPathExtension]];
+    }
+    for (NSString* who in [by.allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
+      [self text:[NSString stringWithFormat:@"%@: %@", who, [by[who] componentsJoinedByString:@", "]]];
+    }
   }
   NSData* data = [NSData dataWithContentsOfFile:[NSBundle.mainBundle pathForResource:@"Licenses" ofType:@"json"]];
   NSArray* entries = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
@@ -181,6 +211,136 @@ void OpenGitHub() {
       [weakSelf presentViewController:[[LicensePage alloc] initWithEntry:entry] animated:YES completion:nil];
     }];
   }
+}
+@end
+
+// The icons Xenith can have on the Home Screen (tools/app_icons.swift draws them).
+NSArray<NSDictionary*>* AppIcons() {
+  static NSArray* const icons = [] {
+    NSData* data = [NSData dataWithContentsOfURL:[NSBundle.mainBundle URLForResource:@"icons" withExtension:@"json" subdirectory:@"icons"]];
+    return data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+  }();
+  return icons;
+}
+
+UIImage* AppIconPicture(NSDictionary* icon) {
+  return [UIImage imageWithContentsOfFile:[NSBundle.mainBundle pathForResource:icon[@"file"] ofType:@"jpg" inDirectory:@"icons"]];
+}
+
+NSDictionary* AppIconNow() {
+  NSString* now = UIApplication.sharedApplication.alternateIconName ?: @"";
+  for (NSDictionary* icon in AppIcons()) {
+    if ([icon[@"id"] isEqualToString:now]) {
+      return icon;
+    }
+  }
+  return AppIcons().firstObject;
+}
+
+@interface AppIconsPage : RowsPage
+- (instancetype)initWithChanged:(void (^)(void))changed;
+@end
+
+@implementation AppIconsPage {
+  void (^_changed)(void);
+}
+
+- (instancetype)initWithChanged:(void (^)(void))changed {
+  self = [super initWithTitle:@"App Icon"];
+  _changed = changed;
+  return self;
+}
+
+- (void)build {
+  NSDictionary* now = AppIconNow();
+  NSMutableArray<NSString*>* groups = [NSMutableArray array];
+  for (NSDictionary* icon in AppIcons()) {
+    if (![groups containsObject:icon[@"group"]]) {
+      [groups addObject:icon[@"group"]];
+    }
+  }
+  __weak AppIconsPage* weakSelf = self;
+  for (NSString* group in groups) {
+    NSArray<NSDictionary*>* icons = [AppIcons() filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"group == %@", group]];
+    NSMutableArray<UIImage*>* pictures = [NSMutableArray array];
+    for (NSDictionary* icon in icons) {
+      [pictures addObject:AppIconPicture(icon) ?: [UIImage new]];
+    }
+    [self section:group note:nil];
+    [self pictures:pictures names:[icons valueForKey:@"title"] chosen:now ? NSInteger([icons indexOfObject:now]) : -1
+            action:^(NSInteger index) { [weakSelf choose:icons[NSUInteger(index)]]; }];
+  }
+}
+
+- (void)choose:(NSDictionary*)icon {
+  if (icon == AppIconNow()) {
+    return;
+  }
+  NSString* name = [icon[@"id"] length] ? icon[@"id"] : nil;  // none: the app's own
+  __weak AppIconsPage* weakSelf = self;
+  [UIApplication.sharedApplication setAlternateIconName:name completionHandler:^(NSError* error) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      // Leaving Xenith while iOS says that the icon has changed gives an error too.
+      NSString* now = UIApplication.sharedApplication.alternateIconName;
+      if (error && now != name && ![now isEqualToString:name]) {
+        xenith::Log("app icon " + std::string([icon[@"title"] UTF8String]) + ": " + error.localizedDescription.UTF8String);
+        if (weakSelf) {
+          ShowText(weakSelf, @"The icon was not changed", error.localizedDescription);
+        }
+        return;
+      }
+      xenith::Log("app icon: " + std::string([icon[@"title"] UTF8String]));
+      [weakSelf changed];
+    });
+  }];
+}
+
+- (void)changed {
+  [self reload];
+  _changed();
+}
+@end
+
+// The app tiles taken off the library, each to be brought back by a tap.
+@interface RemovedAppsPage : RowsPage
+- (instancetype)initWithChanged:(void (^)(void))changed;
+@end
+
+@implementation RemovedAppsPage {
+  void (^_changed)(void);
+}
+
+- (instancetype)initWithChanged:(void (^)(void))changed {
+  self = [super initWithTitle:@"Removed Apps"];
+  _changed = changed;
+  return self;
+}
+
+- (void)build {
+  const std::vector<const Game*> hidden = xenith::HiddenAppTiles();
+  if (hidden.empty()) {
+    [self text:@"Every app is in your library."];
+    return;
+  }
+  __weak RemovedAppsPage* weakSelf = self;
+  [self text:@"Tap an app to put it back in your library."];
+  for (const Game* game : hidden) {
+    [self item:Str(game->title) line:nil value:@"Bring Back" image:Cover(*game) action:^{
+      xenith::RestoreAppTile(*game);
+      [weakSelf restored];
+    }];
+  }
+  if (hidden.size() > 1) {
+    [self buttons:@[ style::Button(@"Bring All Back", nil, false, ^{
+      xenith::RestoreAppTiles();
+      [weakSelf restored];
+    }) ]];
+  }
+}
+
+- (void)restored {
+  _changed();
+  [self reload];
 }
 @end
 
@@ -205,10 +365,22 @@ void OpenGitHub() {
   __weak SettingsController* weakSelf = self;
   [self section:@"Files" note:nil];
   const xenith::LinkedFolder& linked = xenith::Linked();
+  [self item:@"TV Mode" line:@"The game on a television, and the iPhone as its controller." value:nil image:nil action:^{ [weakSelf open:[TvPage new]]; }];
+  [self item:@"Gallery" line:@"Screenshots and clips from your games." value:nil image:nil action:^{ [weakSelf open:[GalleryPage new]]; }];
+  [self item:@"Screenshots and Clips" line:@"How they are taken, and whether they also go to Photos." value:nil image:nil action:^{ [weakSelf open:[CapturePage new]]; }];
   [self item:@"Linked Folder" line:LinkedText() value:linked.linked ? Str(linked.name) : nil image:nil
       action:^{ [weakSelf open:[LinkedFolderPage new]]; }];
   [self item:@"Storage" line:@"What each game takes, and what can be removed." value:nil image:nil
       action:^{ [weakSelf open:[[StoragePage alloc] initWithOpenGame:self->_openGame]]; }];
+  [self item:@"Network Drives" line:@"Copy games from a shared folder in your home, or to it." value:nil image:nil action:^{ [weakSelf open:[DrivesPage new]]; }];
+  [self item:@"Downloads" line:@"Games on their way from a network drive or to it." value:xenith::ActiveDownloads() ? [@(xenith::ActiveDownloads()) stringValue] : nil
+      image:nil action:^{ [weakSelf open:[DownloadsPage new]]; }];
+  const xenith::BackupState backup = xenith::StateOfBackup();
+  [self item:@"Automatic Backup" line:@"New games and changed saves go to your network drive by themselves." value:backup.kind == xenith::BackupState::Off ? @"Off" : @"On" image:nil
+      action:^{ [weakSelf open:[BackupPage new]]; }];
+  [self item:@"Check My Backups" line:@"Looks whether everything you sent to a drive is still there." value:nil image:nil action:^{ [weakSelf open:[CheckPage new]]; }];
+  [self item:@"Health Check" line:@"Looks for missing or damaged files and what else keeps a game from starting." value:nil image:nil
+      action:^{ [weakSelf open:[HealthPage new]]; }];
   [self item:@"Saves" line:@"Export or restore all games’ saves, automatic backups and sync between devices." value:nil image:nil
       action:^{ [weakSelf open:[[SavesPage alloc] initWithChanged:^{ [weakSelf changed]; }]]; }];
 
@@ -230,6 +402,23 @@ void OpenGitHub() {
     [self text:@"Cheats, saves and touch controls are in each game's own settings."];
   }
 
+  [self section:@"Skins" note:nil];
+  [self item:@"Upright Skins" line:@"The gamepad below the picture: Xbox 360, PlayStation 2, PSP, GameCube, Wii, Wii U and Switch." value:nil image:nil
+      action:^{ [weakSelf open:[PadSkinsPage new]]; }];
+
+  if (!xenith::Emulators().empty()) {
+    [self section:@"JIT" note:@"Many emulators need it: Xbox 360, PlayStation 2, GameCube, Wii, Wii U, Switch, Nintendo 3DS and Dreamcast."];
+    if (xenith::InsideAnotherApp()) {
+      [self text:@"Xenith runs inside LiveContainer, so JIT comes from the StikDebug app: Xenith opens it when an emulator needs JIT. With Launch with JIT on for Xenith in LiveContainer, the first game needs no detour."];
+    } else {
+      [self row:@"Turned On By"
+           help:@"Xenith pairs with this device and uses a VPN of its own (Xbox 360 emulator settings, Developer Connection). A free Apple ID cannot sign that VPN: install StikDebug and choose it here."
+        choices:@[ @"Xenith", @"StikDebug" ] chosen:xenith::JITFromStikDebug() action:^(NSInteger index) {
+          xenith::SetJITFromStikDebug(index == 1);
+        }];
+    }
+  }
+
   for (const xenith::Emulator& emulator : xenith::Emulators()) {
     const std::string console = emulator.console;
     [self section:[NSString stringWithFormat:@"%@ Emulator", emulator.name] note:nil];
@@ -237,7 +426,7 @@ void OpenGitHub() {
           line:console == "xbox360" ? @"Graphics, controls, profiles, JIT and the on-device VPN, storage and conversion to ZAR."
                                     : @"Graphics, controls and the emulator's other options." value:nil image:nil
         action:^{ xenith::OpenEmulatorSettings(console, ^{ [weakSelf changed]; }); }];
-    if (console == "psp" || console == "wii" || console == "wiiu") {
+    if (console == "psp" || console == "wii" || console == "wiiu" || console == "xbox") {
       // Read by the part (its Picture setting): the part of GameCube and Wii is "wii".
       NSUserDefaults* part = [[NSUserDefaults alloc] initWithSuiteName:Str("org.xenith.emulator." + console)];
       [self row:@"Picture"
@@ -255,17 +444,15 @@ void OpenGitHub() {
   [self item:@"Controls" line:@"Buttons, sticks, aiming by turning the phone, and tap feedback." value:nil image:nil action:^{
     [weakPage presentViewController:[[ControlsPage alloc] initWithGame:nullptr changed:nil] animated:YES completion:nil];
   }];
-  if (xenith::IsDuo()) {
-    [self row:@"Upright Play" help:@"Held upright, the game is in the upper half and the gamepad in the lower half."
-        choices:@[ @"Off", @"On" ] chosen:xenith::UprightPlay() action:^(NSInteger index) {
-          [NSUserDefaults.standardUserDefaults setInteger:index forKey:kUprightPlay];
-        }];
-    [self row:@"Upright Picture"
-         help:@"Fill uses the whole upper half and makes the picture a little taller. Zoom keeps its shape and cuts off the sides."
-        choices:@[ @"Fit", @"Fill", @"Zoom" ] chosen:xenith::UprightPicture() action:^(NSInteger index) {
-          xenith::SetUprightPicture(index);
-        }];
-  }
+  [self row:@"Upright Play" help:@"Held upright, the game is above and the gamepad below it. Off: games are always on their side."
+      choices:@[ @"Off", @"On" ] chosen:xenith::UprightPlay() action:^(NSInteger index) {
+        [NSUserDefaults.standardUserDefaults setInteger:index forKey:kUprightPlay];
+      }];
+  [self row:@"Upright Picture"
+       help:@"Fill uses the whole space above the gamepad and makes the picture taller. Zoom keeps its shape and cuts off the sides."
+      choices:@[ @"Fit", @"Fill", @"Zoom" ] chosen:xenith::UprightPicture() action:^(NSInteger index) {
+        xenith::SetUprightPicture(index);
+      }];
   [self row:@"Landscape Picture" help:@"Fill stretches the picture over the whole screen when the phone is on its side."
       choices:@[ @"Fit", @"Fill" ] game:{@"FillDisplay", YES}];
   [self row:@"Performance Figures" help:@"Frame rate, load, memory and heat during play."
@@ -287,25 +474,44 @@ void OpenGitHub() {
   }
 
   [self section:@"Library" note:nil];
+  [self item:@"Achievements" line:@"Every game’s trail, your medals and your level." value:nil image:nil
+      action:^{ [weakSelf open:[TrophyRoom new]]; }];
   [self item:@"Statistics" line:@"What you played this week, your streak and your year." value:nil image:nil
       action:^{ [weakSelf open:[StatisticsPage new]]; }];
+  [self row:@"Home Screen" help:@"Rows puts every console, collection and your last games in a row of its own, below each other."
+      choices:@[ @"Tabs", @"Rows" ] chosen:xenith::HomeInRows() action:^(NSInteger index) {
+        xenith::SetHomeInRows(index == 1);
+        [weakSelf changed];
+      }];
+  [self row:@"Continue Playing" help:@"Your last games above the others in Tabs, each with a picture of where you stopped. Rows always have it."
+      choices:@[ @"Off", @"On" ] chosen:xenith::ContinueInTabs() action:^(NSInteger index) {
+        xenith::SetContinueInTabs(index == 1);
+        [weakSelf changed];
+      }];
   [self row:@"Covers per Row" help:@"When the phone is upright." choices:@[ @"2", @"3", @"4" ]
       chosen:xenith::CoversPerRow() - 2 action:^(NSInteger index) {
         [NSUserDefaults.standardUserDefaults setInteger:index + 2 forKey:kCoversPerRow];
         [weakSelf changed];
       }];
+  if (AppIcons().count > 1 && UIApplication.sharedApplication.supportsAlternateIcons) {
+    NSDictionary* icon = AppIconNow();
+    [self item:@"App Icon" line:@"How Xenith looks on the Home Screen." value:icon[@"title"] image:AppIconPicture(icon) action:^{
+      [weakSelf open:[[AppIconsPage alloc] initWithChanged:^{ [weakSelf reload]; }]];
+    }];
+  }
   [self row:@"Moving Background" help:nil choices:@[ @"Off", @"On" ] chosen:xenith::MovingArt() action:^(NSInteger index) {
     [NSUserDefaults.standardUserDefaults setInteger:index forKey:kMovingArt];
     [weakSelf changed];
   }];
-  if (const size_t hidden = xenith::HiddenAppTileCount()) {
+  if (const size_t hidden = xenith::HiddenAppTiles().size()) {
     [self item:@"Removed Apps"
-          line:[NSString stringWithFormat:@"%zu app tile%s taken off the library. Tap to bring them back.", hidden,
+          line:[NSString stringWithFormat:@"%zu app tile%s taken off the library. Choose which to bring back.", hidden,
                                           hidden == 1 ? "" : "s"]
          value:nil image:nil action:^{
-           xenith::RestoreAppTiles();
-           [weakSelf changed];
-           [weakSelf reload];
+           [weakSelf open:[[RemovedAppsPage alloc] initWithChanged:^{
+             [weakSelf changed];
+             [weakSelf reload];
+           }]];
          }];
   }
 
@@ -317,6 +523,11 @@ void OpenGitHub() {
   [self buttons:@[ discord, style::Button(@"Share Log", @"square.and.arrow.up", false, ^{
     ShareFiles(weakSelf, @[ [NSURL fileURLWithPath:Str((xenith::DocumentsFolder() / "xenith.log").string())] ]);
   }) ]];
+  [self item:@"Welcome Tour" line:@"The four pages from the first start, with every console Xenith plays." value:nil image:nil action:^{
+    SettingsController* page = weakSelf;
+    UIViewController* library = page.presentingViewController;
+    [page dismissViewControllerAnimated:YES completion:^{ [library performSelector:@selector(showWelcome)]; }];
+  }];
   [self item:@"Licenses and Credits" line:@"The projects Xenith is built on, and their licenses." value:nil image:nil
       action:^{ [weakSelf open:[LicensesPage new]]; }];
   NSDictionary* info = NSBundle.mainBundle.infoDictionary;

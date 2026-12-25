@@ -9,12 +9,14 @@ a game's settings, its in-game menu).
 | Console | Folder | Emulator | Source |
 |---|---|---|---|
 | Xbox 360 | [`xbox360`](xbox360) | XeniOS (Xenia) | [`xbox360/X360iOS`](xbox360/X360iOS), a copy of [X360iOS](https://github.com/ibuhs/XeniOS), our build of XeniOS |
+| Xbox | [`xbox`](xbox) | xemu, through DukeX | fetched by [`xbox/fetch.sh`](xbox/fetch.sh) into `local/` |
 | PlayStation 2 | [`ps2`](ps2) | ARMSX2 (PCSX2) | [`ps2/ARMSX2`](ps2/ARMSX2), a copy of [ARMSX2](https://github.com/ARMSX2/ARMSX2) |
 | Wii U | [`wiiu`](wiiu) | EspressU (Cemu) | [`wiiu/EspressU`](wiiu/EspressU), a copy of [EspressU](https://github.com/Amar-D3V/EspressU-Emu) |
 | GameCube and Wii | [`wii`](wii) | DolphiniOS (Dolphin) | [`wii/DolphiniOS`](wii/DolphiniOS), a copy of [dolphin-ios-revamped](https://github.com/bward-dev1/dolphin-ios-revamped), a fork of DolphiniOS |
 | PSP | [`psp`](psp) | PPSSPP | [`psp/PPSSPP`](psp/PPSSPP), a copy of [PPSSPP](https://github.com/hrydgard/ppsspp) |
+| PlayStation Vita | [`vita`](vita) | Hinoki | fetched by [`vita/fetch.sh`](vita/fetch.sh) into `local/`, from [Hinoki](https://github.com/oledz-i/Hinoki), a Vita3K for iOS |
 | Nintendo Switch | [`switch`](switch) | MeloNX (Ryujinx) | [`switch/MeloNX`](switch/MeloNX), a copy of [MeloNX](https://starforgejo.dev/projects/MeloNX) |
-| NES, SNES, Game Boy, Color and Advance, Nintendo DS and 3DS, PlayStation, Mega Drive, Master System, Game Gear, PC Engine, arcade | [`retro`](retro) | Libretro cores | [`retro`](retro), Xenith's own; the cores are not included |
+| NES, SNES, Game Boy, Color and Advance, Nintendo DS and 3DS, PlayStation, Mega Drive, Master System, Game Gear, PC Engine, arcade, Nintendo 64, Saturn, Dreamcast, Atari 2600, 7800 and Lynx, Neo Geo Pocket, WonderSwan, Virtual Boy, DOS, ScummVM | [`retro`](retro) | Libretro cores | [`retro`](retro), Xenith's own; the cores are not included |
 
 Xenith shows each emulator under the name of the project it comes from (`kKnown` in `ios-app/emulators.mm`), so the Xbox
 360 one is **XeniOS** in the library and in Settings, the PlayStation 2 one **ARMSX2**, the Wii U one **EspressU** and
@@ -133,6 +135,29 @@ folder, the matching `.cue` or `.bin`, and its cover (`DeleteEmulatedGame` in `i
 only what lies inside the part's own `Documents` folder, and nothing while a game runs. Saves, settings and the
 emulator's caches stay.
 
+## Skins, upright
+
+A part whose emulator brings touch controls of its own asks Xenith for their looks while its screen is upright:
+`XenithPads` in [`ios-app/pad_skins.h`](../ios-app/pad_skins.h), found by name, so nothing links against the app. It
+draws the case with its wells and every button for wherever the controls are (`dress:` for views, `deck:` and
+`button:` for anything else), and says no when the player chose None; the controls then look as the emulator has
+them. Touches stay with the emulator. `XenithPadSkinChanged` is posted when another skin is chosen.
+
+`places:bottom:console:keys:` answers where each control goes, from [`ios-app/pad_places.h`](../ios-app/pad_places.h): one
+arrangement per console, as large as the screen allows with room between all controls and at the edges. The PlayStation 2,
+PSP, GameCube, Wii and Wii U parts put their controls there while the player has not moved them. `skinKey:` is the brush
+that changes the skin; `dress:` adds it to a case where there is room, and a part that draws its own case adds it itself.
+
+| Part | How |
+| --- | --- |
+| Xbox 360 | X360iOS lays its controls over a picture in the middle of the screen. With a skin, `XenithUprightPad.h` shows a whole gamepad in the lower half instead and the picture goes above it; its buttons and sticks are added to the overlay's own state. The player's layouts are used on its side, and upright without a skin |
+| PlayStation 2 | `XenithPS2Skin.swift`: ARMSX2's own controls at Xenith's places, their art replaced. A layout the player made stays. A skin imported into ARMSX2 comes first |
+| PSP | `XenithPSPPad.cpp`: drawn by PPSSPP itself in place of its looks, so its menus and layout editor stay over it; places and touches are PPSSPP's |
+| PlayStation Vita | `XenithVitaSkin.swift`: Hinoki's own controls take the touches at Xenith's places, too faint to see, with the skin's pictures below them |
+| GameCube, Wii | `XenithWiiUpright.h`: DolphiniOS's own controls take the touches at Xenith's places, with the drawn case below the picture: GameCube pad, Wii Remote with Nunchuk, sideways, Classic Controller. `stage.py` changes `TCDirectionalPad.swift` and `TCJoystick.swift` for it. It replaces a skin chosen in DolphiniOS |
+| Wii U | `XenithWiiUSkin.swift`: Crema's own controls with their touch handling, drawn by the skin; the TV and GamePad pictures are sized to leave room for them |
+| Switch | `XenithMeloNXPad.swift`: a gamepad of its own below the picture, as MeloNX's controls draw themselves; it drives the same virtual controller. A layout made in MeloNX's editor comes first |
+
 ## JIT, shared
 
 All the emulators but those of the older consoles use JIT, which on an iPhone means a debugger attached to the app. The Xbox 360 part has the means:
@@ -141,6 +166,11 @@ the pairing, the on-device VPN and the helper extension. Rather than a second se
 `providesJIT`. That part attaches the debugger and answers once it is attached; the asking emulator then prepares
 its own code region with the debugger's help and lets it go. So the pairing is made once, in XeniOS's settings, and
 serves all of them.
+
+**Without Xenith's own helper.** LiveContainer runs no app extensions of its guests, and a free Apple ID cannot sign the
+VPN. There, or when the player chooses it in Settings → JIT, Xenith asks the StikDebug app instead
+(`ios-app/outside_jit.mm`): it opens StikDebug with its process and the script that prepares memory, and comes back.
+The parts notice no difference.
 
 **One room, one emulator at a time.** On iOS 27 the debugger reaches no higher than 8 GB, and what it has prepared can be
 neither unmapped nor mapped over while the app runs (the kernel answers "Permission denied"). The space there is short:
@@ -299,11 +329,17 @@ unless the player chooses another in the game's menu:
 | PC Engine, PC Engine CD | Beetle PCE |
 | Arcade | FinalBurn Neo, MAME (the first that knows the set) |
 
+[SOURCES.md](retro/SOURCES.md) lists where every core comes from and its licence.
+
+**Long paths.** Some cores keep a path in 256 bytes. The app's folder takes 76 of them, one inside LiveContainer more than 140, so
+`CorePath` in `player.mm` makes the app's folder the current one there and gives the core a path from it on. The cores that
+move the current folder themselves, or join paths, keep the whole one.
+
 Not in this repository, and taken from `local/emulators/retro`:
 
 - `cores`: the cores' iOS builds, `<name>.libretro.framework`. Nestopia, bsnes and mGBA have to be there.
-- `manic`: the console skins, shaders, palettes and icons of [Manic EMU](https://github.com/Manic-EMU/ManicEMU)
-  (AGPL-3.0), and in `System` the arcade cores' cheat files. Without them the part has only Xenith's plain layout and no shaders or palettes.
+- `manic`: the shaders, palettes and icons of [Manic EMU](https://github.com/Manic-EMU/ManicEMU)
+  (AGPL-3.0), and in `System` the arcade cores' cheat files. Without them the part has no shaders or palettes.
 - `librashader`: the static library that runs the shaders, built from [librashader](https://github.com/SnowflakePowered/librashader).
 
 | File | What it holds |
@@ -313,7 +349,8 @@ Not in this repository, and taken from `local/emulators/retro`:
 | `hardware.mm` | Vulkan, through MoltenVK, for Azahar and Beetle PSX; `vulkan/` holds its headers |
 | `senses.mm` | motion sensors, the microphone, and the code region of the DS and 3DS cores |
 | `picture.mm` | the picture on Metal, and librashader's shaders |
-| `controls.mm` | skins (`.manicskin`, `.deltaskin`), Xenith's layout, extra buttons, the editor |
+| `skins.mm` | Xenith's own skins, eleven styles for every console, drawn in code for the screen they are on and for where the player moved the buttons |
+| `controls.mm` | skins (`.manicskin`, `.deltaskin`), the controls without one, extra buttons, the editor |
 | `menu.mm` | the menu over a game and its pages; the library's settings page is made of the same |
 | `settings.mm` | settings for a console, and for one game over them |
 | `netplay.mm`, `achievements.mm` | two players in one network; RetroAchievements through `rcheevos` |
@@ -356,10 +393,19 @@ What the new cores need of the part:
 The cores' licenses are in `retro/licenses`. Snes9x, Bismuth, FinalBurn Neo and PicoDrive do not allow commercial use, and Snes9x's terms do not go
 with the GPL's in one distributed app: leave any out of `cores` and the part does without it.
 
+## The PlayStation Vita part
+
+Hinoki is Vita3K with an iOS app around it. `vita/fetch.sh` fetches it and its submodules at fixed commits; the source is
+not in this repository, because one library it needs, psvpfsparser, states no licence. `vita/stage.py` copies it and makes
+the changes: only the running game's interface is kept, its folders are in `Documents/Emulators/PlayStation Vita`, and its Objective-C
+classes get names of their own, as Xenith has another SDL. `vita/build.sh` builds the libraries with vcpkg at a fixed
+version and `vita/relink.py` turns the app link into `XenithVita.framework`. Its JIT memory is a share of Xenith's room.
+Hinoki ends the process when a game's threads do not stop, which ends Xenith too.
+
 ## The PSP part
 
 `psp/build.sh` builds PPSSPP's own iOS app with its CMake project and Ninja, as PPSSPP's README gives it, then links
-the part from the same objects; the glue (`psp/XenithPSP.mm`, and `psp/XenithPSPScreens.cpp` for the two PPSSPP screens
+the part from the same objects; the glue (`psp/XenithPSP.mm`, `psp/XenithPSPPad.cpp` for the upright skin, and `psp/XenithPSPScreens.cpp` for the two PPSSPP screens
 it opens, as PPSSPP's C++ `UIScreen` and UIKit's cannot meet in one file) is compiled into that build by `stage.py`.
 It needs Xcode, CMake and Ninja, and nothing fetched. PPSSPP's `main`, app delegate and scene delegate stay in the
 part, hidden and never used: the glue does what they did (`NativeInit` once, PPSSPP's view controller in a window of

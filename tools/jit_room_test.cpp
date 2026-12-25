@@ -41,7 +41,8 @@ int main() {
   puts(xenith::JITRoomTaken().c_str());
   constexpr size_t MB = 1 << 20;
   std::vector<Emulator> all{{"GameCube and Wii", 288 * MB}, {"Wii U", 256 * MB}, {"PSP", 64 * MB}, {"Switch", 512 * MB},
-                            {"PlayStation 2", 304 * MB}, {"Xbox 360", 512 * MB}, {"Nintendo DS", 16 * MB}, {"Nintendo 3DS", 256 * MB}};
+                            {"PlayStation 2", 304 * MB}, {"Xbox 360", 512 * MB}, {"Nintendo DS", 16 * MB}, {"Nintendo 3DS", 256 * MB},
+                            {"PlayStation Vita", 128 * MB}, {"Nintendo 64", 64 * MB}, {"Dreamcast", 64 * MB}, {"DOS", 16 * MB}, {"Xbox", 128 * MB}};
   std::mt19937 random(7);
   size_t none = 0;
   CHECK(!XenithJITRoomBorrow(&none, "nobody"));
@@ -49,7 +50,7 @@ int main() {
   // Without a debugger: refused, and good later.
   { size_t size = 64 * MB; void* p = XenithJITRoomBorrow(&size, "PSP"); CHECK(p); g_debugger = false;
     CHECK(!XenithJITRoomPrepare(p, size)); CHECK(!XenithJITRoomPrepared(p, size)); g_debugger = true; }
-  for (int turn = 0; turn < 60; ++turn) {
+  for (int turn = 0; turn < 120; ++turn) {
     Emulator& e = all[turn < int(all.size()) ? turn : random() % all.size()];
     if (!e.rx || random() % 2) {
       size_t size = e.want;
@@ -76,5 +77,5 @@ int main() {
       CHECK(((int (*)())(e.rx + at))() == value);
     }
   }
-  printf("PASS: 60 turns of 8 emulators, %zu functions found as they were left, %zu units prepared once\n", runs, g_units.size());
+  printf("PASS: 120 turns of %zu emulators, %zu functions found as they were left, %zu units prepared once\n", all.size(), runs, g_units.size());
 }

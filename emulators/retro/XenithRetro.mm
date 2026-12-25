@@ -16,11 +16,17 @@
 // One game runs at a time. Its core is used only by the game's own thread (RunGame); the main thread leaves it orders
 // (Later) and takes the finished pictures. Built with automatic reference counting.
 
+#include <dlfcn.h>
+
+#include <fcntl.h>
 #include <sys/clonefile.h>
+#include <sys/stat.h>
 #include <zlib.h>
 
 #import "controls.h"
+#import "cover_index.h"
 #import "discs.h"
+#import "keyboard.h"
 #import "menu.h"
 #import "picture.h"
 
@@ -32,7 +38,9 @@ namespace xr {
 
 namespace {
 constexpr CoreKind kNestopia{"nestopia", "Nestopia", CoreKind::kHere}, kBismuth{"bismuth", "Bismuth", CoreKind::kHere}, kBsnes{"bsnes", "bsnes", CoreKind::kAtUnload},
-    kSnes9x{"snes9x", "Snes9x", CoreKind::kHere}, kMesenS{"mesen-s", "Mesen-S", CoreKind::kHere}, kMgba{"mgba", "mGBA", CoreKind::kHere},
+    kSnes9x{"snes9x", "Snes9x", CoreKind::kHere}, kMesenS{"mesen-s", "Mesen-S", CoreKind::kHere},
+    // mGBA ended a Game Boy game after a Game Boy Advance one by freeing a sound buffer it had freed before.
+    kMgba{"mgba", "mGBA", CoreKind::kHere, false, false, 0, "", true},
     kGambatte{"gambatte", "Gambatte", CoreKind::kHere}, kVbam{"vbam", "VBA-M", CoreKind::kHere}, kGpsp{"gpsp", "gpSP", CoreKind::kHere},
     kMelon{"melondsds", "melonDS", CoreKind::kHere, false, true, 16, "Nintendo DS"},
     kDesmume{"desmume", "DeSmuME", CoreKind::kItself, true},
@@ -41,12 +49,19 @@ constexpr CoreKind kNestopia{"nestopia", "Nestopia", CoreKind::kHere}, kBismuth{
     kClown{"clownmdemu", "ClownMDEmu", CoreKind::kHere}, kPico{"picodrive", "PicoDrive", CoreKind::kHere},
     kGear{"gearsystem", "Gearsystem", CoreKind::kHere}, kPce{"mednafen.pce", "Beetle PCE", CoreKind::kHere},
     // FinalBurn Neo frees what it did not make when it is started a second time.
-    kFbneo{"fbneo", "FinalBurn Neo", CoreKind::kItself, true, false, 0, "", true}, kMame{"mame", "MAME", CoreKind::kItself, true};
+    kFbneo{"fbneo", "FinalBurn Neo", CoreKind::kItself, true, false, 0, "", true}, kMame{"mame", "MAME", CoreKind::kItself, true},
+    kMupen{"mupen64plus.next", "Mupen64Plus-Next", CoreKind::kHere, false, false, 64, "Nintendo 64"},
+    kFlycast{"flycast", "Flycast", CoreKind::kItself, true, false, 64, "Dreamcast", false, true},
+    kSaturn{"mednafen.saturn", "Beetle Saturn", CoreKind::kItself, true}, kYabause{"yabause", "Yabause", CoreKind::kItself, true},
+    kSwan{"mednafen.wswan", "Beetle Cygne", CoreKind::kHere}, kNgp{"mednafen.ngp", "Beetle NeoPop", CoreKind::kItself},
+    kVirtual{"mednafen.vb", "Beetle VB", CoreKind::kHere}, kHandy{"handy", "Handy", CoreKind::kItself},
+    kStella{"stella", "Stella", CoreKind::kHere}, kProSystem{"prosystem", "ProSystem", CoreKind::kHere},
+    kDosbox{"dosbox.pure", "DOSBox Pure", CoreKind::kItself, true, false, 16, "DOS"}, kScumm{"scummvm", "ScummVM", CoreKind::kItself, true};
 // As the cores put the two screens into their picture: one above the other.
 constexpr Twin kDS{{{0, 0, 1, 0.5, 4.0 / 3}, {0, 0.5, 1, 0.5, 4.0 / 3}}}, k3DS{{{0, 0, 1, 0.5, 5.0 / 3}, {0, 0.5, 0.8, 0.5, 4.0 / 3}}};
 }  // namespace
 
-const std::array<Machine, 13> kMachines{{
+const std::array<Machine, 24> kMachines{{
     {"nes", "NES", {&kNestopia, &kBismuth}, {"nes"}, "Nintendo_-_Nintendo_Entertainment_System", false, false, 2, 7},
     {"snes", "SNES", {&kBsnes, &kSnes9x, &kMesenS}, {"sfc", "smc"}, "Nintendo_-_Super_Nintendo_Entertainment_System", true, true, 2, 3},
     {"gb", "Game Boy", {&kMgba, &kGambatte, &kVbam, &kMesenS}, {"gb"}, "Nintendo_-_Game_Boy", false, false, 1, 4},
@@ -62,6 +77,17 @@ const std::array<Machine, 13> kMachines{{
     {"gg", "Game Gear", {&kGear, &kPico}, {"gg"}, "Sega_-_Game_Gear", false, false, 1, 15},
     {"pce", "PC Engine", {&kPce}, {"pce", "sgx"}, "NEC_-_PC_Engine_-_TurboGrafx_16", true, true, 4, 8, nullptr, false, false, size_t(64) << 20, true},
     {"arcade", "Arcade", {&kFbneo, &kMame}, {}, "FBNeo_-_Arcade_Games", true, true, 4, 27, nullptr, false, false, size_t(1) << 30, true},
+    {"n64", "Nintendo 64", {&kMupen}, {"n64", "z64", "v64"}, "Nintendo_-_Nintendo_64", true, true, 4, 2, nullptr, true, false, size_t(64) << 20, false, true},
+    {"dc", "Dreamcast", {&kFlycast}, {}, "Sega_-_Dreamcast", true, true, 4, 40, nullptr, true, false, size_t(2) << 30, true, true},
+    {"saturn", "Saturn", {&kSaturn, &kYabause}, {}, "Sega_-_Saturn", true, true, 2, 39, nullptr, false, false, size_t(1) << 30, true},
+    {"ws", "WonderSwan", {&kSwan}, {"ws", "wsc", "pc2"}, "Bandai_-_WonderSwan", false, false, 1, 53},
+    {"ngp", "Neo Geo Pocket", {&kNgp}, {"ngp", "ngc", "ngpc"}, "SNK_-_Neo_Geo_Pocket", false, false, 1, 14},
+    {"vb", "Virtual Boy", {&kVirtual}, {"vb", "vboy"}, "Nintendo_-_Virtual_Boy", true, false, 1, 28},
+    {"lynx", "Atari Lynx", {&kHandy}, {"lnx"}, "Atari_-_Lynx", false, false, 1, 13},
+    {"a26", "Atari 2600", {&kStella}, {"a26"}, "Atari_-_2600", false, false, 2, 25},
+    {"a78", "Atari 7800", {&kProSystem}, {"a78"}, "Atari_-_7800", false, false, 2, 51},
+    {"dos", "DOS", {&kDosbox}, {}, "DOS", true, true, 2, 0, nullptr, true, false, size_t(4) << 30, true, true, true},
+    {"scummvm", "ScummVM", {&kScumm}, {}, "ScummVM", false, false, 1, 0, nullptr, false, false, size_t(8) << 30, true, true, true},
 }};
 
 const Machine* MachineFor(NSString* file) {
@@ -161,6 +187,8 @@ void HideWindow() {
 
 }  // namespace
 
+void KeepForLibrary();
+
 void UsePause() {
   if (!g_run) {
     return;
@@ -172,6 +200,9 @@ void UsePause() {
   UIApplication.sharedApplication.idleTimerDisabled = !pause;
   if (pause) {
     PauseSound();
+    if (g_inactive) {
+      KeepForLibrary();
+    }
     Later([] {
       KeepSave();
       KeepLast();  // Xenith may be ended while it is in the background
@@ -212,6 +243,33 @@ void WatchScene() {
 
 }  // namespace
 
+// A core that is in an endless loop never comes back. Its thread cannot be stopped from outside: only a new start helps.
+void WatchEnd() {
+  Running* const waiting = g_run;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    if (!waiting || g_run != waiting || !g_screen || g_screen.presentedViewController) {
+      return;
+    }
+    Trace(@"the core does not come back");
+    UIAlertController* told = [UIAlertController
+        alertControllerWithTitle:@"The Emulator Hangs"
+                         message:[NSString stringWithFormat:@"%s does not answer any more. Close Xenith in the app switcher and open it again. Saves made in the game are kept.",
+                                                            waiting->kind->name]
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [told addAction:[UIAlertAction actionWithTitle:@"Keep Waiting" style:UIAlertActionStyleCancel handler:^(UIAlertAction*) { WatchEnd(); }]];
+    [g_screen presentViewController:told animated:YES completion:nil];
+  });
+}
+
+// For "Continue" in Xenith's library: where the player stopped.
+void KeepForLibrary() {
+  using Keep = void (*)(const char* file, const void* picture);
+  static const auto keep = reinterpret_cast<Keep>(dlsym(RTLD_DEFAULT, "XenithKeepLastPicture"));
+  if (UIImage* picture = keep && g_run && !g_run->broken ? PictureNow(2) : nil) {
+    keep(g_run->path.fileSystemRepresentation, (__bridge const void*)picture);
+  }
+}
+
 // From the game's thread, as its last act.
 void Ended(NSString* problem) {
   dispatch_async(dispatch_get_main_queue(), ^{
@@ -227,6 +285,9 @@ void Ended(NSString* problem) {
     HideWindow();
     NSString* path = g_run->path;
     const bool again = g_run->again && !problem;
+    if (!problem) {
+      KeepForLibrary();
+    }
     delete g_run;
     g_run = nullptr;
     g_menu = g_inactive = false;
@@ -383,17 +444,53 @@ bool IsGame(NSString* name, NSData* data) {
   if (id == "pce") {
     return size >= 0x2000 && size <= size_t(4) << 20 && (size % 0x2000 == 0 || size % 0x2000 == 512);
   }
+  if (id == "n64") {  // the three orders its bytes come in
+    static constexpr uint8_t kStarts[3][4] = {{0x80, 0x37, 0x12, 0x40}, {0x37, 0x80, 0x40, 0x12}, {0x40, 0x12, 0x37, 0x80}};
+    return size >= 0x1000 && std::any_of(std::begin(kStarts), std::end(kStarts), [&](const auto& start) { return !memcmp(bytes, start, 4); });
+  }
+  if (id == "ws") {  // the last sixteen bytes begin with a far jump
+    return size >= 0x10000 && size <= size_t(16) << 20 && bytes[size - 16] == 0xEA;
+  }
+  if (id == "ngp") {
+    return size > 0x40 && size <= size_t(4) << 20 && (!memcmp(bytes, "COPYRIGHT BY SNK", 16) || !memcmp(bytes, " LICENSED BY SNK", 16));
+  }
+  if (id == "vb") {  // it is repeated to fill the address space, so its size is a power of two
+    return size >= 0x400 && size <= size_t(16) << 20 && (size & (size - 1)) == 0;
+  }
+  if (id == "lynx") {
+    return size > 64 && !memcmp(bytes, "LYNX", 4);
+  }
+  if (id == "a26") {
+    return size >= 0x400 && size <= size_t(1) << 20;
+  }
+  if (id == "a78") {
+    return size > 128 && !memcmp(bytes + 1, "ATARI7800", 9);
+  }
   return size >= 0x8000 && bytes[0x104] == 0xCE && bytes[0x105] == 0xED && bytes[0x106] == 0x66;  // Nintendo's logo
 }
 
-// Mega Drive games under other endings: a .bin that says it is one, and a .smd, whose bytes a copier put in another order.
-// What is to be kept as <name>.md, or nil.
-NSData* MegaDrive(NSString* name, NSData* data) {
+// Games under endings that say little: a .bin of the Mega Drive or the Ataris, and a .smd, whose bytes a copier put in
+// another order. What is to be kept, and under which ending; nil: none of these.
+NSData* Plain(NSString* name, NSData* data, NSString** kept) {
   NSString* ending = name.pathExtension.lowercaseString;
+  *kept = @"md";
   const auto* bytes = static_cast<const uint8_t*>(data.bytes);
   const size_t size = data.length;
   if ([ending isEqualToString:@"bin"]) {
-    return size > 0x200 && size <= size_t(16) << 20 && memmem(bytes + 0x100, 16, "SEGA", 4) ? data : nil;
+    if (size > 0x200 && size <= size_t(16) << 20 && memmem(bytes + 0x100, 16, "SEGA", 4)) {
+      return data;
+    }
+    if (size > 128 && size <= size_t(1) << 20 && !memcmp(bytes + 1, "ATARI7800", 9)) {
+      *kept = @"a78";
+      return data;
+    }
+    // An Atari 2600 cartridge has no mark: its size, and an address of its own where the processor looks for its start.
+    if ((size == 2048 || size == 4096 || size == 8192 || size == 12288 || size == 16384 || size == 32768) && bytes[size - 3] & 0x10 &&
+        (bytes[size - 4] || bytes[size - 3] != 0xFF)) {
+      *kept = @"a26";
+      return data;
+    }
+    return nil;
   }
   if (![ending isEqualToString:@"smd"] || size < 0x4200 || size > size_t(16) << 20 || size % 0x4000 != 512) {
     return nil;
@@ -408,7 +505,7 @@ NSData* MegaDrive(NSString* name, NSData* data) {
   }
   return memmem(to + 0x100, 16, "SEGA", 4) ? plain : nil;
 }
-bool MayBeMegaDrive(NSString* name) { return [@[ @"bin", @"smd" ] containsObject:name.pathExtension.lowercaseString]; }
+bool MayBePlain(NSString* name) { return [@[ @"bin", @"smd" ] containsObject:name.pathExtension.lowercaseString]; }
 
 }  // namespace
 
@@ -543,7 +640,7 @@ std::vector<Packed> GamesInZip(NSData* zip) {
   }
   std::erase_if(games, [](const Packed& each) {
     const Machine* machine = MachineFor(each.name);
-    const bool other = !machine && MayBeMegaDrive(each.name) && each.size <= size_t(16) << 20;
+    const bool other = !machine && MayBePlain(each.name) && each.size <= size_t(16) << 20;
     return !(machine || other) || (machine && each.size > machine->largest) || [each.name hasPrefix:@"."];
   });
   std::erase_if(games, [&](const Packed& each) {  // such a one only when it is one
@@ -551,7 +648,8 @@ std::vector<Packed> GamesInZip(NSData* zip) {
       return false;
     }
     @autoreleasepool {
-      return MegaDrive(each.name, Unpack(zip, each)) == nil;
+      NSString* ending = nil;
+      return Plain(each.name, Unpack(zip, each), &ending) == nil;
     }
   });
   return games;
@@ -560,6 +658,41 @@ std::vector<Packed> GamesInZip(NSData* zip) {
 }  // namespace
 
 // A copy that costs nothing where the file system can share it, and tells how far it is where it cannot.
+// NSFileManager's own comparison reads in small pieces: minutes for a game of 4 GB on a phone.
+bool SameFile(NSString* a, NSString* b, void (^progress)(double)) {
+  const int one = open(a.fileSystemRepresentation, O_RDONLY), other = open(b.fileSystemRepresentation, O_RDONLY);
+  struct stat first {}, second {};
+  bool same = one >= 0 && other >= 0 && fstat(one, &first) == 0 && fstat(other, &second) == 0 && first.st_size == second.st_size;
+  if (same && first.st_ino != second.st_ino) {
+    constexpr size_t kPiece = size_t(8) << 20;
+    std::vector<uint8_t> x(kPiece), y(kPiece);
+    for (const int file : {one, other}) {
+      fcntl(file, F_NOCACHE, 1);  // read once: not worth pushing other things out of memory
+    }
+    for (off_t at = 0; same && at < first.st_size;) {
+      const size_t want = size_t(std::min<off_t>(off_t(kPiece), first.st_size - at));
+      __block bool read = false;
+      const dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+      uint8_t* const to = y.data();
+      dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{  // both at once
+        read = pread(other, to, want, at) == ssize_t(want);
+        dispatch_semaphore_signal(ready);
+      });
+      const bool mine = pread(one, x.data(), want, at) == ssize_t(want);
+      dispatch_semaphore_wait(ready, DISPATCH_TIME_FOREVER);
+      same = mine && read && memcmp(x.data(), y.data(), want) == 0;
+      at += off_t(want);
+      progress(double(at) / double(first.st_size));
+    }
+  }
+  for (const int file : {one, other}) {
+    if (file >= 0) {
+      close(file);
+    }
+  }
+  return same;
+}
+
 bool Copy(NSString* from, NSString* to, void (^progress)(double)) {
   if (clonefile(from.fileSystemRepresentation, to.fileSystemRepresentation, 0) == 0) {
     return true;
@@ -646,8 +779,8 @@ NSString* CoverPath(NSDictionary* game) {
       stringByAppendingPathExtension:@"png"];
 }
 
-// Box art from the libretro thumbnail collection (its GitHub copy), one game at a time; a game it does not know is not
-// asked for again this session.
+// Box art, one game at a time: from GameTDB by the ID in the file, or from the libretro thumbnail collection (its GitHub
+// copy) by name. A game neither knows is not asked for again this session.
 void FetchCovers() {
   static NSMutableSet<NSString*>* const tried = [NSMutableSet set];
   static bool fetching = false;
@@ -691,7 +824,17 @@ void FetchCovers() {
       [left addObject:@[ folder, name ]];
     }
   }
-  __block int links = 0;
+  NSMutableArray<NSURL*>* urls = [NSMutableArray array];
+  NSString* console = @(machine->id);
+  if (NSString* code = GameCode(console, wanted[@"path"])) {  // a DS or 3DS game says itself which one it is
+    [urls addObjectsFromArray:GameTDBCovers(console, code)];
+  }
+  for (NSArray<NSString*>* each in left) {
+    [urls addObject:CoverURL(each[0], @"Named_Boxarts", each[1])];
+  }
+  // Then the closest name in the collection's list, whose names have more tags than anyone would guess.
+  NSString* title = wanted[@"title"];
+  NSMutableArray<NSString*>* lists = [folders mutableCopy];
   __block void (^ask)(void);
   void (^finish)(void) = ^{
     fetching = false;
@@ -701,37 +844,33 @@ void FetchCovers() {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Warc-retain-cycles"
   ask = ^{
-    if (!left.count) {
-      Trace([@"no cover found for " stringByAppendingString:wanted[@"title"]]);
-      finish();
-      return;
-    }
-    NSString *folder = left.firstObject[0], *name = left.firstObject[1];
-    [left removeObjectAtIndex:0];
-    name = [[name componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"&*/:`<>?\\|\""]]
-        componentsJoinedByString:@"_"];
-    NSString* escaped = [name stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLPathAllowedCharacterSet];
-    NSURL* url = [NSURL URLWithString:[NSString stringWithFormat:@"https://raw.githubusercontent.com/libretro-thumbnails/%@/"
-                                                                 @"master/Named_Boxarts/%@.png", folder, escaped]];
-    [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData* data, NSURLResponse* response, NSError*) {
-      const NSInteger code = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse*)response).statusCode : 0;
-      NSString* other = nil;  // a link to another game's picture comes as that file's name
-      if (code == 200 && data.length < 300) {
-        other = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-      }
-      const bool picture = code == 200 && [UIImage imageWithData:data] != nil;
-      dispatch_async(dispatch_get_main_queue(), ^{
+    if (urls.count) {
+      NSURL* url = urls.firstObject;
+      [urls removeObjectAtIndex:0];
+      GetPicture(url, ^(NSData* data, UIImage* picture) {
         if (picture && [data writeToFile:CoverPath(wanted) atomically:YES]) {
+          Trace([NSString stringWithFormat:@"cover of %@: %@", title, url.host]);
           [g_host emulatorGamesChanged];
           finish();
-          return;
+        } else {
+          ask();
         }
-        if ([other hasSuffix:@".png"] && ++links < 4) {
-          [left insertObject:@[ folder, other.lastPathComponent.stringByDeletingPathExtension ] atIndex:0];
+      });
+    } else if (lists.count) {
+      NSString* folder = lists.firstObject;
+      [lists removeObjectAtIndex:0];
+      FindInFolder(folder, title, 3, ^(std::vector<CoverHit> hits) {
+        for (const CoverHit& hit : hits) {
+          if (hit.score >= kSameGame) {
+            [urls addObject:CoverURL(folder, @"Named_Boxarts", hit.name)];
+          }
         }
         ask();
       });
-    }] resume];
+    } else {
+      Trace([@"no cover found for " stringByAppendingString:title]);
+      finish();
+    }
   };
 #pragma clang diagnostic pop
   ask();
@@ -816,15 +955,19 @@ void FetchCovers() {
   RetroEditor* _editor;
   RetroToast* _toast;
   UIButton* _menuButton;
-  UIWindow* _outside;  // on another screen, with only the picture
+  UIView* _outside;  // on a television, for only the picture; Xenith's TV mode gives it
+  UIView* _place;    // the one it is to be in now
+  bool _filled;
   RetroPicture* _upper;  // there, of a console with two screens: the upper one; the phone keeps both
   RetroPen* _pen;
+  RetroKeyboard* _keyboard;  // of a computer
   CADisplayLink* _link;
   bool _pads;            // a controller is connected
   double _held;          // since when LB, RB and Menu are held together
   uint16_t _menuBefore;  // the controller's buttons at the last look, for the menu
   double _repeat;        // when a direction that stays pressed counts again
   double _rumbled;
+  double _shape;  // the picture's, when the pen was last placed: a program may change it
 }
 
 - (void)viewDidLoad {
@@ -842,6 +985,10 @@ void FetchCovers() {
       view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     }
     [self.view addSubview:view];
+  }
+  if (g_machine->desk) {
+    _keyboard = [[RetroKeyboard alloc] initWithFrame:CGRectZero];
+    [self.view addSubview:_keyboard];
   }
   UIButtonConfiguration* look = [UIButtonConfiguration filledButtonConfiguration];
   look.image = [UIImage systemImageNamed:@"line.3.horizontal"];
@@ -868,12 +1015,17 @@ void FetchCovers() {
   [_link invalidate];
   _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
   [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+  [_keyboard becomeFirstResponder];  // for one that is connected
 }
 
 - (void)viewDidDisappear:(BOOL)animated {
   [super viewDidDisappear:animated];
   [_link invalidate];
   _link = nil;
+}
+
+- (void)toggleKeyboard {
+  [_keyboard toggle];
 }
 
 - (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
@@ -899,14 +1051,19 @@ void FetchCovers() {
   _shortcuts.hidden = !skin;
   _triggers.hidden = hidden || _editor;
   bool menu = false;  // in the skin
+  NSMutableArray<NSValue*>* keys = [NSMutableArray array];
   if (skin) {
     _skin.layout = layout;
     [_skin layoutIfNeeded];
+    const CGRect frame = _skin.frameOfSkin;
+    const CGFloat scale = frame.size.width / layout.size.width;
     for (NSDictionary* item in layout.items) {
       menu |= [item[@"keys"] containsObject:@"menu"];
+      const CGRect at = CGRectApplyAffineTransform([item[@"frame"] CGRectValue], CGAffineTransformMakeScale(scale, scale));
+      [keys addObject:[NSValue valueWithCGRect:CGRectOffset(at, frame.origin.x, frame.origin.y)]];
     }
     const CGRect lowest = g_machine->twin && CGRectGetMaxY(_skin.lower) > CGRectGetMaxY(_skin.picture) ? _skin.lower : _skin.picture;
-    [_shortcuts placeUnder:lowest scale:_skin.frameOfSkin.size.width / layout.size.width];
+    [_shortcuts placeUnder:lowest scale:scale around:keys];
   }
   _menuButton.hidden = menu;
   for (UIView* view in @[ _pad, _skin, _shortcuts, _triggers, _menuButton ]) {
@@ -918,11 +1075,13 @@ void FetchCovers() {
     return;
   }
   if (_outside) {
+    [self placePen];
     return;
   }
   if (skin) {
     _picture.room = _skin.picture;
     _picture.stretched = On(@"Stretch");
+    [self placePen];
     return;
   }
   _picture.stretched = On(@"Fill");
@@ -935,6 +1094,19 @@ void FetchCovers() {
     _picture.room = upright ? safe : CGRectMake(safe.origin.x, all.origin.y, safe.size.width, all.size.height);
     _pad.room = safe;
   }
+  [self placePen];
+}
+
+// A computer's picture is touched as with a mouse.
+- (void)placePen {
+  _shape = g_run ? g_run->aspect.load() : 0;
+  CGRect touched = g_machine->desk ? [_picture boxOf:0] : CGRectNull;
+  if (!std::isfinite(touched.origin.x + touched.origin.y + touched.size.width + touched.size.height)) {
+    touched = CGRectNull;  // no picture yet, so no shape either
+  }
+  _pen.frame = CGRectIsNull(touched) ? CGRectZero : touched;
+  _pen.hidden = CGRectIsNull(touched);
+  _skin.open = _pad.open = g_machine->desk ? _pen.frame : CGRectNull;
 }
 
 // Two screens: where the skin has them, or arranged in the room there is. The lower one can be touched.
@@ -972,41 +1144,37 @@ void FetchCovers() {
   FixOption("citra_motion_rotation", kTurned[std::clamp<NSInteger>(way, 0, 4)].UTF8String);
 }
 
-// The picture moves to another screen, when there is one and the player wants it there.
+// The picture goes to Xenith's place on a television, and comes back.
+- (void)showPictureIn:(UIView*)place fill:(bool)fill {
+  _place = place;
+  _filled = fill;
+  [self.view setNeedsLayout];
+  [self.view layoutIfNeeded];
+}
+
 - (void)placeOutside {
-  UIWindowScene* other = nil;
-  for (UIScene* scene in UIApplication.sharedApplication.connectedScenes) {
-    if (On(@"External") && [scene isKindOfClass:UIWindowScene.class] &&
-        [scene.session.role isEqualToString:UIWindowSceneSessionRoleExternalDisplayNonInteractive]) {
-      other = (UIWindowScene*)scene;
-    }
-  }
-  if (other && _outside.windowScene != other) {
-    _outside = [[UIWindow alloc] initWithWindowScene:other];
-    _outside.rootViewController = [UIViewController new];
-    _outside.rootViewController.view.backgroundColor = UIColor.blackColor;
-    _outside.hidden = NO;
-    if (g_machine->twin) {
+  if (_place != _outside) {
+    [_upper removeFromSuperview];
+    _upper = nil;
+    _outside = _place;
+    if (_outside && g_machine->twin) {
       _upper = [[RetroPicture alloc] initWithFrame:_outside.bounds];
-      [_outside.rootViewController.view addSubview:_upper];
-    } else {
-      _picture.frame = _outside.bounds;
-      [_outside.rootViewController.view addSubview:_picture];
+      [_outside addSubview:_upper];
+    } else if (_outside) {
+      [_outside addSubview:_picture];
     }
-  } else if (!other && _outside) {
-    if (_upper) {
-      _upper = nil;
-    } else {
+    if (!_outside || _upper) {
+      if (_picture.superview != self.view) {
+        [self.view insertSubview:_picture atIndex:0];
+      }
       _picture.frame = self.view.bounds;
-      [self.view insertSubview:_picture atIndex:0];
     }
-    _outside.hidden = YES;
-    _outside = nil;
   }
   if (_outside) {
     RetroPicture* there = _upper ?: _picture;
+    there.frame = _outside.bounds;
     there.room = _outside.bounds;
-    there.stretched = On(@"External fill");
+    there.stretched = _filled;
   }
 }
 
@@ -1029,6 +1197,7 @@ void FetchCovers() {
   [_skin letGo];
   [_triggers letGo];
   [_pen letGo];
+  [_keyboard letGo];
 }
 
 - (void)tick {
@@ -1036,14 +1205,20 @@ void FetchCovers() {
     return;
   }
   NSArray<GCExtendedGamepad*>* pads = Pads();
+  if (g_machine->desk && g_run->aspect != _shape) {
+    [self.view setNeedsLayout];
+  }
+  if (const unsigned now = unsigned(std::clamp<NSUInteger>(pads.count, 1, NSUInteger(g_run->machine->players))); now != g_run->controllers) {
+    Later([now] {
+      g_run->controllers = now;
+      UseControllers();
+    });
+  }
   if (_pads != (pads.count > 0)) {
     _pads = pads.count > 0;
     [self letGo];
     [self.view setNeedsLayout];
     [_menu reload];  // which marks a row only for a controller
-  }
-  if ((_outside != nil) != (On(@"External") && UIApplication.sharedApplication.connectedScenes.count > 1)) {
-    [self.view setNeedsLayout];
   }
   [_triggers tick];
   // A stick on the screen is directions too, unless the console has sticks of its own.
@@ -1066,6 +1241,15 @@ void FetchCovers() {
     }
     if (i == 0) {
       mask |= g_touched | leaning;
+    }
+    if (const auto* second = i < pads.count && !g_run->machine->sticks ? SecondPad() : nullptr) {  // the right stick
+      const float x = pads[i].rightThumbstick.xAxis.value, y = pads[i].rightThumbstick.yAxis.value;
+      mask |= (y > 0.5f ? Bit((*second)[0]) : y < -0.5f ? Bit((*second)[1]) : 0) | (x < -0.5f ? Bit((*second)[2]) : x > 0.5f ? Bit((*second)[3]) : 0);
+    }
+    if (!strcmp(g_run->machine->id, "dc")) {  // its triggers feel how far they are pulled
+      const bool own = i < pads.count && !g_menu;
+      g_run->triggers[i * 2] = own && [TargetOf(@"LT") isEqualToString:@"l"] ? int16_t(pads[i].leftTrigger.value * 32767) : int16_t(0);
+      g_run->triggers[i * 2 + 1] = own && [TargetOf(@"RT") isEqualToString:@"r"] ? int16_t(pads[i].rightTrigger.value * 32767) : int16_t(0);
     }
     g_run->pads[i] = g_menu ? 0 : mask;
   }
@@ -1241,7 +1425,13 @@ void FetchCovers() {
   }
   Core* core = ActiveScene() ? LoadCore(kind->id) : nullptr;
   if (!core) {
-    [g_host emulatorGame:game needsAttention:[NSString stringWithFormat:@"The %s emulator could not be started.", kind->name]];
+    [g_host emulatorGame:game needsAttention:Broken(kind->id)
+        ? [NSString stringWithFormat:@"%s stopped in an earlier game. Close Xenith in the app switcher and open it again to use it.", kind->name]
+        : [NSString stringWithFormat:@"The %s emulator could not be started.", kind->name]];
+    return;
+  }
+  if (kind->needs_code && !On(@"JIT")) {
+    [g_host emulatorGame:game needsAttention:[NSString stringWithFormat:@"%s games need JIT: without it they run far too slowly. Turn JIT on in this console's settings.", machine->name]];
     return;
   }
   if (!kind->code_mb || !On(@"JIT") || CodeReady(*kind)) {
@@ -1250,6 +1440,10 @@ void FetchCovers() {
   }
   // Only with a region for the code: a debugger attached for nothing would have to be let go again.
   if (!CodeRoom(*kind) || ![g_host respondsToSelector:@selector(emulatorNeedsJIT:)]) {
+    if (kind->needs_code) {
+      [g_host emulatorGame:game needsAttention:[NSString stringWithFormat:@"%s games need JIT, and there is no memory left for it. Close Xenith completely, open it again, and start this game first.", machine->name]];
+      return;
+    }
     [self start:game jit:NO problem:@"There is no memory for JIT this time, so this game runs without it."];
     return;
   }
@@ -1279,6 +1473,13 @@ void FetchCovers() {
     Trace(ready ? @"JIT is ready" : [@"no JIT: " stringByAppendingString:problem ?: @"its memory was not prepared"]);
     if ([g_host respondsToSelector:@selector(emulatorGame:status:)]) {
       [g_host emulatorGame:game status:nil];
+    }
+    if (!ready && kind->needs_code) {  // it would end Xenith, or crawl
+      g_pending = nil;
+      [g_host emulatorGame:game needsAttention:[NSString stringWithFormat:@"%s games need JIT, and it could not be turned on%@", machine->name,
+                                                                          problem.length ? [@": " stringByAppendingString:problem] : @"."]];
+      [g_host emulatorGameEnded:game];
+      return;
     }
     [self start:game jit:ready problem:ready ? nil : @"JIT could not be turned on, so this game runs without it."];
   }];
@@ -1343,8 +1544,25 @@ static void BringArcadeFiles(NSString* game) {
   FixOption("desmume_screens_layout", "top/bottom");
   FixOption("desmume_screens_gap", "0");
   FixOption("desmume_pointer_type", "touch");
+  FixOption("mupen64plus-alt-map", "True");  // a button for each of the yellow ones
+  FixOption("mupen64plus-rdp-plugin", "parallel");
+  FixOption("mupen64plus-cpucore", jit ? "dynamic_recompiler" : "cached_interpreter");
+  FixOption("mupen64plus-rsp-plugin", jit ? "parallel" : "cxd4");
+#if TARGET_OS_SIMULATOR
+  FixOption("mupen64plus-rdp-plugin", "angrylion");  // its driver lacks what ParaLLEl-RDP needs
+#endif
+  FixOption("reicast_upnp", "disabled");  // nobody asked for the router to be opened
+  FixOption("reicast_dcnet", "disabled");
+  FixOption("reicast_per_content_vmus", "All VMUs");  // each game its own memory cards
+  FixOption("dosbox_pure_cpu_core", jit ? "auto" : "normal");
+  FixOption("dosbox_pure_savestate", "on");
+  FixOption("scummvm_pointer_device", "pointer");  // the finger on the picture; the pad moves the arrow too
+  FixOption("scummvm_resume_autosave", "enabled");  // it has no save states: the next start goes on there
+  FixOption("wswan_rotate_keymap", "disabled");  // PollPads turns the buttons
+  FixOption("vb_right_analog_to_digital", "disabled");
   PreparePalette();
   g_run = new Running;
+  g_run->controllers = unsigned(std::clamp<NSUInteger>(Pads().count, 1, NSUInteger(machine->players)));
   g_run->path = [game copy];
   g_run->machine = machine;
   g_run->kind = kind;
@@ -1354,11 +1572,13 @@ static void BringArcadeFiles(NSString* game) {
   g_run->analog = !strcmp(machine->id, "ps1") && On(@"Analog");
   if (!strcmp(machine->id, "arcade")) {
     BringArcadeFiles(game);
+  } else if (!strcmp(machine->id, "scummvm")) {
+    BringScummFiles();
   }
-  g_run->system_folder = SystemFolder(*machine).fileSystemRepresentation;
+  g_run->system_folder = CorePath(SystemFolder(*machine), core);
   // A core that saves by itself names the file as SavePath does.
-  g_run->core_saves = (kind->saves != CoreKind::kHere ? Folder(Folder(g_documents, @"Saves"), @(machine->id))
-                                          : Folder(g_library, @"Core Saves")).fileSystemRepresentation;
+  g_run->core_saves = CorePath(kind->saves != CoreKind::kHere ? Folder(Folder(g_documents, @"Saves"), @(machine->id))
+                                                              : Folder(g_library, @"Core Saves"), core);
   ApplyOptions();
   ApplySpeed();
   ApplyCheats();
@@ -1394,11 +1614,24 @@ static void BringArcadeFiles(NSString* game) {
   } else if (g_run) {
     g_run->quit = true;
     Later([] {});
+    WatchEnd();
   }
 }
 
 + (BOOL)isRunning {
   return g_run != nullptr || g_pending;
+}
+
++ (void)showPictureIn:(UIView*)place fill:(BOOL)fill {
+  [g_screen showPictureIn:place fill:fill];
+}
+
++ (void)openMenu {
+  [g_screen openMenu];
+}
+
++ (void)takePicture:(void (^)(UIImage*))done {
+  done(g_run ? PictureNow(4) : nil);
 }
 
 + (UIInterfaceOrientationMask)orientations {
@@ -1483,7 +1716,7 @@ static void BringArcadeFiles(NSString* game) {
         [games addObject:@{@"path" : path, @"title" : TitleOf(path), @"console" : @(machine->id)}];
       }
     }
-    for (NSString* console in @[ @"ps1", @"pce", @"arcade" ]) {  // discs and sets, each console's in its own folder
+    for (NSString* console in @[ @"ps1", @"pce", @"dc", @"saturn", @"arcade", @"dos", @"scummvm" ]) {  // discs, sets and programs, each console's in its own folder
       NSString* own = [folder stringByAppendingPathComponent:console];
       const bool arcade = [console isEqualToString:@"arcade"];
       for (NSString* name in [[NSFileManager.defaultManager contentsOfDirectoryAtPath:own error:nil]
@@ -1497,7 +1730,7 @@ static void BringArcadeFiles(NSString* game) {
           const ArcadeSet* set = ArcadeNamed(name);
           path = inside || (set && set->system) || ![@[ @"zip", @"7z" ] containsObject:name.pathExtension.lowercaseString] ? nil : path;
         } else {
-          path = inside ? LaunchFile(path) : IsDisc(path) ? path : nil;
+          path = inside ? LaunchFile(path) : IsDisc(path) || IsProgramZip(path) ? path : nil;
         }
         if (path) {
           NSUInteger discs = 1;
@@ -1523,7 +1756,7 @@ static void BringArcadeFiles(NSString* game) {
   UIImage* picture = nil;
   for (NSDictionary* each in g_games) {
     if (!wide && [each[@"path"] isEqualToString:game]) {
-      picture = [UIImage imageWithContentsOfFile:CoverPath(each)];
+      picture = WithoutSpine(each[@"console"], [UIImage imageWithContentsOfFile:CoverPath(each)]);
     }
   }
   dispatch_async(dispatch_get_main_queue(), ^{ done(picture); });
@@ -1531,11 +1764,12 @@ static void BringArcadeFiles(NSString* game) {
 
 + (BOOL)takesFile:(NSURL*)file {
   const BOOL reading = [file startAccessingSecurityScopedResource];
-  BOOL takes = NO;
-  for (NSURL* each in FilesAt(file)) {
+  BOOL takes = TakesFolder(file);
+  NSString* ending = nil;
+  for (NSURL* each in takes ? @[] : FilesAt(file)) {
     @autoreleasepool {
       NSData* data = [NSData dataWithContentsOfURL:each options:NSDataReadingMappedAlways error:nil];
-      takes = data && (IsZip(each) ? !GamesInZip(data).empty() : IsGame(each.lastPathComponent, data) || MegaDrive(each.lastPathComponent, data));
+      takes = data && (IsZip(each) ? !GamesInZip(data).empty() : IsGame(each.lastPathComponent, data) || Plain(each.lastPathComponent, data, &ending));
       takes = takes || TakesFile(each);
     }
     if (takes) {
@@ -1567,9 +1801,12 @@ static void BringArcadeFiles(NSString* game) {
     NSArray<NSURL*>* const whole_disc = files;
     void (^tell)(double) = ^(double share) { dispatch_async(dispatch_get_main_queue(), ^{ progress(share); }); };
     Import import;
+    if (ImportProgram(file, import, tell)) {  // a folder or .zip that is one game
+      files = @[];
+    }
     for (NSURL* each in files) {  // discs in a .zip: unpacked, then taken as from a folder
       @autoreleasepool {
-        if (!IsZip(each) || ArcadeNamed(each.path)) {
+        if (!IsZip(each) || IsArcade(each.path) || IsProgramZip(each.path)) {
           continue;
         }
         NSData* zip = [NSData dataWithContentsOfURL:each options:NSDataReadingMappedAlways error:nil];
@@ -1585,7 +1822,7 @@ static void BringArcadeFiles(NSString* game) {
         }
         for (const Packed& packed : FilesInZip(zip)) {
           NSString* name = packed.name.lastPathComponent;
-          if ([name hasPrefix:@"."] || [packed.name hasPrefix:@"__MACOSX"] || !(MayBeOurs(name) || [@[ @"sub", @"wav" ] containsObject:name.pathExtension.lowercaseString])) {
+          if ([name hasPrefix:@"."] || [packed.name hasPrefix:@"__MACOSX"] || !(MayBeOurs(name) || [@[ @"sub", @"wav", @"raw", @"ogg", @"mp3", @"flac" ] containsObject:name.pathExtension.lowercaseString])) {
             continue;
           }
           NSString* path = [unpacked stringByAppendingPathComponent:name];
@@ -1598,7 +1835,7 @@ static void BringArcadeFiles(NSString* game) {
           ImportOthers(inside, import, ^(double share) { tell(0.9 + share * 0.1); });
         }
         if (!whole || import.added + import.problems.count == before) {
-          [problems addObject:[NSString stringWithFormat:whole ? @"%@ holds no PlayStation or PC Engine disc." : @"%@ could not be unpacked. It may be damaged, or there is no room for it.",
+          [problems addObject:[NSString stringWithFormat:whole ? @"%@ holds no disc of a console Xenith has." : @"%@ could not be unpacked. It may be damaged, or there is no room for it.",
                                                          each.lastPathComponent]];
         }
         [manager removeItemAtPath:unpacked error:nil];
@@ -1622,7 +1859,7 @@ static void BringArcadeFiles(NSString* game) {
       NSString* target = [folder stringByAppendingPathComponent:name];
       NSError* error = nil;
       if ([manager fileExistsAtPath:target]) {
-        const bool same = [manager contentsEqualAtPath:aside andPath:target];
+        const bool same = SameFile(aside, target, ^(double share) { tell((double(looked) + share) / double(MAX(files.count, NSUInteger(1)))); });
         [manager removeItemAtPath:aside error:nil];
         if (!same) {
           [problems addObject:[NSString stringWithFormat:@"Another game is already called %@. Rename the file first.", name]];
@@ -1640,6 +1877,7 @@ static void BringArcadeFiles(NSString* game) {
       @autoreleasepool {
         NSError* error = nil;
         NSData* data = [NSData dataWithContentsOfURL:each options:NSDataReadingMappedAlways error:&error];
+        NSString* ending = nil;
         if (!data) {
           [problems addObject:[NSString stringWithFormat:@"%@: %@", each.lastPathComponent, error.localizedDescription ?: @"could not be read."]];
         } else if (IsZip(each)) {
@@ -1647,9 +1885,10 @@ static void BringArcadeFiles(NSString* game) {
             NSString* path = aside();
             const bool unpacked = UnpackTo(data, packed, path);
             if (!MachineFor(packed.name)) {
-              NSData* plain = MegaDrive(packed.name, Unpack(data, packed));
+              NSString* ending = nil;
+              NSData* plain = Plain(packed.name, Unpack(data, packed), &ending);
               if (unpacked && [plain writeToFile:path atomically:YES]) {
-                keep([packed.name.stringByDeletingPathExtension stringByAppendingPathExtension:@"md"], path);
+                keep([packed.name.stringByDeletingPathExtension stringByAppendingPathExtension:ending], path);
               } else {
                 [manager removeItemAtPath:path error:nil];
               }
@@ -1660,10 +1899,10 @@ static void BringArcadeFiles(NSString* game) {
               [problems addObject:[NSString stringWithFormat:@"%@ in the .zip is damaged or not a game.", packed.name]];
             }
           }
-        } else if (NSData* plain = MegaDrive(each.lastPathComponent, data)) {
+        } else if (NSData* plain = Plain(each.lastPathComponent, data, &ending)) {
           NSString* path = aside();
           if ([plain writeToFile:path atomically:YES]) {
-            keep([each.lastPathComponent.stringByDeletingPathExtension stringByAppendingPathExtension:@"md"], path);
+            keep([each.lastPathComponent.stringByDeletingPathExtension stringByAppendingPathExtension:ending], path);
           } else {
             [problems addObject:[NSString stringWithFormat:@"%@ could not be copied. Is there room for it?", each.lastPathComponent]];
           }
@@ -1681,7 +1920,7 @@ static void BringArcadeFiles(NSString* game) {
       }
     }
     if (!added && !problems.count) {
-      [problems addObject:@"There is no game in it for the small consoles, the PlayStation or arcade machines."];
+      [problems addObject:@"There is no game in it for the retro consoles, arcade machines or DOS."];
     }
     BOOL is_folder = NO;
     [NSFileManager.defaultManager fileExistsAtPath:file.path isDirectory:&is_folder];

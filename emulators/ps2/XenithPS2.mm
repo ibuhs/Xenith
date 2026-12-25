@@ -42,6 +42,8 @@
 @property(class, readonly) NSString* jitStatus;
 + (void)suppressAutomaticGameStartup;
 + (void)showMenuTab:(NSInteger)tab;
++ (void)showPictureIn:(nullable UIView*)place;
++ (void)openGameMenu;
 + (NSArray<NSDictionary*>*)games;
 + (nullable UIViewController*)gameSettings:(NSString*)path done:(void (^)(void))done;
 + (void)refreshLibrary;
@@ -418,6 +420,15 @@ NSString* BootName(NSString* path) {
     [g_window.rootViewController dismissViewControllerAnimated:NO completion:nil];
     EndGame();
   }
+}
+
+// TV mode. The shape is ARMSX2's own Aspect Ratio setting, so `fill` changes nothing here.
++ (void)showPictureIn:(UIView*)place fill:(BOOL)fill {
+  [XenithPS2Pages showPictureIn:place];
+}
+
++ (void)openMenu {
+  [XenithPS2Pages openGameMenu];
 }
 
 + (BOOL)isRunning {

@@ -1,4 +1,5 @@
 #import "app_page.h"
+#import "edition.h"
 
 #include <algorithm>
 #include <dlfcn.h>
@@ -124,8 +125,8 @@ UIInterfaceOrientationMask Orientations(id, SEL, UIApplication*, UIWindow*) {
 // iOS asks the app delegate, whose class is SDL's and has no answer of its own. iOS notes what a delegate
 // can answer when the app starts, so this has to come before that.
 __attribute__((constructor)) void AnswerForOrientations() {
-#if XENITH_PREVIEW
-  Class delegate = objc_getClass("PreviewApp");
+#if !XENITH_NATIVE
+  Class delegate = objc_getClass("XenithApp");
 #else
   Class delegate = objc_getClass("SDLUIKitDelegate");
 #endif

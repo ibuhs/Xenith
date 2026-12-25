@@ -394,6 +394,14 @@ def picture(source: Path) -> None:
 
 
 def app(source: Path) -> None:
+    # The view with nothing but the game's picture in it, for Xenith's gallery.
+    change(source, f"{APP}/Common/Emulation/EmulationCoordinator.h",
+           ("- (void)registerExternalDisplayView:(UIView*)externalView;\n",
+            "- (void)registerExternalDisplayView:(UIView*)externalView;\n- (UIView*)xenithPicture;  // Xenith\n"))
+    change(source, f"{APP}/Common/Emulation/EmulationCoordinator.mm",
+           ("- (void)registerExternalDisplayView:(UIView*)externalView {\n",
+            "- (UIView*)xenithPicture {  // Xenith\n  return _mtkView;\n}\n\n"
+            "- (void)registerExternalDisplayView:(UIView*)externalView {\n"))
     # Its folder: the part's, in Xenith's Documents (Documents/Emulators/GameCube and Wii).
     change(source, f"{APP}/Common/UserFolderUtil.swift",
            ("#if NONJAILBROKEN || TROLLSTORE\n    return NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true)[0]\n",
@@ -458,6 +466,21 @@ def app(source: Path) -> None:
             "  @IBAction func unwindToSettings( _ seg: UIStoryboardSegue) {}\n"))
 
     screen(source)
+    # The skins of Xenith (XenithWiiUpright.h) show which way the pad is pressed; the pad itself is one picture.
+    change(source, "Source/iOS/App/DolphiniOS/UI/Emulation/TouchController/TCDirectionalPad.swift",
+           ("  var port: Int = 0\n",
+            "  @objc var xenithKeys: [UIControl] = []  // Xenith: up, down, left, right, while it wears a skin\n\n  var port: Int = 0\n"),
+           ("    // Send button values\n",
+            "    for (key, press) in zip(xenithKeys, buttonPresses)  // Xenith\n    {\n      key.isHighlighted = press\n    }\n\n"
+            "    // Send button values\n"))
+    # They draw a stick smaller, or elsewhere, on a short screen: it counts from its own middle, not its place in the pad.
+    change(source, "Source/iOS/App/DolphiniOS/UI/Emulation/TouchController/TCJoystick.swift",
+           ("      // Reset to center\n      point = self.convert(self.center, from: self.superview)\n",
+            "      // Reset to center\n      point = CGPoint(x: self.bounds.midX, y: self.bounds.midY)  // Xenith\n"),
+           ("      let joystickCenter = self.convert(self.center, from: self.superview)\n",
+            "      let joystickCenter = CGPoint(x: self.bounds.midX, y: self.bounds.midY)  // Xenith\n"),
+           ("      let maxDistance = self.frame.width / 3\n",
+            "      let maxDistance = self.bounds.width / 3  // Xenith\n"))
     project(source)
 
     # Everywhere in its own code: the part's settings and bundle.
@@ -567,8 +590,8 @@ def main() -> None:
     app(source)
     for name in sorted(CHANGED):
         write(out / name, noted(name, TEXTS[name]))
-    write(out / f"{APP}/Common/Xenith/XenithWiiPages.mm",
-          (Path(__file__).parent / "XenithWiiPages.mm").read_text(encoding="utf-8"))
+    for name in ("XenithWiiPages.mm", "XenithWiiUpright.h"):
+        write(out / f"{APP}/Common/Xenith/{name}", (Path(__file__).parent / name).read_text(encoding="utf-8"))
     print(f"stage.py: {len(CHANGED)} files changed")
 
 

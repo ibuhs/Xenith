@@ -269,6 +269,21 @@ public final class XenithMeloNX: NSObject, XenithEmulatorPart {
 
     @objc public static func isRunning() -> Bool { game != nil }
 
+    // The gallery and TV mode: MeloNX's one Metal view, which its renderer follows wherever it is.
+    @objc public static func pictureView() -> UIView? {
+        guard game != nil, shown, let view = Ryujinx.emulationView, view.window != nil else { return nil }
+        return view
+    }
+
+    @objc public static func pictureViewChanged() {
+        if let view = Ryujinx.emulationView { Ryujinx.setViewSize(view.bounds) }
+    }
+
+    @objc public static func pictureShape() -> CGFloat {
+        let size = targetSize(in: CGSize(width: 10_000, height: 1_000), aspectRatio: RyujinxController.shared.currentSettings.aspectRatio)
+        return size.width == 10_000 ? 0 : size.width / size.height
+    }
+
     @objc public static func orientations() -> UIInterfaceOrientationMask {
         game == nil ? [] : AppDelegate.orientationLock
     }
@@ -674,12 +689,13 @@ public final class XenithMeloNX: NSObject, XenithEmulatorPart {
 /// MeloNX's game screen, as its ContentView shows it while a game runs.
 struct XenithMeloNXGameScreen: View {
     @EnvironmentObject var ryujinxController: RyujinxController
+    @ObservedObject private var screen = XenithMeloNXScreen.shared
 
     var body: some View {
         switch ryujinxController.isRunning {
         case .started(let game, .none):
             EmulationView(game: game)
-                .overlay(alignment: .leading) { XenithMeloNXLibraryTab() }
+                .overlay(alignment: .leading) { XenithMeloNXLibraryTab().offset(y: screen.tabShift) }
         default:
             Color.black.ignoresSafeArea()
         }

@@ -14,6 +14,7 @@
 #include <map>
 
 #import "app_page.h"
+#import "continue_row.h"
 #import "dialogs.h"
 #import "host.h"
 
@@ -159,6 +160,7 @@ __attribute__((constructor)) static void AskForMetalFigures() {
   }
 }
 - (void)switchGameEnded:(NSString*)titleID {
+  xenith::KeepPictureOfRunningGame("ended");
   SetAppOrientations(nullptr);
   g_running = false;
   for (size_t i = 0; i < kSignals.size(); ++i) {

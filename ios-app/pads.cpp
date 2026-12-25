@@ -1,6 +1,7 @@
 #include "pads.h"
+#include "edition.h"
 
-#if !XENITH_PREVIEW
+#if XENITH_NATIVE
 #include <SDL3/SDL.h>
 #include <rex/settings_registry.h>
 
@@ -324,11 +325,15 @@ void MakePlayer(unsigned id, size_t player) {
 
 }  // namespace xenith
 
-#else  // the simulator's library, which has no games and no SDL
+#else  // no native games and no SDL
 
 namespace xenith {
 static PadsSetup g_setup;
+#if XENITH_PREVIEW
 static std::vector<PadName> g_shown{{1, "Xbox Wireless Controller"}, {2, "DualSense Wireless Controller"}};
+#else
+static std::vector<PadName> g_shown;
+#endif
 void StartPads(PadsSetup setup) { g_setup = std::move(setup); }
 void StopPads() {}
 void SetPadRules(const PadRules&) {}

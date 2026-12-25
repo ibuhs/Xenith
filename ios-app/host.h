@@ -8,6 +8,10 @@
 
 #include "importer.h"
 
+// What the games' libraries and the parts ask the app for; they find it by name (game-host/prefix.h).
+@interface XenithHost : NSObject
+@end
+
 namespace xenith {
 
 // <Documents>, and <Documents>/Games where every game has its folder.
@@ -18,14 +22,14 @@ const std::vector<Game>& Games();
 // Streaming apps that have a tile next to the games.
 const std::vector<Game>& Apps();
 
-// An upright iPhone Duo shows the game in its upper half and the gamepad in the lower one. Other
-// phones are too narrow for that, so games keep them lying.
+// An upright screen shows the game above and the gamepad below it.
 bool UprightGames();
 bool UprightPlay();  // the setting for it (settings.mm)
 // The shape of the picture there: 0 Fit, 1 Fill, 2 Zoom.
 NSInteger UprightPicture();
 void SetUprightPicture(NSInteger shape);
 bool IsDuo();
+bool TallPhone();  // much taller than wide: every iPhone but the Duo
 
 // The settings a game keeps for itself.
 NSUserDefaults* GameDefaults(const Game& game);
@@ -45,6 +49,8 @@ std::string PlayGame(const Game& game);
 
 // Around a game: its play time, the log, and the note that finds a crash at the next start.
 bool GameIsRunning();
+std::string RunningGameId();  // native, Switch or emulated; empty without one
+double SessionSeconds();      // since it started
 void BeginSession(const Game& game);
 void EndSession(const std::string& result);
 

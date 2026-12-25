@@ -155,6 +155,45 @@ class DiscImage {
     return text;
   }
 
+  // Where the last file of the image ends, which a whole image reaches. 0 when a table cannot be read.
+  uint64_t End() const {
+    uint64_t end = 0;
+    std::vector<Entry> open{*root_};
+    for (size_t seen = 0; !open.empty() && seen < 20'000; ++seen) {
+      const Entry directory = open.back();
+      open.pop_back();
+      end = std::max(end, directory.offset + directory.size);
+      if (directory.size == 0 || directory.size > (32u << 20)) {
+        continue;
+      }
+      const auto table = file_.Read(directory.offset, size_t(directory.size));
+      std::vector<uint32_t> pending{0};
+      std::set<uint32_t> visited;
+      while (!pending.empty()) {
+        const uint32_t at = pending.back();
+        pending.pop_back();
+        if (at + 14 > table.size() || !visited.insert(at).second) {
+          continue;
+        }
+        const uint32_t left = Little16(&table[at]), right = Little16(&table[at + 2]);
+        if (left == 0xFFFF) {  // filler up to the next sector
+          if (at % kSector) {
+            pending.push_back(uint32_t((at / kSector + 1) * kSector));
+          }
+          continue;
+        }
+        const Entry entry{partition_ + uint64_t(Little32(&table[at + 4])) * kSector, Little32(&table[at + 8]), (table[at + 12] & 0x10) != 0};
+        entry.directory ? open.push_back(entry) : void(end = std::max(end, entry.offset + entry.size));
+        for (const uint32_t child : {left, right}) {
+          if (child) {
+            pending.push_back(child * 4);
+          }
+        }
+      }
+    }
+    return end;
+  }
+
  private:
   static constexpr uint64_t kSector = 2048;
 

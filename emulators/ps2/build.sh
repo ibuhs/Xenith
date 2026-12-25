@@ -19,11 +19,14 @@ python3 "$HERE/stage.py" "$SOURCE" "$WORK/source"
 
 # ARMSX2's own app, as its scripts build it, without its JIT pairing, tunnel and helper: Xenith's are used. Its
 # core is built with Ninja in source/platforms/ios/build/core-device by the Xcode project.
-if [ ! -d "$BUILD/ARMSX2iOS.xcodeproj" ]; then
+# Again when a Swift file was added or removed, as the project lists them.
+files=$(cd "$WORK/source/platforms/ios/Swift" && find . -name '*.swift' | sort)
+if [ ! -d "$BUILD/ARMSX2iOS.xcodeproj" ] || [ "$files" != "$(cat "$WORK/swift-files.txt" 2>/dev/null)" ]; then
   cmake -S "$WORK/source/platforms/ios" -B "$BUILD" -G Xcode \
     -DCMAKE_SYSTEM_NAME=iOS -DARMSX2_REAL_DEVICE=ON -DARMSX2_DEVELOPER_CONNECTION=OFF \
     -DARMSX2_BUNDLE_IDENTIFIER=org.xenith.ios -DARMSX2_DISPLAY_NAME=Xenith \
     > "$WORK/configure.log" 2>&1 || { tail -30 "$WORK/configure.log"; exit 1; }
+  printf '%s\n' "$files" > "$WORK/swift-files.txt"
 fi
 xcodebuild -project "$BUILD/ARMSX2iOS.xcodeproj" -scheme ARMSX2iOS -configuration Release -sdk iphoneos \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > "$WORK/build.log" 2>&1 ||

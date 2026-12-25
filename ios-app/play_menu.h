@@ -16,4 +16,8 @@ void EndPlay();
 // Over the running game: from its settings, or with LB, RB and Menu held on a controller.
 void OpenPlayMenu();
 
+// The game's own picture, without anything over it, as a PNG. False when no native game runs or its driver cannot;
+// else `done` follows on the main thread.
+bool SaveDriverPicture(NSString* file, void (^done)(bool written));
+
 }  // namespace xenith

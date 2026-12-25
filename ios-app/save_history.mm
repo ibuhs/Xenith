@@ -1,15 +1,19 @@
 #import "save_history.h"
 
+#include <map>
 #include <sys/stat.h>
 
 #include <algorithm>
 #include <format>
+#include <functional>
 #include <system_error>
 
+#import "backup.h"
+#import "cloud_sync.h"
 #import "dialogs.h"
 #import "emulators.h"
 #import "host.h"
-#include "save_sync_step.h"
+#include "sync_rules.h"
 #import "style.h"
 
 namespace xenith {
@@ -21,20 +25,43 @@ NSNotificationName const SavesSynced = @"XenithSavesSynced";
 namespace {
 
 NSString* const kAutomatic = @"SaveHistoryOff";  // set when the player turned it off
-NSString* const kFolder = @"SaveSyncFolder";     // a bookmark
-NSString* const kFolderName = @"SaveSyncFolderName";
-NSString* const kFolderInside = @"Xenith Saves";
 constexpr size_t kKept = 5;
 constexpr uint64_t kKeptBytes = 100u << 20;  // of one game; the newest always stays
 
 struct Waiting {
   SaveUnit unit;
-  bool choose = false;  // both sides changed
-  NSString* from = nil;
+  NSString* from = nil;    // the other device's name
+  NSString* device = nil;  // and its folder
   NSString* print = nil;
 };
 
+// Who syncs, as last seen. Main thread.
+struct Meeting {
+  CloudKind kind = CloudKind::None;
+  NSArray<NSDictionary*>* devices = @[];  // {id, name}
+  NSString* main = @"";                   // id, empty when none was chosen
+  NSString* main_name = @"";
+};
+Meeting g_meeting;
+
 std::vector<Waiting> g_waiting;  // main thread
+
+// What was chosen for one of them. It stays listed, in its place, with what became of it: a list that closes up puts the
+// next game under the finger. Main thread.
+struct Choice {
+  bool take = false, working = true;
+};
+std::map<std::string, Choice> g_choices;
+std::string ChoiceKey(const Waiting& one) { return one.unit.id + " " + one.device.UTF8String; }
+
+// Those settled are no longer listed.
+void ForgetSettled() {
+  std::erase_if(g_waiting, [](const Waiting& one) {
+    const auto found = g_choices.find(ChoiceKey(one));
+    return found != g_choices.end() && !found->second.working;
+  });
+  std::erase_if(g_choices, [](const auto& choice) { return !choice.second.working; });
+}
 NSString* g_state = nil;         // main thread
 bool g_syncing = false;          // main thread
 
@@ -135,152 +162,162 @@ std::string Keep(const SaveUnit& unit) {
   return {};
 }
 
-NSString* DeviceName() {
-  static NSString* const own = IsDuo() ? @"iPhone Duo" : UIDevice.currentDevice.name;
-  return own;
-}
-
-NSString* DeviceID() {
-  NSString* known = [Defaults() stringForKey:@"SaveSyncDevice"];
-  if (!known) {
-    known = NSUUID.UUID.UUIDString;
-    [Defaults() setObject:known forKey:@"SaveSyncDevice"];
-  }
-  return known;
-}
-
-NSURL* OpenFolder() {
-  NSData* bookmark = [Defaults() dataForKey:kFolder];
-  BOOL stale = NO;
-  NSURL* url = bookmark ? [NSURL URLByResolvingBookmarkData:bookmark options:NSURLBookmarkResolutionWithoutUI relativeToURL:nil
-                                        bookmarkDataIsStale:&stale error:nil] : nil;
-  if (!url || ![url startAccessingSecurityScopedResource]) {
-    return nil;
-  }
-  if (stale) {
-    if (NSData* fresh = [url bookmarkDataWithOptions:0 includingResourceValuesForKeys:nil relativeToURL:nil error:nil]) {
-      [Defaults() setObject:fresh forKey:kFolder];
-    }
-  }
-  return url;
-}
-
-// With the file coordinator, which fetches a file that is only in the cloud and waits for one being written.
-std::string CopyFile(NSURL* from, NSURL* to) {
-  NSError* error = nil;
-  __block NSError* failed = nil;
-  [[NSFileCoordinator new] coordinateReadingItemAtURL:from options:0 writingItemAtURL:to
-                                              options:NSFileCoordinatorWritingForReplacing error:&error
-                                           byAccessor:^(NSURL* source, NSURL* target) {
-    NSFileManager* files = NSFileManager.defaultManager;
-    NSURL* part = [target URLByAppendingPathExtension:@"part"];
-    [files removeItemAtURL:part error:nil];
-    NSError* problem = nil;
-    if (![files copyItemAtURL:source toURL:part error:&problem] || rename(part.fileSystemRepresentation, target.fileSystemRepresentation) != 0) {
-      failed = problem ?: [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil];
-      [files removeItemAtURL:part error:nil];
-    }
-  }];
-  error = error ?: failed;
-  return error ? error.localizedDescription.UTF8String : "";
-}
-
-NSURL* FileIn(NSURL* folder, const SaveUnit& unit, NSString* ending) {
-  return [[folder URLByAppendingPathComponent:kFolderInside isDirectory:YES]
+NSURL* FileOf(const Cloud& cloud, NSString* device, const SaveUnit& unit, NSString* ending) {
+  return [[[cloud.root URLByAppendingPathComponent:device] URLByAppendingPathComponent:@"Saves"]
       URLByAppendingPathComponent:[Str(unit.id) stringByAppendingString:ending]];
 }
 
-// The note beside a backup in the folder. `unreadable` when there is one that could not be read now.
-NSDictionary* Note(NSURL* folder, const SaveUnit& unit, bool& unreadable) {
-  __block NSData* data = nil;
-  NSURL* file = FileIn(folder, unit, @".json");
-  NSError* error = nil;
-  __block NSError* failed = nil;
-  [[NSFileCoordinator new] coordinateReadingItemAtURL:file options:0 error:&error byAccessor:^(NSURL* ready) {
-    NSError* problem = nil;
-    data = [NSData dataWithContentsOfURL:ready options:0 error:&problem];
-    failed = problem;
-  }];
-  error = error ?: failed;
-  const bool missing = [error.domain isEqual:NSCocoaErrorDomain] && (error.code == NSFileReadNoSuchFileError || error.code == NSFileNoSuchFileError);
-  NSDictionary* note = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-  if (![note isKindOfClass:NSDictionary.class] || Text(note[@"print"]).empty()) {
-    unreadable = !missing;
+NSDictionary* ReadJSON(NSURL* file, bool& unreadable) {
+  NSData* data = ReadCoordinated(file, unreadable);
+  NSDictionary* value = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+  if (data && ![value isKindOfClass:NSDictionary.class]) {
+    unreadable = true;
     return nil;
   }
-  return note;
+  return value;
 }
 
-std::string Send(NSURL* folder, const SaveUnit& unit, const std::string& print) {
+std::string WriteJSON(NSDictionary* value, NSURL* file) {
+  return WriteCoordinated([NSJSONSerialization dataWithJSONObject:value options:0 error:nil], file);
+}
+
+// Puts this device's saves into its own folder of the cloud.
+std::string Publish(const Cloud& cloud, const SaveUnit& unit, const std::string& print) {
   const fs::path packed = fs::path(NSTemporaryDirectory().fileSystemRepresentation) / ("send-" + unit.id + ".zip");
-  const fs::path note = fs::path(packed).replace_extension(".json");
   int count = 0;
   std::string problem = WriteBackup(packed, {unit}, false, count);
+  if (problem.empty() && Fingerprint(unit) != print) {
+    problem = "Its saves changed meanwhile.";
+  }
   if (problem.empty() && count) {
-    NSData* data = [NSJSONSerialization dataWithJSONObject:@{
-      @"print" : Str(print), @"device" : DeviceName(), @"deviceID" : DeviceID(), @"title" : Str(unit.title),
-      @"date" : @(NSDate.date.timeIntervalSince1970)} options:0 error:nil];
-    [data writeToFile:Str(note.string()) atomically:YES];
-    [NSFileManager.defaultManager createDirectoryAtURL:[folder URLByAppendingPathComponent:kFolderInside isDirectory:YES]
-                           withIntermediateDirectories:YES attributes:nil error:nil];
     // The note last: it says that the file beside it is complete.
-    problem = CopyFile([NSURL fileURLWithPath:Str(packed.string())], FileIn(folder, unit, @".zip"));
+    problem = CopyCoordinated([NSURL fileURLWithPath:Str(packed.string())], FileOf(cloud, DeviceID(), unit, @".zip"));
     if (problem.empty()) {
-      problem = CopyFile([NSURL fileURLWithPath:Str(note.string())], FileIn(folder, unit, @".json"));
+      problem = WriteJSON(@{@"print" : Str(print), @"title" : Str(unit.title), @"date" : @(NSDate.date.timeIntervalSince1970)},
+                          FileOf(cloud, DeviceID(), unit, @".json"));
     }
   }
   std::error_code ec;
   fs::remove(packed, ec);
-  fs::remove(note, ec);
   if (problem.empty()) {
-    [Defaults() setObject:Str(print) forKey:Key("SaveSyncAgreed", unit)];
+    [Defaults() setObject:Str(print) forKey:Key("CloudSent", unit)];
   }
   return problem;
+}
+
+// The saves this device offered are no longer its own: it follows the main one again. The file stays.
+std::string Withdraw(const Cloud& cloud, const SaveUnit& unit) {
+  NSString* sent = [Defaults() stringForKey:Key("CloudSent", unit)];
+  if (!sent) {
+    return {};
+  }
+  const std::string problem = WriteJSON(@{@"print" : sent, @"title" : Str(unit.title), @"withdrawn" : @YES}, FileOf(cloud, DeviceID(), unit, @".json"));
+  if (problem.empty()) {
+    [Defaults() removeObjectForKey:Key("CloudSent", unit)];
+  }
+  return problem;
+}
+
+// Fetches another device's saves and checks that they are the ones `print` stands for. `copy` is the caller's to delete.
+std::string Fetch(const Cloud& cloud, NSString* device, const SaveUnit& unit, fs::path& copy) {
+  copy = fs::path(NSTemporaryDirectory().fileSystemRepresentation) / ("take-" + unit.id + ".zip");
+  return CopyCoordinated(FileOf(cloud, device, unit, @".zip"), [NSURL fileURLWithPath:Str(copy.string())]);
 }
 
 void Tell() { [NSNotificationCenter.defaultCenter postNotificationName:SavesSynced object:nil]; }
 
 bool Playing() { return EmulatedGameRunning() || GameIsRunning(); }
 
-// Takes the folder's saves, or keeps the ones here and sends them. Main thread.
+// Runs `act` on the main thread unless a game is running: none can start meanwhile.
+bool WhileIdle(const std::function<void()>& act) {
+  __block bool idle = false;
+  const std::function<void()>* const run = &act;
+  dispatch_sync(dispatch_get_main_queue(), ^{
+    idle = !Playing();
+    if (idle) {
+      (*run)();
+    }
+  });
+  return idle;
+}
+
+// On the queue. Puts another device's saves in place of the ones here, which `here` stands for and which go into the
+// history first. Nothing happens when a game is running or was played meanwhile.
+std::string Take(const Cloud& cloud, NSString* device, const SaveUnit& unit, const std::string& here, const std::string& print) {
+  fs::path copy;
+  std::string problem = Keep(unit);
+  if (problem.empty()) {
+    problem = Fetch(cloud, device, unit, copy);
+  }
+  if (problem.empty() && !WhileIdle([&] {
+        if (Fingerprint(unit) != here) {
+          problem = "Its saves changed meanwhile.";
+          return;
+        }
+        problem = RestoreUnit(copy, unit);
+        // The file and its note can be from two moments, with a cloud between them: only equal contents are settled.
+        if (problem.empty() && Fingerprint(unit) == print) {
+          [Defaults() setObject:Str(print) forKey:Key("CloudAgreed", unit)];
+        }
+      })) {
+    problem = "A game is running.";
+  }
+  std::error_code ec;
+  fs::remove(copy, ec);
+  return problem;
+}
+
+// Takes the other device's saves, or keeps the ones here. Main thread.
 void Decide(const Waiting& waiting, bool take, void (^done)(NSString* problem)) {
   const Waiting one = waiting;
+  const std::string key = ChoiceKey(one);
+  if (g_choices.contains(key)) {
+    return;  // tapped again
+  }
+  g_choices[key] = {.take = take};
+  Tell();
+  const bool main = [g_meeting.main isEqual:DeviceID()];
   dispatch_async(Queue(), ^{
     std::string problem;
-    NSURL* folder = OpenFolder();
-    if (!folder) {
-      problem = "The sync folder cannot be reached now.";
-    } else if (take) {
-      const fs::path copy = fs::path(NSTemporaryDirectory().fileSystemRepresentation) / ("take-" + one.unit.id + ".zip");
-      problem = Keep(one.unit);  // what is here now stays in the history
-      if (problem.empty()) {
-        problem = CopyFile(FileIn(folder, one.unit, @".zip"), [NSURL fileURLWithPath:Str(copy.string())]);
-      }
-      if (problem.empty()) {
-        problem = RestoreUnit(copy, one.unit);
-      }
-      if (problem.empty()) {
-        // The file and its note can be from two moments, with a cloud between them: only equal contents are settled.
-        const std::string now = Fingerprint(one.unit);
-        if (now == Text(one.print)) {
-          [Defaults() setObject:one.print forKey:Key("SaveSyncAgreed", one.unit)];
-        }
-      }
-      std::error_code ec;
-      fs::remove(copy, ec);
+    if (take) {
+      const Cloud cloud = OpenCloud();
+      problem = cloud.root ? Take(cloud, one.device, one.unit, Fingerprint(one.unit), Text(one.print)) : "The sync folder cannot be reached now.";
+      CloseCloud(cloud);
     } else {
-      problem = Send(folder, one.unit, Fingerprint(one.unit));
+      [Defaults() setObject:one.print forKey:main ? [NSString stringWithFormat:@"CloudDeclined.%@.%s", one.device, one.unit.id.c_str()]
+                                                   : Key("CloudAgreed", one.unit)];
     }
-    [folder stopAccessingSecurityScopedResource];
     Log(std::format("save sync {}: {} {}", one.unit.id, take ? "take" : "keep", problem.empty() ? "done" : problem));
     dispatch_async(dispatch_get_main_queue(), ^{
       if (problem.empty()) {
-        std::erase_if(g_waiting, [&](const Waiting& other) { return other.unit.id == one.unit.id; });
+        g_choices[key].working = false;
+      } else {
+        g_choices.erase(key);
       }
       Tell();
       done(problem.empty() ? nil : Str(problem));
     });
   });
+}
+
+// The devices in the cloud, this one among them.
+NSArray<NSDictionary*>* DevicesIn(const Cloud& cloud, std::string& problem) {
+  NSMutableArray<NSDictionary*>* devices = [NSMutableArray arrayWithObject:@{@"id" : DeviceID(), @"name" : DeviceName()}];
+  for (NSURL* folder in [NSFileManager.defaultManager contentsOfDirectoryAtURL:cloud.root includingPropertiesForKeys:nil
+                                                                       options:NSDirectoryEnumerationSkipsHiddenFiles error:nil]) {
+    NSString* id = folder.lastPathComponent;
+    if ([id isEqual:DeviceID()] || ![[NSUUID alloc] initWithUUIDString:id]) {
+      continue;
+    }
+    bool unreadable = false;
+    NSDictionary* device = ReadJSON([folder URLByAppendingPathComponent:@"device.json"], unreadable);
+    if (unreadable) {
+      problem = "A device's folder could not be read.";
+    } else if (device) {
+      [devices addObject:@{@"id" : id, @"name" : [device[@"name"] isKindOfClass:NSString.class] ? device[@"name"] : @"another device"}];
+    }
+  }
+  return devices;
 }
 
 NSString* When(const fs::path& file) {
@@ -294,11 +331,27 @@ NSString* When(const fs::path& file) {
 
 }  // namespace
 
+std::string SavesPrint(const SaveUnit& unit) { return Fingerprint(unit); }
+
+void RestoreKept(const SaveUnit& unit, const fs::path& archive, void (^done)(NSString*)) {
+  const SaveUnit one = unit;
+  const fs::path file = archive;
+  dispatch_async(Queue(), ^{
+    std::string problem = Keep(one);
+    if (problem.empty() && !WhileIdle([&] { problem = RestoreUnit(file, one); })) {
+      problem = "A game is running.";
+    }
+    Log("saves from the drive, " + one.id + ": " + (problem.empty() ? "restored" : problem));
+    dispatch_async(dispatch_get_main_queue(), ^{ done(problem.empty() ? nil : Str(problem)); });
+  });
+}
+
 void SavesMayHaveChanged(const Game& game) {
   const auto unit = SaveUnitOf(game);
   if (!unit) {
     return;
   }
+  SavesWereWritten();
   const SaveUnit kept = *unit;
   UIApplication* app = UIApplication.sharedApplication;
   __block UIBackgroundTaskIdentifier task = UIBackgroundTaskInvalid;
@@ -313,97 +366,191 @@ void SavesMayHaveChanged(const Game& game) {
   dispatch_async(Queue(), ^{ dispatch_async(dispatch_get_main_queue(), end); });
 }
 
-static NSString* UseFolder(NSURL* url) {
-  const BOOL scoped = [url startAccessingSecurityScopedResource];
-  NSError* error = nil;
-  NSData* bookmark = [url bookmarkDataWithOptions:0 includingResourceValuesForKeys:nil relativeToURL:nil error:&error];
-  if (scoped) {
-    [url stopAccessingSecurityScopedResource];
-  }
-  if (!bookmark) {
-    return error.localizedDescription ?: @"";
-  }
-  [Defaults() setObject:bookmark forKey:kFolder];
-  [Defaults() setObject:url.lastPathComponent forKey:kFolderName];
-  return nil;
-}
-
 #if XENITH_PREVIEW
-void SyncWithForTest(NSString* folder) { UseFolder([NSURL fileURLWithPath:folder isDirectory:YES]); }
+void SyncWithForTest(NSString* folder) { UseCloudFolder([NSURL fileURLWithPath:folder isDirectory:YES]); }
 #endif
 
 void SyncSaves(void (^found)(void)) {
-  if (g_syncing || Playing() || ![Defaults() dataForKey:kFolder]) {
+  if (g_syncing || Playing()) {
     return;
   }
   g_syncing = true;
-  g_state = @"Looking for changes";
+  g_state = @"Syncing";
   Tell();
   const std::vector<SaveUnit> units = SaveUnits();
+  UIApplication* app = UIApplication.sharedApplication;
+  __block UIBackgroundTaskIdentifier task = UIBackgroundTaskInvalid;
+  const auto end = ^{
+    [app endBackgroundTask:task];
+    task = UIBackgroundTaskInvalid;
+  };
+  task = [app beginBackgroundTaskWithName:@"Sync" expirationHandler:end];
   dispatch_async(Queue(), ^{
-    __block std::vector<Waiting> waiting;
-    int sent = 0;
+    std::vector<Waiting> waiting;
+    int sent = 0, taken = 0;
     std::string problem;
-    NSURL* folder = OpenFolder();
-    if (!folder) {
+    Meeting meeting;
+    NSString* const me = DeviceID();
+    const Cloud cloud = OpenCloud();
+    meeting.kind = cloud.kind;
+    if (cloud.kind != CloudKind::None && !cloud.root) {
       problem = "The folder cannot be reached now.";
     }
-    for (const SaveUnit& unit : folder ? units : std::vector<SaveUnit>()) {
-      const std::string here = Fingerprint(unit);
+    if (!cloud.root) {  // said once per start: why nothing is synced
+      static bool said = false;
+      if (!std::exchange(said, true)) {
+        Log(std::string("save sync: none, ") + (cloud.kind != CloudKind::None ? "the chosen folder cannot be reached"
+            : ICloudIsOff() ? "switched off" : NSFileManager.defaultManager.ubiquityIdentityToken ? "iCloud Drive answers, but not for this app"
+            : "no iCloud account with iCloud Drive for this app"));
+      }
+    }
+    bool unreadable = false;
+    if (cloud.root) {
+      NSURL* const chosen = [cloud.root URLByAppendingPathComponent:@"main.json"];
+      NSDictionary* main = ReadJSON(chosen, unreadable);
+      if (unreadable) {
+        problem = "The cloud could not be read now.";
+      } else {
+        if (!main && IsDuo() && cloud.kind == CloudKind::ICloud) {  // the owner's own two phones
+          main = @{@"id" : me, @"name" : DeviceName()};
+          problem = WriteJSON(main, chosen);
+        }
+        meeting.main = Str(Text(main[@"id"])) ?: @"";
+        meeting.main_name = Str(Text(main[@"name"])) ?: @"";
+        NSDictionary* own = @{@"name" : DeviceName()};
+        NSURL* const card = [[cloud.root URLByAppendingPathComponent:me] URLByAppendingPathComponent:@"device.json"];
+        bool closed = false;
+        const bool known = ReadJSON(card, closed) != nil;
+        if (!known && !closed) {  // another cloud, or one that was emptied: everything is sent again
+          for (const SaveUnit& unit : units) {
+            [Defaults() removeObjectForKey:Key("CloudSent", unit)];
+          }
+          ForgetWhatWasSent();
+        }
+        if (!closed && (!known || ![[Defaults() dictionaryForKey:@"CloudDevice"] isEqual:own])) {
+          if (const std::string failed = WriteJSON(own, card);
+              failed.empty()) {
+            [Defaults() setObject:own forKey:@"CloudDevice"];
+          } else {
+            problem = failed;
+          }
+        }
+        meeting.devices = DevicesIn(cloud, problem);
+      }
+    }
+    const bool is_main = [meeting.main isEqual:me], follows = meeting.main.length && !is_main;
+    for (const SaveUnit& unit : cloud.root && !unreadable ? units : std::vector<SaveUnit>()) {
+      std::string here = Fingerprint(unit);
       if (here.empty() && !UnitEntries(unit, false).empty()) {
         problem = unit.title + ": its saves could not be read.";  // never taken for "no saves"
         continue;
       }
-      bool unreadable = false;
-      NSDictionary* note = Note(folder, unit, unreadable);
-      if (unreadable) {
-        problem = unit.title + ": the folder's copy could not be read.";
-        continue;
+      std::string there;
+      if (follows) {
+        bool closed = false;
+        NSDictionary* note = ReadJSON(FileOf(cloud, meeting.main, unit, @".json"), closed);
+        if (closed) {
+          problem = unit.title + ": the main device's saves could not be read.";
+          continue;
+        }
+        there = [note[@"withdrawn"] boolValue] ? "" : Text(note[@"print"]);
+        switch (FollowStep(here, there, Text([Defaults() stringForKey:Key("CloudAgreed", unit)]))) {
+          case SyncStep::Nothing:
+            break;
+          case SyncStep::Take:
+            if (const std::string failed = Take(cloud, meeting.main, unit, here, there); failed.empty()) {
+              ++taken;
+              here = Fingerprint(unit);
+            } else {
+              problem = unit.title + ": " + failed;
+              continue;
+            }
+            break;
+          case SyncStep::Choose:
+            waiting.push_back({unit, meeting.main_name, meeting.main, Str(there)});
+            break;
+        }
+        if (!here.empty() && here == there) {
+          [Defaults() setObject:Str(here) forKey:Key("CloudAgreed", unit)];
+          if (const std::string failed = Withdraw(cloud, unit); !failed.empty()) {
+            problem = failed;
+          }
+        }
       }
-      const std::string there = Text(note[@"print"]);
-      switch (NextSyncStep(here, there, Text([Defaults() stringForKey:Key("SaveSyncAgreed", unit)]))) {
-        case SyncStep::Nothing:
-          if (!here.empty() && here == there) {
-            [Defaults() setObject:Str(here) forKey:Key("SaveSyncAgreed", unit)];
-          }
-          break;
-        case SyncStep::Send:
-          if (const std::string failed = Send(folder, unit, here); failed.empty()) {
-            ++sent;
-          } else {
-            problem = unit.title + ": " + failed;
-          }
-          break;
-        case SyncStep::Take:
-        case SyncStep::Choose:
-          waiting.push_back({unit, !here.empty() && NextSyncStep(here, there, Text([Defaults() stringForKey:Key("SaveSyncAgreed", unit)])) == SyncStep::Choose,
-                             [note[@"device"] isKindOfClass:NSString.class] ? note[@"device"] : @"another device", note[@"print"]});
-          break;
+      // What was only taken from the main device is not offered back to it.
+      const bool own = !here.empty() && here != there && (!follows || here != Text([Defaults() stringForKey:Key("CloudAgreed", unit)]));
+      if (own && Text([Defaults() stringForKey:Key("CloudSent", unit)]) != here) {
+        if (const std::string failed = Publish(cloud, unit, here); failed.empty()) {
+          ++sent;
+        } else {
+          problem = unit.title + ": " + failed;
+        }
+      }
+      for (NSDictionary* device in is_main ? meeting.devices : @[]) {
+        NSString* const id = device[@"id"];
+        if ([id isEqual:me]) {
+          continue;
+        }
+        bool closed = false;
+        NSDictionary* note = ReadJSON(FileOf(cloud, id, unit, @".json"), closed);
+        NSString* declined = [Defaults() stringForKey:[NSString stringWithFormat:@"CloudDeclined.%@.%s", id, unit.id.c_str()]];
+        if (!closed && OfferStep(here, Text(note[@"print"]), Text(declined), [note[@"withdrawn"] boolValue]) == SyncStep::Choose) {
+          waiting.push_back({unit, device[@"name"], id, note[@"print"]});
+        }
       }
     }
-    [folder stopAccessingSecurityScopedResource];
-    Log(std::format("save sync: {} sent, {} waiting{}", sent, waiting.size(), problem.empty() ? "" : ", " + problem));
+    if (cloud.root) {
+      Log(std::format("save sync ({}, {}): {} sent, {} taken, {} waiting{}", cloud.kind == CloudKind::ICloud ? "iCloud" : "folder",
+                      is_main ? "main" : follows ? "follows" : "no main device", sent, taken, waiting.size(), problem.empty() ? "" : ", " + problem));
+      if (!unreadable) {
+        if (const std::string failed = SyncState(cloud, meeting.devices, meeting.main, WhileIdle); !failed.empty()) {
+          problem = failed;
+        }
+      }
+    }
+    CloseCloud(cloud);
     dispatch_async(dispatch_get_main_queue(), ^{
       g_syncing = false;
+      g_meeting = meeting;
+      end();
+      if (!cloud.root && problem.empty()) {
+        g_state = nil;
+        g_waiting.clear();
+        Tell();
+        return;
+      }
       // Asked once for each version: the page keeps listing what was left for later.
       NSArray<NSString*>* asked = [Defaults() stringArrayForKey:@"SaveSyncAsked"];
       NSMutableArray<NSString*>* now = [NSMutableArray array];
       bool fresh = false;
       for (const Waiting& one : waiting) {
-        NSString* name = [NSString stringWithFormat:@"%s %@", one.unit.id.c_str(), one.print];
+        NSString* name = [NSString stringWithFormat:@"%s %@ %@", one.unit.id.c_str(), one.device, one.print];
         fresh |= ![asked containsObject:name];
         [now addObject:name];
       }
       [Defaults() setObject:now forKey:@"SaveSyncAsked"];
+      ForgetSettled();
       g_waiting = waiting;
       g_state = !problem.empty() ? Str(problem)
-          : [@"Last looked " stringByAppendingString:[NSDateFormatter localizedStringFromDate:NSDate.date dateStyle:NSDateFormatterNoStyle
+          : [@"Last synced " stringByAppendingString:[NSDateFormatter localizedStringFromDate:NSDate.date dateStyle:NSDateFormatterNoStyle
                                                                                     timeStyle:NSDateFormatterShortStyle]];
       Tell();
       if (fresh && found) {
         found();
       }
     });
+  });
+}
+
+// Makes this the device the others follow. Main thread.
+static void BecomeMain(void (^done)(NSString* problem)) {
+  dispatch_async(Queue(), ^{
+    const Cloud cloud = OpenCloud();
+    const std::string problem = cloud.root ? WriteJSON(@{@"id" : DeviceID(), @"name" : DeviceName()}, [cloud.root URLByAppendingPathComponent:@"main.json"])
+                                           : "The cloud cannot be reached now.";
+    CloseCloud(cloud);
+    Log("sync: this is the main device" + (problem.empty() ? "" : ", not written: " + problem));
+    dispatch_async(dispatch_get_main_queue(), ^{ done(problem.empty() ? nil : Str(problem)); });
   });
 }
 
@@ -474,6 +621,7 @@ using namespace xenith;
 - (instancetype)initWithChanged:(void (^)(void))changed {
   self = [super initWithTitle:@"Saves"];
   _changed = changed;
+  ForgetSettled();
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(reload) name:SavesSynced object:nil];
   return self;
 }
@@ -508,24 +656,46 @@ using namespace xenith;
     [self section:@"From Your Other Devices" note:@"What you replace stays in the backups below."];
     for (const Waiting& one : g_waiting) {
       const Waiting waiting = one;
-      [self text:[NSString stringWithFormat:one.choose ? @"%@ was played here and on %@ since the last sync." : @"%@ has newer saves from %@.",
-                                            Str(one.unit.title), one.from]];
-      [self buttons:one.choose ? @[
+      const auto chosen = g_choices.find(ChoiceKey(one));
+      if (chosen != g_choices.end()) {
+        const Choice choice = chosen->second;
+        [self text:[NSString stringWithFormat:choice.working ? @"%@: one moment…"
+                                              : choice.take  ? @"%@ now has the saves from %@."
+                                                             : @"%@ keeps this phone’s saves.", Str(one.unit.title), one.from]];
+        UIButton* const said = style::Button(choice.working ? (choice.take ? @"Replacing the Saves…" : @"Keeping…") : @"Done",
+                                             choice.working ? @"hourglass" : @"checkmark", false, ^{});
+        said.enabled = NO;
+        [self buttons:@[ said ]];
+        continue;
+      }
+      [self text:[NSString stringWithFormat:@"%@ has other saves from %@.", Str(one.unit.title), one.from]];
+      [self buttons:@[
         style::Button([@"Use " stringByAppendingString:one.from], @"arrow.down", false, ^{ [weakSelf decide:waiting take:true]; }),
         style::Button(@"Keep This Phone’s", @"iphone", false, ^{ [weakSelf decide:waiting take:false]; }),
-      ] : @[ style::Button(@"Use Them", @"arrow.down", true, ^{ [weakSelf decide:waiting take:true]; }) ]];
+      ]];
     }
   }
 
-  [self section:@"Sync" note:@"Keeps the saves in a folder you choose, for example in iCloud Drive. Choose the same folder in Xenith on "
-                             @"your other devices. Nothing is replaced without asking you."];
-  NSString* name = [Defaults() dataForKey:kFolder] ? [Defaults() stringForKey:kFolderName] : nil;
-  if (name) {
-    [self text:[NSString stringWithFormat:@"Folder: %@. %@", name, g_state ? [g_state stringByAppendingString:@"."] : @""]];
+  NSString* const name = CloudFolderName();
+  const bool icloud = !name && ICloudIsThere(), on = name || (icloud && !ICloudIsOff());
+  [self section:@"Sync" note:icloud
+      ? @"Through your own iCloud, with your other devices: saves, achievements, play time, favorites, collections, skins, button places, "
+        @"settings, covers and recorded shaders. Games are not sent."
+      : @"Through a folder you choose, for example in iCloud Drive: saves, achievements, play time, favorites, collections, skins, button "
+        @"places, settings, covers and recorded shaders. Games are not sent. Choose the same folder in Xenith on your other devices."];
+  if (on) {
+    [self text:[NSString stringWithFormat:@"%@. %@", name ? [@"Folder: " stringByAppendingString:name] : @"iCloud",
+                                          g_state ? [g_state stringByAppendingString:@"."] : @""]];
+    const bool main = [g_meeting.main isEqual:DeviceID()];
+    if (g_meeting.kind != CloudKind::None) {
+      [self text:main ? @"This is the main device. The others follow it, and its saves are only replaced when you say so here."
+          : g_meeting.main.length ? [NSString stringWithFormat:@"This device follows %@. Saves made here are offered to it and never replace its own.", g_meeting.main_name]
+                                  : @"Choose the main device: open this page on it and tap Make This the Main Device."];
+    }
   }
   void (^choose)(void) = ^{
     PickFiles(weakSelf, @[ UTTypeFolder ], false, ^(NSArray<NSURL*>* urls) {
-      if (NSString* problem = UseFolder(urls.firstObject)) {
+      if (NSString* problem = UseCloudFolder(urls.firstObject)) {
         ShowText(weakSelf, @"The folder cannot be used", problem);
         return;
       }
@@ -533,15 +703,37 @@ using namespace xenith;
       [weakSelf reload];
     });
   };
-  [self buttons:name ? @[
-    style::Button(@"Sync Now", @"arrow.triangle.2.circlepath", false, ^{ SyncSaves(nil); }),
-    style::Button(@"Stop Syncing", nil, false, ^{
-      [Defaults() removeObjectForKey:kFolder];
-      [Defaults() removeObjectForKey:kFolderName];
+  NSMutableArray* keys = [NSMutableArray array];
+  if (on) {
+    [keys addObject:style::Button(@"Sync Now", @"arrow.triangle.2.circlepath", false, ^{ SyncSaves(nil); })];
+    if (g_meeting.kind != CloudKind::None && ![g_meeting.main isEqual:DeviceID()]) {
+      [keys addObject:style::Button(@"Make This the Main Device", @"star", false, ^{
+        Ask(weakSelf, @"Make this the main device?", WithControllerHint(@"Your other devices will follow its saves and settings from now on.",
+                                                                       @"Make Main", @"Cancel"), @"Make Main", @"Cancel", false, ^{
+          BecomeMain(^(NSString* problem) {
+            problem ? ShowText(weakSelf, @"Not changed", problem) : SyncSaves(nil);
+          });
+        });
+      })];
+    }
+    [keys addObject:style::Button(@"Stop Syncing", nil, false, ^{
+      name ? ForgetCloudFolder() : SetICloudOff(true);
       g_waiting.clear();
+      g_choices.clear();
+      g_meeting = {};
       [weakSelf reload];
-    }),
-  ] : @[ style::Button(@"Choose Folder", @"folder", false, choose) ]];
+    })];
+  } else {
+    if (icloud) {
+      [keys addObject:style::Button(@"Sync with iCloud", @"icloud", true, ^{
+        SetICloudOff(false);
+        SyncSaves(nil);
+        [weakSelf reload];
+      })];
+    }
+    [keys addObject:style::Button(@"Choose Folder", @"folder", false, choose)];
+  }
+  [self buttons:keys];
 
   [self section:@"Automatic Backups" note:nil];
   [self row:@"After Each Game" help:@"Keeps the last saves of each game on this phone. Save states are not included."

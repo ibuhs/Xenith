@@ -1,11 +1,14 @@
 #import "achievements.h"
+#import "edition.h"
 
 #include <algorithm>
 #include <filesystem>
 
 #import "dialogs.h"
+#import "emulators.h"
+#import "trophies.h"
 
-#if !XENITH_PREVIEW
+#if XENITH_NATIVE
 #include <rex/filesystem/xdbf.h>
 #include <rex/kernel/title_runtime.h>
 #include <rex/xam/achievement_manager.h>
@@ -24,10 +27,37 @@ NSURL* Folder(const Game& game) {
 
 NSArray<NSDictionary*>* ListOf(const Game& game) { return [GameDefaults(game) arrayForKey:kList]; }
 
+// `list` with what `other` has unlocked too, at the earlier time.
+NSArray<NSDictionary*>* Together(NSArray<NSDictionary*>* list, NSArray* other) {
+  NSMutableDictionary* unlocked = [NSMutableDictionary dictionary];
+  for (NSDictionary* one in other) {
+    if ([one isKindOfClass:NSDictionary.class] && one[@"id"] && [one[@"unlocked"] boolValue]) {
+      unlocked[one[@"id"]] = one;
+    }
+  }
+  NSMutableArray<NSDictionary*>* all = [NSMutableArray array];
+  for (NSDictionary* one in list) {
+    NSDictionary* theirs = one[@"id"] ? unlocked[one[@"id"]] : nil;
+    const double mine = [one[@"time"] doubleValue], when = [theirs[@"time"] doubleValue];
+    const bool open = [one[@"unlocked"] boolValue];
+    if (!theirs || (open && (when <= 0 || (mine > 0 && mine <= when)))) {
+      [all addObject:one];
+      continue;
+    }
+    NSMutableDictionary* now = [one mutableCopy];
+    now[@"unlocked"] = @YES;
+    if (theirs[@"time"]) {
+      now[@"time"] = theirs[@"time"];
+    }
+    [all addObject:now];
+  }
+  return all;
+}
+
 }  // namespace
 
 void KeepAchievements(const Game& game) {
-#if !XENITH_PREVIEW
+#if XENITH_NATIVE
   rex::kernel::TitleRuntime* runtime = rex::kernel::GetProcessRuntime();
   if (!runtime || !runtime->IsRunning()) {
     return;
@@ -44,10 +74,14 @@ void KeepAchievements(const Game& game) {
       @"time" : @(when && *when ? double(*when) / 1e7 - 11644473600.0 : 0.0),
     }];
   }
-  if (!list.count || [list isEqual:before]) {
+  if (!list.count) {
     return;
   }
-  [GameDefaults(game) setObject:list forKey:kList];
+  NSArray<NSDictionary*>* const now = Together(list, before);  // with what other devices unlocked
+  if ([now isEqual:before]) {
+    return;
+  }
+  [GameDefaults(game) setObject:now forKey:kList];
   NSURL* folder = Folder(game);
   if (before.count != list.count || ![folder checkResourceIsReachableAndReturnError:nil]) {
     [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
@@ -64,64 +98,38 @@ void KeepAchievements(const Game& game) {
 #endif
 }
 
-NSString* AchievementLine(const Game& game) {
-  int got = 0, score = 0, most = 0;
-  NSArray<NSDictionary*>* const list = ListOf(game);
-  for (NSDictionary* one in list) {
-    const bool unlocked = [one[@"unlocked"] boolValue];
-    got += unlocked;
-    score += unlocked ? [one[@"score"] intValue] : 0;
-    most += [one[@"score"] intValue];
+NSArray<NSDictionary*>* SavedAchievements(const Game& game) { return ListOf(game); }
+
+bool AddAchievements(const Game& game, NSArray<NSDictionary*>* theirs) {
+  NSArray<NSDictionary*>* const before = ListOf(game);
+  for (NSDictionary* one in theirs) {
+    if (![one isKindOfClass:NSDictionary.class]) {
+      return false;
+    }
   }
-  return list.count ? [NSString stringWithFormat:@"%d of %lu  ·  %d of %d G", got, (unsigned long)list.count, score, most] : nil;
+  NSArray<NSDictionary*>* const now = before.count ? Together(before, theirs) : theirs;
+  if (!now.count || [now isEqual:before]) {
+    return false;
+  }
+  [GameDefaults(game) setObject:now forKey:kList];
+  return true;
+}
+NSURL* AchievementPictures(const Game& game) { return Folder(game); }
+
+NSString* AchievementLine(const Game& game) {
+  const TrophySet set = TrophiesOf(game);
+  return set.all.empty() ? nil : [NSString stringWithFormat:@"%d of %zu  ·  %d of %d %@", set.got, set.all.size(), set.score, set.most,
+                                                            IsEmulated(game) ? @"points" : @"G"];
+}
+
+void FollowEmulatorAchievements() {
+  [NSNotificationCenter.defaultCenter addObserverForName:@"XenithAchievementList" object:nil queue:NSOperationQueue.mainQueue
+                                              usingBlock:^(NSNotification* note) {
+    NSArray* list = note.userInfo[@"list"];
+    if (const Game* game = RunningEmulatedGame(); game && [list isKindOfClass:NSArray.class] && list.count) {
+      [GameDefaults(*game) setObject:Together(list, ListOf(*game)) forKey:kList];
+    }
+  }];
 }
 
 }  // namespace xenith
-
-using namespace xenith;
-
-@implementation AchievementsPage {
-  const Game* _game;
-}
-
-- (instancetype)initWithGame:(const Game&)game {
-  self = [super initWithTitle:@"Achievements"];
-  _game = &game;
-  return self;
-}
-
-- (void)build {
-  NSArray<NSDictionary*>* const list = ListOf(*_game);
-  if (!list.count) {
-    [self text:@"The list appears here after the game has been played once."];
-    return;
-  }
-  [self text:[NSString stringWithFormat:@"%@  ·  %@", Str(_game->title), AchievementLine(*_game)]];
-  NSArray<NSDictionary*>* const sorted = [list sortedArrayWithOptions:NSSortStable usingComparator:^(NSDictionary* a, NSDictionary* b) {
-    return [b[@"time"] compare:a[@"time"]];
-  }];
-  __weak AchievementsPage* weakSelf = self;
-  for (const bool unlocked : {true, false}) {
-    bool first = true;
-    for (NSDictionary* one in sorted) {
-      if ([one[@"unlocked"] boolValue] != unlocked) {
-        continue;
-      }
-      if (std::exchange(first, false)) {
-        [self section:unlocked ? @"Unlocked" : @"To Do" note:nil];
-      }
-      NSURL* picture = [Folder(*_game) URLByAppendingPathComponent:[NSString stringWithFormat:@"%@.png", one[@"image"]]];
-      UIImage* image = unlocked ? [UIImage imageWithContentsOfFile:picture.path] : nil;
-      NSString* text = one[unlocked ? @"done" : @"todo"];
-      NSString* when = [one[@"time"] doubleValue] > 0
-          ? [NSDateFormatter localizedStringFromDate:[NSDate dateWithTimeIntervalSince1970:[one[@"time"] doubleValue]]
-                                           dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle] : nil;
-      NSString* name = one[@"name"];
-      [self item:name line:text.length ? text : nil value:[NSString stringWithFormat:@"%@ G", one[@"score"]]
-           image:image ?: [UIImage systemImageNamed:unlocked ? @"trophy.fill" : @"lock.fill"] action:^{
-        ShowText(weakSelf, name, when ? [NSString stringWithFormat:@"%@\n\nUnlocked %@", text, when] : text);
-      }];
-    }
-  }
-}
-@end

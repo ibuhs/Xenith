@@ -65,11 +65,17 @@ Where things are:
 | The Xbox 360 emulator inside Xenith | `emulators/xbox360` (its source changes are in `stage.py`) |
 | The PlayStation 2 emulator inside Xenith | `emulators/ps2` (its source changes are in `stage.py`) |
 | The emulators' own code | `emulators/xbox360/X360iOS` and `emulators/ps2/ARMSX2` are copies of upstream: send fixes to those projects, or change them through `stage.py` |
+| The classic consoles | `emulators/retro`, with a map of its files in [its guide](emulators/README.md#the-small-consoles-part) |
+| The home screen's rows, the welcome tour | `ios-app/rows_view.mm`, `ios-app/welcome.mm` |
+| Playing on a TV, screenshots and clips | `ios-app/tv_mode.mm`, `ios-app/capture.mm` |
+| JIT from StikDebug, and LiveContainer | `ios-app/outside_jit.mm`; `ios-app/edition.h` has what an app with only emulators does differently |
 | Licenses and Credits | `ios-app/settings.mm`, collected by `licenses()` in `tools/prepare.py` |
 | Xbox Cloud Gaming, GeForce NOW, Amazon Luna and Remote Play | `apps` |
 | The cloud pages' Fit, Fill and Zoom | `apps/cloud/CloudPicture.swift`, compiled into each cloud page |
 | The App Store tab and its Add App page | `ios-app/added_apps.mm`, suggestions in `ios-app/suggested_apps.json` |
 | Opening another app from a tile | `OpenOtherApp` in `ios-app/app_page.mm` |
+
+You need no port to work on the library or the emulators: `tools/build-edition.sh` builds an app with only the emulators ([how](README.md#an-app-with-only-the-emulators)). To check that a change keeps working inside LiveContainer, remember that the app's folder there has a path more than 140 characters long, that it gets LiveContainer's entitlements instead of its own, and that its extensions do not run.
 
 `tools/autotest.py` starts games on the Mac, switches to another and back, and records frame rates and pictures. It needs finished Mac builds of the ports in `local/build-mac`, and takes the shared runtime from `nfs-rivals` and `amazing-spider-man`, so those two have to be there as well.
 

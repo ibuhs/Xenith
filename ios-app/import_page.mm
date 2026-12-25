@@ -14,7 +14,7 @@ NSNotificationName const ImportFilesRequested = @"XenithImportFilesRequested";
 
 // Xenith's own files and folders in Documents.
 static bool IsOwn(const fs::path& file) {
-  static const std::set<std::string> kFolders = {"Games", "Emulators", "Switch", "Inbox", "logs"};
+  static const std::set<std::string> kFolders = {"Games", "Emulators", "Switch", "Inbox", "logs", "Downloads"};
   static const std::set<std::string> kEndings = {".log", ".txt", ".part"};
   const std::string name = file.filename().string();
   return name.starts_with(".") || kFolders.contains(name) || kEndings.contains(file.extension().string());

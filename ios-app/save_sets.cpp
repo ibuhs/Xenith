@@ -25,7 +25,8 @@ std::vector<fs::path> SaveFiles(const SaveSet& set, bool states) {
       {"ps2", {"memcards", "sstates", "savestates"}}, {"psp", {"SAVEDATA", "PPSSPP_STATE"}},
       {"wii", {"GC", "Wii", "StateSaves"}},           {"wiiu", {"mlc"}},
       {"xbox360", {"content"}},                       {"switch-emulator", {"bis", "system"}},
-      {"retro", {"Saves", "States"}}};
+      {"retro", {"Saves", "States"}},                 {"xbox", {"Saves"}},
+      {"vita", {"vita/ux0/user", "savestates"}}};
   std::vector<fs::path> tops;
   std::error_code ec;
   if (set.kind == "switch") {
@@ -95,6 +96,12 @@ bool IsSaveFile(const std::string& kind, const fs::path& inside, bool states) {
   }
   if (kind == "psp") {
     return top == "SAVEDATA" || (states && top == "PPSSPP_STATE");
+  }
+  if (kind == "vita") {
+    return (at(0) == "vita" && at(1) == "ux0" && at(2) == "user" && at(4) == "savedata") || (states && top == "savestates");
+  }
+  if (kind == "xbox") {
+    return top == "Saves";  // each game's own hard disk, with the saved states inside it
   }
   if (kind == "retro") {
     return top == "Saves" || (states && top == "States");

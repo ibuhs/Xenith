@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds Xenith's part for the small consoles (NES, SNES, Game Boy, Color, Advance, Nintendo DS and 3DS, PlayStation, Mega
-# Drive, Master System, Game Gear, PC Engine, arcade) and puts the libretro cores it uses beside it.
+# Drive, Master System, Game Gear, PC Engine, arcade, Nintendo 64, Dreamcast, Saturn, WonderSwan, Neo Geo Pocket, Virtual Boy,
+# Atari 2600, 7800 and Lynx, DOS, ScummVM) and puts the libretro cores it uses beside it.
 #
 #   build.sh iphoneos|iphonesimulator <out> [<folder with the cores>]
 #
@@ -13,7 +14,7 @@
 #
 # local/emulators/retro/librashader: ios.a and sim.a, the RetroArch shader library (simulator_archive.py makes sim.a).
 # libchdr: a copy of PPSSPP's (BSD licence), to look into .chd discs. arcade.tsv: the sets the arcade cores know.
-# local/emulators/retro/manic: Skins, Shaders, Palettes, System (cheat files for arcade games) and icons of Manic EMU (AGPL-3.0, not part of this repository).
+# local/emulators/retro/manic: Shaders, Palettes, System (cheat files for arcade games) and icons of Manic EMU (AGPL-3.0, not part of this repository).
 # Without them the part has Xenith's own controls, no built-in shaders or palettes, and the system's symbols.
 # Files already in <out> are written over, nothing there is deleted.
 set -euo pipefail
@@ -55,10 +56,11 @@ xcrun --sdk "$SDK" clang++ -target $TARGET -dynamiclib "$OBJ"/*.o "$SHADERS" \
 cp "$HERE"/licenses/*.txt "$FW/Licenses/"
 cp "$LOCAL/librashader/LICENSE.md" "$FW/Licenses/librashader (shaders).txt"
 cp "$HERE/arcade.tsv" "$FW/"
-for d in Skins Shaders Palettes System; do
+rm -rf "$FW/Skins" "$FW/Licenses/Manic EMU (skins, icons, shaders).txt"  # of builds before 95
+for d in Shaders Palettes System; do
   if [ -d "$MANIC/$d" ]; then rsync -a --delete "$MANIC/$d/" "$FW/$d/"; fi
 done
-if [ -d "$MANIC" ]; then cp "$MANIC/LICENSE" "$FW/Licenses/Manic EMU (skins, icons, shaders).txt"; fi
+if [ -d "$MANIC" ]; then cp "$MANIC/LICENSE" "$FW/Licenses/Manic EMU (icons, shaders, palettes).txt"; fi
 if [ -d "$MANIC/icons" ]; then
   CATALOG=$OBJ/Icons.xcassets; mkdir -p "$CATALOG"
   rsync -a "$MANIC/icons/" "$CATALOG/"
@@ -83,10 +85,20 @@ cat > "$FW/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+if [ -d "$LOCAL/scummvm/scummvm.libretro.framework" ]; then  # scummvm/build.sh made it, with its data and licences
+  mkdir -p "$FW/System/scummvm"; rsync -a --delete "$LOCAL/scummvm/system/scummvm/" "$FW/System/scummvm/"
+  for f in "$LOCAL"/scummvm/licenses/ScummVM.txt "$LOCAL"/scummvm/licenses/*.txt; do
+    [ "$f" = "$LOCAL/scummvm/licenses/ScummVM.txt" ] && [ -s "$OBJ/scummvm.txt" ] && [ -n "${SEEN:-}" ] && continue
+    [ -n "${SEEN:-}" ] || : > "$OBJ/scummvm.txt"; SEEN=1
+    printf '\n---- %s ----\n\n' "$(basename "$f" .txt)" >> "$OBJ/scummvm.txt"; cat "$f" >> "$OBJ/scummvm.txt"
+  done
+  cp "$OBJ/scummvm.txt" "$FW/Licenses/ScummVM (adventures).txt"
+fi
 CORES_THERE=()
 for core in nestopia bsnes mgba bismuth snes9x mesen-s gambatte vbam gpsp melondsds desmume azahar pcsx.rearmed mednafen.psx.hw clownmdemu picodrive \
-  gearsystem mednafen.pce fbneo mame; do
-  FROM=$CORES/$core.libretro.framework; TO=$OUT/$core.libretro.framework
+  gearsystem mednafen.pce fbneo mame mupen64plus.next flycast mednafen.saturn yabause mednafen.wswan mednafen.ngp mednafen.vb handy \
+  stella prosystem dosbox.pure scummvm; do
+  FROM=$CORES/$core.libretro.framework; [ $core != scummvm ] || FROM=$LOCAL/scummvm/$core.libretro.framework; TO=$OUT/$core.libretro.framework
   if [ ! -d "$FROM" ]; then
     case $core in nestopia|bsnes|mgba) echo "missing: $FROM"; exit 1 ;; *) continue ;; esac
   fi
@@ -100,7 +112,7 @@ for core in nestopia bsnes mgba bismuth snes9x mesen-s gambatte vbam gpsp melond
     plutil -replace CFBundleSupportedPlatforms -json '["iPhoneSimulator"]' "$TO/Info.plist"
   fi
   case $core in
-    melondsds|azahar) python3 "$HERE/core_jit.py" "$TO/$core.libretro" ;;
+    melondsds|azahar|mupen64plus.next|flycast|dosbox.pure) python3 "$HERE/core_jit.py" "$TO/$core.libretro" ;;
     pcsx.rearmed) python3 "$HERE/core_trace.py" "$TO/$core.libretro" ;;
   esac
   codesign -f -s - "$TO" 2>/dev/null  # Xenith's own signature follows when the app is signed
