@@ -350,6 +350,7 @@ def licenses() -> list:
                           "text": path.read_text(encoding="utf-8", errors="replace").strip()})
 
     third = ROOT / "third-party"
+    add("Xenith", "Xenith", "This app's own code, Mozilla Public License 2.0", "https://github.com/ibuhs/Xenith", ROOT / "LICENSE")
     add("Xbox 360 Games", "XeniOS and Xenia", "The Metal renderer, BSD license", "https://github.com/xenios-jp/XeniOS",
         third / "XeniOS-LICENSE")
     add("Xbox 360 Games", "Xenalloy", "The second renderer, based on XeniOS, BSD license", "https://github.com/ibuhs/Xenalloy",

@@ -85,6 +85,10 @@ You need no port to work on the library or the emulators: `tools/build-edition.s
 
 `tools/autotest.py` starts games on the Mac, switches to another and back, and records frame rates and pictures. It needs finished Mac builds of the ports in `local/build-mac`, and takes the shared runtime from `nfs-rivals` and `amazing-spider-man`, so those two have to be there as well.
 
+## License of what you send in
+
+Xenith's own code is under the [Mozilla Public License 2.0](LICENSE), and what you contribute to it comes under the same license. A change to code from another project stays under that project's license; the [README](README.md#license) says which parts those are. Say so in the pull request when something you send in was taken from elsewhere.
+
 ## Add a game
 
 1. Make the port first, as a project of its own. The [existing ports](https://github.com/ibuhs/NativeiOSPorts) show the structure Xenith expects: a `disc-manifest.json`, an `ios-app` folder and a finished build in `local/build-ios`. Xenith runs on ReXGlue 0.13.1. For a port made with a newer version, run `python3 tools/convert_port.py <folder>`: it builds the game again for 0.13.1 in a copy under `local/ports`, and the port stays as it is.

@@ -672,6 +672,21 @@ If you like the project, a ⭐ helps others find it.
 
 ## License
 
+Xenith's own code is under the [Mozilla Public License 2.0](LICENSE). You may use, change and share it, also inside a larger app under other terms; whoever passes on an app made with Xenith's files, changed or not, has to offer the source of those files under the same license.
+
+> This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+That covers every file here that does not come from another project. These parts keep their own licenses, described below:
+
+- the emulators' source in `emulators/<console>/<name>`, and in `emulators/retro` the folders `libchdr`, `rcheevos`, `vulkan` and `licenses` and the headers of libretro and librashader
+- `emulators/retro/scummvm`, a change to ScummVM, under the GPL-3.0-or-later, and `emulators/xbox/core`, which is linked into xemu and QEMU, under the GPL-2.0
+- `apps/playstation`, under the AGPL-3.0
+- `metal-driver`, which is made from XeniOS and Xenia's code, and the patches in `runtime-patches`, `switch/ports/patches` and `metal-driver/patches`: each has the license of the project it belongs to or changes
+- the console photographs in `ios-app/consoles` and the texts in `third-party`
+- any file that names another license itself
+
+An app built from all this also has to follow the licenses of the parts in it. The license does not cover the name Xenith or its icon: please give an app of your own a name and an icon of its own.
+
 The pictures of consoles come from Wikimedia Commons, most of them by Evan-Amos; [credits.json](ios-app/consoles/credits.json) names the photographer, license and page of each.
 
 Settings → **Licenses and Credits** in the app lists every project Xenith is built from, with its license in full.
