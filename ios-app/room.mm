@@ -385,10 +385,17 @@ static void Sink(UIView* view, BOOL down) {
   UIImageView *_cover, *_badgeView;
   UILabel *_title, *_line;
   CAGradientLayer* _shade;
+  void (^_load)(void (^)(UIImage*));
+  BOOL _seen;
 }
 - (instancetype)initWithGame:(const Game&)game line:(NSString*)line action:(void (^)(void))action {
-  self = [super initWithFrame:CGRectZero];
+  self = [self initWithTitle:Str(game.title) line:line load:nil action:action];
   _game = &game;
+  return self;
+}
+- (instancetype)initWithTitle:(NSString*)title line:(NSString*)line load:(void (^)(void (^)(UIImage*)))load action:(void (^)(void))action {
+  self = [super initWithFrame:CGRectZero];
+  _load = [load copy];
   self.backgroundColor = Hex(0x131814);
   self.clipsToBounds = YES;
   Glass(self, 20);
@@ -405,7 +412,7 @@ static void Sink(UIView* view, BOOL down) {
   _badgeView.contentMode = UIViewContentModeScaleAspectFit;
   Glow(_badgeView.layer, UIColor.blackColor, 8, 0.7f);
   _title = Words(15, UIFontWeightBold, UIColor.whiteColor, 2);
-  _title.text = Str(game.title);
+  _title.text = title;
   _line = Words(12, UIFontWeightSemibold, style::Quiet());
   _line.text = line;
   _line.adjustsFontSizeToFitWidth = YES;
@@ -420,7 +427,37 @@ static void Sink(UIView* view, BOOL down) {
   [self addAction:[UIAction actionWithHandler:^(UIAction*) { action(); }] forControlEvents:UIControlEventTouchUpInside];
   return self;
 }
+- (void)setMenuFor:(UIMenu* (^)(void))menuFor {
+  _menuFor = [menuFor copy];
+  self.contextMenuInteractionEnabled = menuFor != nil;
+}
+- (UIContextMenuConfiguration*)contextMenuInteraction:(UIContextMenuInteraction*)interaction configurationForMenuAtLocation:(CGPoint)location {
+  UIMenu* (^menu)(void) = _menuFor;
+  return !menu ? nil : [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu*(NSArray*) { return menu(); }];
+}
+- (NSString*)words { return _line.text; }
+- (void)setWords:(NSString*)words {
+  _line.text = words;
+  self.accessibilityLabel = words.length ? [NSString stringWithFormat:@"%@, %@", _title.text, words] : _title.text;
+}
 - (void)inView:(BOOL)shown {
+  if (!_game) {
+    if (shown == _seen) {
+      return;
+    }
+    _seen = shown;
+    if (!shown) {
+      _cover.image = nil;
+    } else if (_load) {
+      __weak RoomTile* weakSelf = self;
+      _load(^(UIImage* picture) {
+        if (RoomTile* tile = weakSelf; tile && tile->_seen) {
+          tile->_cover.image = picture;
+        }
+      });
+    }
+    return;
+  }
   if (shown != (_cover.image != nil)) {
     _cover.image = shown ? Cover(*_game) : nil;
   }

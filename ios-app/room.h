@@ -61,6 +61,10 @@ NSString* Ago(double when);
 @property(nonatomic) UIImage* badge;
 @property(nonatomic) UIColor* tint;  // of the line
 - (instancetype)initWithGame:(const xenith::Game&)game line:(NSString*)line action:(void (^)(void))action;
+// Something that is not in the library: `load` is asked for its picture when the tile comes into view, and may answer later.
+- (instancetype)initWithTitle:(NSString*)title line:(NSString*)line load:(void (^)(void (^)(UIImage*)))load action:(void (^)(void))action;
+@property(nonatomic) NSString* words;  // the line, to change it while the tile is shown
+@property(nonatomic, copy) UIMenu* (^menuFor)(void);  // when it is held
 - (void)inView:(BOOL)shown;
 @end
 

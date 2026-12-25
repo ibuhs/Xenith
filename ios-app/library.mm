@@ -27,6 +27,7 @@
 #import "discover.h"
 #import "downloads.h"
 #import "drive_pages.h"
+#import "free_games.h"
 #import "game_facts.h"
 #import "game_status.h"
 #import "health.h"
@@ -60,6 +61,7 @@
 #include "save_archive.h"
 #import "settings.h"
 #import "storage.h"
+#import "store.h"
 #import "style.h"
 #import "switch_games.h"
 #import "welcome.h"
@@ -1710,6 +1712,8 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
 - (UIMenu*)importMenu {
   __weak LibraryController* weakSelf = self;
   return [UIMenu menuWithChildren:@[
+    [UIAction actionWithTitle:@"Store" image:[UIImage systemImageNamed:@"bag"] identifier:nil
+                      handler:^(UIAction*) { [weakSelf presentViewController:[StorePage new] animated:YES completion:nil]; }],
     [UIAction actionWithTitle:@"Choose Files" image:[UIImage systemImageNamed:@"folder"] identifier:nil
                       handler:^(UIAction*) { [weakSelf importFolder:NO]; }],
     [UIAction actionWithTitle:@"From a Network Drive" image:[UIImage systemImageNamed:@"externaldrive.badge.wifi"] identifier:nil
@@ -3933,6 +3937,15 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
     [self performSelector:@selector(selectNamed:) withObject:arguments[pick + 1] afterDelay:0.5];
   }
 #if XENITH_PREVIEW
+  if (const NSUInteger free = [arguments indexOfObject:@"--getfree"]; free != NSNotFound) {  // --getfree <id,...>: of the Store
+    for (NSString* one in [arguments[free + 1] componentsSeparatedByString:@","]) {
+      if (const xenith::FreeGame* game = xenith::FreeGameNamed(one.UTF8String)) {
+        xenith::GetFreeGame(*game);
+      } else {
+        xenith::Log("store: not in the list: " + std::string(one.UTF8String));
+      }
+    }
+  }
   if (const NSUInteger trophies = [arguments indexOfObject:@"--trophies"]; trophies != NSNotFound) {
     // --trophies <share,...>: the first games of the list with that many per cent of theirs, written as the runtime does
     size_t at = 0;
@@ -4020,6 +4033,8 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
           : [name isEqualToString:@"backup"] ? [BackupPage new]
           : [name isEqualToString:@"checkbackups"] ? [CheckPage new]
           : [name isEqualToString:@"drives"] ? [DrivesPage new]
+          : [name isEqualToString:@"store"] ? [StorePage new]
+          : [name isEqualToString:@"collection"] ? [[StorePage alloc] initWithCollection]
           : [name isEqualToString:@"downloads"] ? [DownloadsPage new]
           : [name isEqualToString:@"send"] ? [[SendPage alloc] initWithPlace:nil]
           : [name hasPrefix:@"smart:"] ? [[SmartPage alloc] initWithShelf:*SmartOf(name.UTF8String)]

@@ -11,7 +11,7 @@ Never attach or commit anything that comes from a game:
 - recorded shaders (`.xsh`, `.xpso`), which are the game's own shader code
 - Nintendo Switch games (`.nsp`, `.xci` and the like) and console keys
 
-Links to such files are removed as well. Screenshots that show a problem are fine.
+Links to such files are removed as well, except for the [free games of the Store](#add-a-free-game-to-the-store), whose makers allow it. Screenshots that show a problem are fine.
 
 ## Report how a game runs
 
@@ -96,3 +96,7 @@ You need no port to work on the library or the emulators: `tools/build-edition.s
 Games played with an emulator are not in `games.json` either: the emulator lists them. To bring in another emulator (Wii, PlayStation 3 and others), follow [emulators/README.md](emulators/README.md).
 
 Nintendo Switch games are not in `games.json`: Xenith finds them by itself. [switch/ports](switch/ports/README.md) describes how to build one and how to send in a fix to the engine.
+
+## Add a free game to the Store
+
+The Store's *Free Games* are listed in [ios-app/free_games.json](ios-app/free_games.json); no game is kept in this repository. A game can be added when its maker's own page or source names a license that lets anyone pass it on, and when it starts in Xenith. Give its title, console, maker, license, a sentence or two about it, its page, the address of its file and one to three screenshots, then run `python3 tools/check_free_games.py --fill`, which writes the file's size and SHA-256 and checks the rest. Commercial games, and hacks or fan games of them, are not taken.

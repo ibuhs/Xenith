@@ -1,0 +1,708 @@
+{
+ "version": 1,
+ "games": [
+  {
+   "id": "annalog",
+   "title": "Annalog",
+   "console": "nes",
+   "maker": "Matthew Steele",
+   "license": "GPL-3.0",
+   "genre": "Adventure",
+   "players": 1,
+   "about": "Explore the ruins under your village and reprogram the machines you find: elevators, cranes, weapons. No coding experience needed.",
+   "home": "https://github.com/mdsteele/annalog",
+   "file": "https://hh3.gbdev.io/static/database-nes/entries/annalog/annalog.nes",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-nes/entries/annalog/screenshot1.png",
+    "https://hh3.gbdev.io/static/database-nes/entries/annalog/screenshot2.png",
+    "https://hh3.gbdev.io/static/database-nes/entries/annalog/screenshot4.png"
+   ],
+   "size": 393232,
+   "sha256": "4f485e6583b3543ec6976c618c0bcfccd2a164ed7018cf92ff8c0f27b507061d"
+  },
+  {
+   "id": "skyland",
+   "title": "Skyland",
+   "console": "gba",
+   "maker": "Evan Bowman",
+   "license": "MPL-2.0",
+   "genre": "Strategy",
+   "players": 1,
+   "about": "Build a castle in the clouds, room by room, and send it into battle against other floating islands.",
+   "home": "https://github.com/evanbowman/skyland",
+   "file": "https://hh3.gbdev.io/static/database-gba/entries/skyland/Skyland.gba",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gba/entries/skyland/windmill.gif",
+    "https://hh3.gbdev.io/static/database-gba/entries/skyland/timeline_targetting.png",
+    "https://hh3.gbdev.io/static/database-gba/entries/skyland/screenshot-1.png"
+   ],
+   "size": 24693968,
+   "sha256": "1446735f17c00d4a2d369160e7716a0c66ea9ea292f89fdf998783682a044044"
+  },
+  {
+   "id": "tobutobugirldeluxe",
+   "title": "Tobu Tobu Girl Deluxe",
+   "console": "gb",
+   "maker": "Tangram Games",
+   "license": "MIT",
+   "genre": "Platform",
+   "players": 1,
+   "about": "Your cat has drifted off with a balloon. Jump and dash higher and higher to bring it back.",
+   "home": "https://github.com/SimonLarsen/tobutobugirl-dx",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/tobutobugirldeluxe/tobudx.gb",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/tobutobugirldeluxe/1.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/tobutobugirldeluxe/2.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/tobutobugirldeluxe/3.png"
+   ],
+   "size": 262144,
+   "sha256": "0a0e8018dbbc8d7f8cd99f05e7cdc7b4cc9e358ecfe9377ebfb2291a84c6e310"
+  },
+  {
+   "id": "afska-beat-beast",
+   "title": "BeatBeast",
+   "console": "gba",
+   "maker": "Afska, Lu and Synthenia",
+   "license": "MIT",
+   "genre": "Rhythm",
+   "players": 1,
+   "about": "Help Joaquín shoot his way out of a world that moves to the beat. About 15 intense minutes of bosses and music.",
+   "home": "https://github.com/afska/beat-beast",
+   "file": "https://hh3.gbdev.io/static/database-gba/entries/afska_beat-beast/files/BeatBeast_jam.gba",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gba/entries/afska_beat-beast/cover.gif",
+    "https://hh3.gbdev.io/static/database-gba/entries/afska_beat-beast/screenshots/4GGZMp.gif"
+   ],
+   "size": 33506864,
+   "sha256": "2a4986bdf6bd65601f1ae08f471d0aafc3e23d57f594162f77f351a1150e43eb"
+  },
+  {
+   "id": "novathesquirrel",
+   "title": "Nova the Squirrel",
+   "console": "nes",
+   "maker": "NovaSquirrel",
+   "license": "GPL-3.0",
+   "genre": "Platform",
+   "players": 1,
+   "about": "A green squirrel in an unfamiliar world copies the abilities of her enemies. Puzzles and platforms.",
+   "home": "https://github.com/NovaSquirrel/NovaTheSquirrel",
+   "file": "https://hh3.gbdev.io/static/database-nes/entries/novathesquirrel/nova.nes",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-nes/entries/novathesquirrel/1.gif",
+    "https://hh3.gbdev.io/static/database-nes/entries/novathesquirrel/2.gif",
+    "https://hh3.gbdev.io/static/database-nes/entries/novathesquirrel/1.png"
+   ],
+   "size": 262160,
+   "sha256": "e4780e90b9d1587489bfb797d2ca395be21371ea9262fa9f87f99324ec6960ab"
+  },
+  {
+   "id": "ucity-advance",
+   "title": "µCity Advance",
+   "console": "gba",
+   "maker": "AntonioND",
+   "license": "GPL-3.0",
+   "genre": "Simulation",
+   "players": 1,
+   "about": "Build a city from an empty map and keep it running: power, traffic, taxes and all.",
+   "home": "https://github.com/AntonioND/ucity-advance",
+   "file": "https://hh3.gbdev.io/static/database-gba/entries/ucity-advance/ucity-advance-v1.0.1.gba",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gba/entries/ucity-advance/screenshot-0.png",
+    "https://hh3.gbdev.io/static/database-gba/entries/ucity-advance/screenshot-1.png",
+    "https://hh3.gbdev.io/static/database-gba/entries/ucity-advance/screenshot-2.png"
+   ],
+   "size": 1925124,
+   "sha256": "c94413b46c45af5d4ba050f69a53db0df7a4bd5f58b13e347f64f8eed03cff7a"
+  },
+  {
+   "id": "the-purple-night",
+   "title": "The Purple Night",
+   "console": "gba",
+   "maker": "Corwin and Gwilym Kuiper",
+   "license": "MPL-2.0",
+   "genre": "Platform",
+   "players": 1,
+   "about": "A lost soul finds its way through a purple world with sword in hand. Music by Sam Williams.",
+   "home": "https://github.com/agbrs/agb",
+   "file": "https://hh3.gbdev.io/static/database-gba/entries/the-purple-night/the-purple-night.gba",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gba/entries/the-purple-night/1.png"
+   ],
+   "size": 8388608,
+   "sha256": "646c2a5d3405c82c7f165bfdff99e3ffd372b02f861017da9ec1f623cdfb3edc"
+  },
+  {
+   "id": "the-hat-chooses-the-wizard",
+   "title": "The Hat Chooses the Wizard",
+   "console": "gba",
+   "maker": "Corwin and Gwilym Kuiper",
+   "license": "MPL-2.0",
+   "genre": "Platform",
+   "players": 1,
+   "about": "Throw your hat, then fly after it. A platformer about a wizard and a very good hat.",
+   "home": "https://github.com/agbrs/agb",
+   "file": "https://hh3.gbdev.io/static/database-gba/entries/the-hat-chooses-the-wizard/the-hat-chooses-the-wizard.gba",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gba/entries/the-hat-chooses-the-wizard/1.png",
+    "https://hh3.gbdev.io/static/database-gba/entries/the-hat-chooses-the-wizard/2.png"
+   ],
+   "size": 2097152,
+   "sha256": "77d180e4d4668256e7af39403d107ff522bdaa0ede27a206772ac05d5b36a066"
+  },
+  {
+   "id": "gbhack",
+   "title": "GBHack",
+   "console": "gbc",
+   "maker": "statico",
+   "license": "MIT",
+   "genre": "Role-Playing",
+   "players": 1,
+   "about": "A roguelike after NetHack: 15 dungeon levels that are new each time, pets, shops, traps, and one life.",
+   "home": "https://github.com/statico/gbhack",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/gbhack/gbhack.gbc",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/gbhack/cover.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/gbhack/screenshot-1.png"
+   ],
+   "size": 262144,
+   "sha256": "f93a27e8b6272771bbba96105a2754f27ffc3f8317d71c063bdbd60dd0d74527"
+  },
+  {
+   "id": "grimlight",
+   "title": "Grimlight: The Hollow Bell",
+   "console": "gba",
+   "maker": "retroromrunner",
+   "license": "MIT",
+   "genre": "Puzzle",
+   "players": 1,
+   "about": "Halloween night at Grimlight Manor. Cross 30 rooms with your lantern; the haunting only moves when you do.",
+   "home": "https://github.com/retroromrunner/grimlight",
+   "file": "https://hh3.gbdev.io/static/database-gba/entries/grimlight/grimlight-v14.gba",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gba/entries/grimlight/gameplay-manor.png",
+    "https://hh3.gbdev.io/static/database-gba/entries/grimlight/title.png",
+    "https://hh3.gbdev.io/static/database-gba/entries/grimlight/gameplay-belfry.png"
+   ],
+   "size": 51716,
+   "sha256": "440759f57cde56652713421c1d537c9742363981fe5a3190960962a46f6f8132"
+  },
+  {
+   "id": "attack-on-voxelburg",
+   "title": "Attack on Voxelburg",
+   "console": "gba",
+   "maker": "John Tsiombikas",
+   "license": "GPL-3.0",
+   "genre": "Shooter",
+   "players": 1,
+   "about": "Fly low over a 3D landscape and take out every defense pod before they shoot you down.",
+   "home": "https://github.com/MutantStargoat/voxelburg",
+   "file": "https://hh3.gbdev.io/static/database-gba/entries/attack-on-voxelburg/voxelburg_jam.gba",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gba/entries/attack-on-voxelburg/cover.png",
+    "https://hh3.gbdev.io/static/database-gba/entries/attack-on-voxelburg/LZEDoI.png",
+    "https://hh3.gbdev.io/static/database-gba/entries/attack-on-voxelburg/R2B3RA.png"
+   ],
+   "size": 827676,
+   "sha256": "9522f3e7a89640616c5397cf259785a85839692df9099a6caf73cc8a422a80ec"
+  },
+  {
+   "id": "shock-lobster",
+   "title": "Shock Lobster",
+   "console": "gb",
+   "maker": "Dave VanEe",
+   "license": "Zlib",
+   "genre": "Action",
+   "players": 1,
+   "about": "A lobster with magical powers and a handful of skills on cooldown. Collect pearls to unlock more of them.",
+   "home": "https://github.com/tbsp/shock-lobster",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/shock-lobster/shocklobster.gb",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/shock-lobster/sh.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/shock-lobster/Ubg%2B0m.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/shock-lobster/k5Mb8Z.png"
+   ],
+   "size": 32768,
+   "sha256": "f14efd0340903b1b00d7e8b4b39687d4bc33355ac7742267ccfddfe92f54a611"
+  },
+  {
+   "id": "dorotea",
+   "title": "Dorotea",
+   "console": "gb",
+   "maker": "Pasqui Industry",
+   "license": "CC-BY-NC-ND-4.0",
+   "genre": "Adventure",
+   "players": 1,
+   "about": "An archivist opens a room that has been shut for decades. The past never stops watching her.",
+   "home": "https://hh.gbdev.io/game/dorotea",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/dorotea/pasquiindustry_dorotea_en_v_1_1_0.gb",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/dorotea/pasquiindustry_dorotea_screenshot_2.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/dorotea/pasquiindustry_dorotea_screenshot_3.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/dorotea/pasquiindustry_dorotea_screenshot_4.png"
+   ],
+   "size": 524288,
+   "sha256": "d5da803ac2c0f79417e0a9dcebf92621d33f91cbb52500b5cfe7b895bfbe7073"
+  },
+  {
+   "id": "scorching-light",
+   "title": "Scorching Light",
+   "console": "gb",
+   "maker": "Pasqui Industry",
+   "license": "CC-BY-NC-ND-4.0",
+   "genre": "Adventure",
+   "players": 1,
+   "about": "A dark platformer with puzzles: find the world of light before the dream turns into a nightmare.",
+   "home": "https://hh.gbdev.io/game/scorching-light",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/scorching-light/pasquiindustry_scorchinglight_en_v1_0_1.gb",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/scorching-light/pasquiindustry_scorchinglight_screenshot_0.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/scorching-light/pasquiindustry_scorchinglight_screenshot_1.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/scorching-light/pasquiindustry_scorchinglight_screenshot_2.png"
+   ],
+   "size": 262144,
+   "sha256": "52c3669a986b7d720480799a18d9ba717af95ecc7d6ce6650c72a31d3e52d261"
+  },
+  {
+   "id": "airaki",
+   "title": "Airaki",
+   "console": "gbc",
+   "maker": "Furrtek",
+   "license": "GPL-3.0",
+   "genre": "Puzzle",
+   "players": 1,
+   "about": "Match tiles to attack, block and heal. A small puzzle game with a role-playing heart, written in pure assembly.",
+   "home": "https://github.com/furrtek/Airaki",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/airaki/airaki.gb",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/airaki/screenshot.png"
+   ],
+   "size": 32768,
+   "sha256": "fd8fe6e023d9969935e05e7469c0f687f34a430d1a71fdeb5bb30183ce1ea2dd"
+  },
+  {
+   "id": "renegade-rush",
+   "title": "Renegade Rush",
+   "console": "gb",
+   "maker": "Quinn Painter",
+   "license": "MIT",
+   "genre": "Racing",
+   "players": 1,
+   "about": "High-speed road combat on four shades of green. Still in the making, and good fun already.",
+   "home": "https://github.com/QuinnPainter/Renegade-Rush",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/renegade-rush/RenegadeRush.gb",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/renegade-rush/1.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/renegade-rush/nnLM3%2B.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/renegade-rush/o6puoY.png"
+   ],
+   "size": 65536,
+   "sha256": "0511a3de1bb59a5bd8bcf4e1463df7ea03a2aae66f30542b85ee51aa25f527a6"
+  },
+  {
+   "id": "wyrmhole",
+   "title": "Wyrmhole",
+   "console": "gb",
+   "maker": "Quinn Painter",
+   "license": "MIT",
+   "genre": "Shooter",
+   "players": 1,
+   "about": "A fast space shooter in a tunnel: you circle its edge, the enemies come from its middle.",
+   "home": "https://github.com/QuinnPainter/Wyrmhole",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/wyrmhole/Wyrmhole.gb",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/wyrmhole/cover.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/wyrmhole/3CzsYl.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/wyrmhole/QM4jhv.png"
+   ],
+   "size": 32768,
+   "sha256": "a5e07f89119ee9c93aa50ec1ff828b2441781fa9b1a137f03af7b6c53ce03252"
+  },
+  {
+   "id": "ur4guys",
+   "title": "U R 4 Guys",
+   "console": "gbc",
+   "maker": "Wolfman Digital",
+   "license": "CC-BY-NC-4.0",
+   "genre": "Arcade",
+   "players": 1,
+   "about": "You are four guys, but you only have two buttons. Frantic, funny and hard.",
+   "home": "https://hh.gbdev.io/game/ur4guys",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/ur4guys/ur4guys.gbc",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/ur4guys/1.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/ur4guys/2.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/ur4guys/3.png"
+   ],
+   "size": 262144,
+   "sha256": "d13633dc4e32875dd0fe2b23cbdb6045d3b58732f04eb128db74819701c1a22e"
+  },
+  {
+   "id": "europa-rescue",
+   "title": "Europa Rescue!",
+   "console": "gbc",
+   "maker": "Bartek Biedrzycki",
+   "license": "CC-BY-SA-4.0",
+   "genre": "Adventure",
+   "players": 1,
+   "about": "A space station has gone dark. Go up alone, restore the power and repair what is broken.",
+   "home": "https://github.com/godai78/europa",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/europa-rescue/Europa%20Rescue.gbc",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/europa-rescue/spaceship.jpg",
+    "https://hh3.gbdev.io/static/database-gb/entries/europa-rescue/panels.jpg"
+   ],
+   "size": 1048576,
+   "sha256": "96ed044ab6bb97683bd4369a749e8f07679feb1b02decb92f14e9b79afc6b82c"
+  },
+  {
+   "id": "gb-corp",
+   "title": "GB Corp.",
+   "console": "gb",
+   "maker": "Dr. Ludos",
+   "license": "MIT",
+   "genre": "Simulation",
+   "players": 1,
+   "about": "Run a company whose workers are Game Boys. The version of the 2021 competition.",
+   "home": "https://github.com/drludos/GBcorp",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/gb-corp/gbcorp.gb",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/gb-corp/RlyOn7.gif",
+    "https://hh3.gbdev.io/static/database-gb/entries/gb-corp/Q_4GuS.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/gb-corp/_L0KJh.png"
+   ],
+   "size": 32768,
+   "sha256": "5a39926a23ff50448859b2d924d8bba5a8c68db91563783f0c593a3aa8e7bad3"
+  },
+  {
+   "id": "solar-guard",
+   "title": "Solar Guard",
+   "console": "gba",
+   "maker": "Deft Spade",
+   "license": "GPL-3.0",
+   "genre": "Shooter",
+   "players": 1,
+   "about": "Missions all over the solar system in a small, quick fighter.",
+   "home": "https://github.com/Deft-Spade/Solar-Guard",
+   "file": "https://hh3.gbdev.io/static/database-gba/entries/solar-guard/Solar_Guard_GBA_JAM_2021.gba",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gba/entries/solar-guard/cover.png",
+    "https://hh3.gbdev.io/static/database-gba/entries/solar-guard/cVkpdp.png",
+    "https://hh3.gbdev.io/static/database-gba/entries/solar-guard/xxBs3H.png"
+   ],
+   "size": 4272776,
+   "sha256": "cfd07990e0fa05611fb36b3230d68cea4b65ae11482e822b5b6f97a32a8b88b0"
+  },
+  {
+   "id": "origamiscienceguy-galactic-quest",
+   "title": "Galactic Quest",
+   "console": "gba",
+   "maker": "origamiscienceguy",
+   "license": "GPL-3.0",
+   "genre": "Strategy",
+   "players": 1,
+   "about": "Turn-based conquest from star to star, made for GBA Jam 2024.",
+   "home": "https://github.com/origamiscienceguy/Galactic_Quest",
+   "file": "https://hh3.gbdev.io/static/database-gba/entries/origamiscienceguy_galactic-quest/files/Galactic_Quest_jam.gba",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gba/entries/origamiscienceguy_galactic-quest/cover.png",
+    "https://hh3.gbdev.io/static/database-gba/entries/origamiscienceguy_galactic-quest/screenshots/mVM6nJ.png",
+    "https://hh3.gbdev.io/static/database-gba/entries/origamiscienceguy_galactic-quest/screenshots/t2BNl4p5.png"
+   ],
+   "size": 2687076,
+   "sha256": "fc998703b8abd960e718c76facab75ed89fa4e7eb3ff8fad6ebf9ea23475770a"
+  },
+  {
+   "id": "maxpirateeb",
+   "title": "Max Pirate: Extra Boom",
+   "console": "gb",
+   "maker": "Lemmy Hawkins",
+   "license": "MIT",
+   "genre": "Action",
+   "players": 1,
+   "about": "Smash zombies with your anchor, and with your cannon Bessie.",
+   "home": "https://github.com/MWehrstedt/MaxPirateExtra",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/maxpirateeb/maxpirateeb.gb",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/maxpirateeb/cover.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/maxpirateeb/crows-extra-1.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/maxpirateeb/crows-extra-2.png"
+   ],
+   "size": 65536,
+   "sha256": "11320e82aea34d56c3b8b5cabd3c15122ff0bbb281ec397d39b3f80a0bda688c"
+  },
+  {
+   "id": "aevilia",
+   "title": "Aevilia",
+   "console": "gbc",
+   "maker": "ISSOtm and friends",
+   "license": "Apache-2.0",
+   "genre": "Role-Playing",
+   "players": 1,
+   "about": "The beginning of a role-playing adventure for the Game Boy Color. It was never finished.",
+   "home": "https://github.com/ISSOtm/Aevilia-GB",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/aevilia/aevilia.gbc",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/aevilia/aevilia1.png"
+   ],
+   "size": 131072,
+   "sha256": "67e784ed61846bc84bfe9f45b9da343371eec6b896ed1b945b64c0aec7aa735b"
+  },
+  {
+   "id": "big2small",
+   "title": "Big2Small",
+   "console": "gb",
+   "maker": "Matthew Steele",
+   "license": "GPL-3.0",
+   "genre": "Puzzle",
+   "players": 1,
+   "about": "An elephant, a goat and a mouse each want their own food. A goofy puzzle game.",
+   "home": "https://github.com/mdsteele/big2small",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/big2small/big2small.gb",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/big2small/screenshot1.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/big2small/screenshot2.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/big2small/screenshot3.png"
+   ],
+   "size": 65536,
+   "sha256": "59c096333f93c12c8eb25a5fcffa2be15001abcd5d20b9a82c2bc2dae7e625b2"
+  },
+  {
+   "id": "pocket-dragster",
+   "title": "Pocket Dragster",
+   "console": "gb",
+   "maker": "Jaensche",
+   "license": "GPL-3.0",
+   "genre": "Racing",
+   "players": 1,
+   "about": "A quarter mile, four gears, one chance at the lights. Shift by the sound of the engine.",
+   "home": "https://github.com/Jaensche/PocketDragster",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/pocket-dragster/PocketDragster.gb",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/pocket-dragster/title.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/pocket-dragster/new-best.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/pocket-dragster/blown.png"
+   ],
+   "size": 32768,
+   "sha256": "94d39dfb37aa46c4d7d2523d0d518b0a9d2acbc1bc2d7c5fe73f990566896ff4"
+  },
+  {
+   "id": "meteorain-gba-jam-2021",
+   "title": "MeteoRain",
+   "console": "gba",
+   "maker": "Dr. Ludos",
+   "license": "MIT",
+   "genre": "Arcade",
+   "players": 1,
+   "about": "Meteors are falling. Run, dodge and stay alive.",
+   "home": "https://github.com/drludos/meteorain-gba",
+   "file": "https://hh3.gbdev.io/static/database-gba/entries/meteorain-gba-jam-2021/MeteoRain.gba",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gba/entries/meteorain-gba-jam-2021/cNaRyT.png",
+    "https://hh3.gbdev.io/static/database-gba/entries/meteorain-gba-jam-2021/m9CL2Bv.png"
+   ],
+   "size": 1710503,
+   "sha256": "ce45d4624c385bf2aa4545aee8613cfff5f4b1f3879a0c704dfc5e349f64798d"
+  },
+  {
+   "id": "thwaite",
+   "title": "Thwaite",
+   "console": "nes",
+   "maker": "Damian Yerrick",
+   "license": "GPL-3.0",
+   "genre": "Shooter",
+   "players": 2,
+   "about": "Missiles are falling on the village. Shoot them down with your fireworks, alone or in pairs.",
+   "home": "https://github.com/pinobatch/thwaite-nes",
+   "file": "https://hh3.gbdev.io/static/database-nes/entries/thwaite/thwaite128.nes",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-nes/entries/thwaite/thwaite-title.png",
+    "https://hh3.gbdev.io/static/database-nes/entries/thwaite/thwaite-play.png",
+    "https://hh3.gbdev.io/static/database-nes/entries/thwaite/thwaite-nicejob.png"
+   ],
+   "size": 24592,
+   "sha256": "80e0918ea17577477c2f1b16beefadf457f207931ffbeae7612d8d230f999843"
+  },
+  {
+   "id": "rhde",
+   "title": "RHDE: Furniture Fight",
+   "console": "nes",
+   "maker": "Damian Yerrick",
+   "license": "FSFAP",
+   "genre": "Strategy",
+   "players": 2,
+   "about": "Furnish your house, then break into the neighbor’s. For two players.",
+   "home": "https://github.com/pinobatch/rhde-nes",
+   "file": "https://hh3.gbdev.io/static/database-nes/entries/rhde/rhde.nes",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-nes/entries/rhde/rhde-title.png",
+    "https://hh3.gbdev.io/static/database-nes/entries/rhde/rhde-help.png",
+    "https://hh3.gbdev.io/static/database-nes/entries/rhde/rhde-raceselect.png"
+   ],
+   "size": 32784,
+   "sha256": "b2c4748a5b3651e393572046daf126213653b58b55472cdfdf4b863834dd0241"
+  },
+  {
+   "id": "croom",
+   "title": "Concentration Room",
+   "console": "nes",
+   "maker": "Damian Yerrick",
+   "license": "GPL-3.0",
+   "genre": "Puzzle",
+   "players": 2,
+   "about": "Find the pairs before your memory gives out. Story, solitaire, or two players.",
+   "home": "https://github.com/pinobatch/croom-nes",
+   "file": "https://hh3.gbdev.io/static/database-nes/entries/croom/croom.nes",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-nes/entries/croom/croom-title.png",
+    "https://hh3.gbdev.io/static/database-nes/entries/croom/croom-play-1p.png",
+    "https://hh3.gbdev.io/static/database-nes/entries/croom/croom-ethan.png"
+   ],
+   "size": 24592,
+   "sha256": "9b0b1e9b14b07a2e69db287e04f711e16af42b6cc85523b66bdfa640df80507a"
+  },
+  {
+   "id": "libbet",
+   "title": "Libbet and the Magic Floor",
+   "console": "gb",
+   "maker": "Damian Yerrick",
+   "license": "Zlib",
+   "genre": "Puzzle",
+   "players": 1,
+   "about": "Roll a boulder girl over a floor of four shades, and only onto the right ones.",
+   "home": "https://github.com/pinobatch/libbet",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/libbet/libbet.gb",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/libbet/libbet6x4.png"
+   ],
+   "size": 32768,
+   "sha256": "079d161bf2bff4f3baec01339b4f6f02ff6f966c69456885a165b97aac11fa12"
+  },
+  {
+   "id": "waternet",
+   "title": "Waternet",
+   "console": "gb",
+   "maker": "Willems Davy",
+   "license": "MIT",
+   "genre": "Puzzle",
+   "players": 1,
+   "about": "Turn and slide the pipes until the water reaches every one of them.",
+   "home": "https://github.com/joyrider3774/waternet",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/waternet/waternet.gbc",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/waternet/title_gbc.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/waternet/mode_select.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/waternet/rotate_gbc.png"
+   ],
+   "size": 32768,
+   "sha256": "76bfa37e0db237d5d50a3084fca9a876592aaabfd6a9533adadd2d356998423d"
+  },
+  {
+   "id": "crossconnect",
+   "title": "CrossConnect",
+   "console": "gbc",
+   "maker": "Quinn Painter",
+   "license": "MIT",
+   "genre": "Puzzle",
+   "players": 1,
+   "about": "Connect the shapes without crossing the lines. Many boards to solve.",
+   "home": "https://github.com/QuinnPainter/CrossConnect",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/crossconnect/CrossConnect.gbc",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/crossconnect/title.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/crossconnect/gamecgb.png",
+    "https://hh3.gbdev.io/static/database-gb/entries/crossconnect/gamedmg.png"
+   ],
+   "size": 32768,
+   "sha256": "5465e7b4aa37ee0d630d2e63a026f282e8d17c213a2bd9f087417e68061e8b95"
+  },
+  {
+   "id": "carazu",
+   "title": "Carazu",
+   "console": "gb",
+   "maker": "Martin Holtkamp",
+   "license": "GPL-3.0",
+   "genre": "Platform",
+   "players": 1,
+   "about": "A classic little platformer for the first Game Boy.",
+   "home": "https://github.com/mholtkamp/carazu",
+   "file": "https://hh3.gbdev.io/static/database-gb/entries/carazu/carazu.gb",
+   "pictures": [
+    "https://hh3.gbdev.io/static/database-gb/entries/carazu/screenshot01.bmp",
+    "https://hh3.gbdev.io/static/database-gb/entries/carazu/screenshot02.bmp"
+   ],
+   "size": 262144,
+   "sha256": "eef9dea9ecba15be7b21f3495e8c8bad937a0b2245cac09eec8baf61dfc91fb5"
+  },
+  {
+   "id": "sblobber64",
+   "title": "Sblobber 64",
+   "console": "n64",
+   "maker": "vrgl117",
+   "license": "MIT",
+   "genre": "Puzzle",
+   "players": 1,
+   "about": "Is it a slime? Is it a blob? Made for the first N64brew jam, whose theme was size.",
+   "home": "https://github.com/vrgl117-games/sblobber64",
+   "file": "https://github.com/vrgl117-games/sblobber64/releases/download/n64brew-jam-1/sblobber64.z64",
+   "pictures": [
+    "https://raw.githubusercontent.com/vrgl117-games/sblobber64/main/resources/screenshots/title.png",
+    "https://raw.githubusercontent.com/vrgl117-games/sblobber64/main/resources/screenshots/level1.png",
+    "https://raw.githubusercontent.com/vrgl117-games/sblobber64/main/resources/screenshots/level2.png"
+   ],
+   "size": 5819136,
+   "sha256": "9ca33f811658b79d2a94fab3790fee955a389eb8c16c8bab2bed7cceb4df90c5"
+  },
+  {
+   "id": "klele-atoms",
+   "title": "KłełeAtoms MD",
+   "console": "md",
+   "maker": "Nightwolf-47",
+   "license": "MIT",
+   "genre": "Strategy",
+   "players": 2,
+   "about": "Place atoms, start a chain reaction, take the board. For several players on one screen.",
+   "home": "https://github.com/Nightwolf-47/KleleAtoms-MD",
+   "file": "https://github.com/Nightwolf-47/KleleAtoms-MD/releases/download/v1.2.1/kleleatoms-md-121.bin",
+   "pictures": [
+    "https://github.com/user-attachments/assets/b1df6853-6dea-4862-a19c-62902eb0216d"
+   ],
+   "size": 262144,
+   "sha256": "d0660df5af9d39696272b0c6774f25f296ee38e86eacf8b52645eab3ea8b003a"
+  },
+  {
+   "id": "gnome-runner",
+   "title": "Gnome Runner",
+   "console": "md",
+   "maker": "SpectatorEx",
+   "license": "GPL-3.0",
+   "genre": "Arcade",
+   "players": 1,
+   "about": "A simple endless runner with a gnome. Jump, duck, keep going.",
+   "home": "https://github.com/SpectatorEx/Gnome-Runner",
+   "file": "https://github.com/SpectatorEx/Gnome-Runner/releases/download/1.0.1/Gnome_Runner.bin",
+   "pictures": [
+    "https://github.com/SpectatorEx/Gnome-Runner/assets/124715053/a2d2dfa2-8ec1-4b99-8f9c-6f35cfe736d7"
+   ],
+   "size": 262144,
+   "sha256": "447ee0c1df094da693211c82252d882bf6bbd1ca2fbd908f8b12b87076ff00c3"
+  },
+  {
+   "id": "witch-n-wiz",
+   "title": "Witch n’ Wiz (Competition Edition)",
+   "console": "nes",
+   "maker": "Matt Hughson",
+   "license": "MIT",
+   "genre": "Puzzle",
+   "players": 1,
+   "about": "Clear each room of its monsters by falling, climbing and pushing. Second place in the NESDev competition of 2021.",
+   "home": "https://github.com/mhughson/mbh-A53-witchnwiz",
+   "file": "https://github.com/mhughson/mbh-A53-witchnwiz/releases/download/v1.0.0-nesdevcompo/witchnwiz_2021_02_22_nes_dev_v_1_0_0.nes",
+   "pictures": [
+    "https://user-images.githubusercontent.com/310185/162885182-a24b8f5e-829f-4db4-af43-dedc83e040cf.gif",
+    "https://user-images.githubusercontent.com/310185/162886996-6b8b58e1-b8ad-4b0f-a57a-3f8460028f7f.png"
+   ],
+   "size": 65552,
+   "sha256": "5ff6c6c633683e43966c24205747a7526bbaa11f5bb0174ef7f33abc20411e16"
+  }
+ ]
+}

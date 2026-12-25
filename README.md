@@ -167,6 +167,7 @@ System files and keys come from your own consoles; Xenith has none. [What each e
 | 📺 **On the TV** | AirPlay or cable, with the iPhone as the controller |
 | ⏪ **Classic consoles** | Rewind, fast forward, save states with pictures, shaders, cheats, netplay, RetroAchievements |
 | 📸 **Gallery** | Screenshots and clips, kept by game |
+| 🛍️ **Store** | Free games from their makers, and your own collection on your drive as a shelf with covers |
 | 🌐 **Network drives** | SMB, FTP and WebDAV: download, upload, automatic backup |
 | 💾 **Saves** | One `.zip` for all consoles, earlier copies, sync between devices |
 | 🩺 **Care** | Health Check, storage helper, play statistics, performance history |
@@ -191,6 +192,9 @@ Pick an `.iso` and Xenith works out which game it is, checks the revision and pu
 
 **One linked folder**<br>
 Keep your images in one folder, also on a USB drive. Xenith finds every game in it and plays from there without copying.
+
+**Store** (＋ → Store, or in Discover)<br>
+*Free Games* offers games for the classic consoles whose makers let anyone pass them on, each with pictures, its maker and its license. One tap fetches a game from its maker's page or from [Homebrew Hub](https://hh.gbdev.io), checks that it is the right file and puts it in its console's tab. *My Collection* shows the games in a folder of your own network drive, sorted by console, with covers and a search; a tap copies one to the phone, and holding it takes it off again while its saves stay. The Store is in the source and comes with the next release; the IPAs of 0.3.2 do not have it.
 
 **Copy games from a network drive**<br>
 Add a shared folder (SMB) of a NAS or computer, an FTP server (also encrypted, FTPS) or a WebDAV address such as Nextcloud, browse it and tap the games you want. They are copied to the phone one after the other and imported by themselves; a copy can be paused, and goes on where it stopped after a lost connection or a restart. While anything is on its way, the library shows it with a ring, the percentage and the speed; a tap opens the queue. The tracks a `.cue` names come with it. The password is kept in the phone's keychain.
@@ -656,6 +660,7 @@ If you like the project, a ⭐ helps others find it.
 - [Dolphin](https://dolphin-emu.org) and [DolphiniOS](https://github.com/OatmealDome/dolphin-ios) by OatmealDome, in the [fork by bward-dev1](https://github.com/bward-dev1/dolphin-ios-revamped), the GameCube and Wii emulator
 - [xemu](https://xemu.app) and [QEMU](https://www.qemu.org), in the iPhone version of DukeX, the Xbox emulator
 - [libretro](https://www.libretro.com) and the authors of the [cores for the classic consoles](emulators/retro/SOURCES.md), and [Manic EMU](https://github.com/Manic-EMU/ManicEMU), for the iOS builds of most of them and its shaders, palettes and icons
+- [Homebrew Hub](https://hh.gbdev.io) and the makers of the free games in the Store, each named on its game's page
 - [RetroAchievements](https://retroachievements.org) and [rcheevos](https://github.com/RetroAchievements/rcheevos), and [librashader](https://github.com/SnowflakePowered/librashader) for the shaders
 - [Hinoki](https://github.com/oledz-i/Hinoki) and [Vita3K](https://vita3k.org), the PlayStation Vita emulator
 - [LiveContainer](https://github.com/LiveContainer/LiveContainer) and [StikDebug](https://github.com/StephenDev0/StikDebug), which Xenith works with

@@ -489,6 +489,7 @@ def main() -> int:
         app_icons(icon, bundle / "icons")
     copy(ROOT / "ios-app" / "discord.png", bundle / "discord.png")
     copy(ROOT / "ios-app" / "suggested_apps.json", bundle / "suggested_apps.json")  # the Add App page's list
+    copy(ROOT / "ios-app" / "free_games.json", bundle / "free_games.json")  # the Store's
     copy(ROOT / "ios-app" / "github.png", bundle / "github.png")
     for one in sorted((ROOT / "ios-app" / "consoles").iterdir()):  # photos, and whose they are
         if one.suffix in (".heic", ".json"):

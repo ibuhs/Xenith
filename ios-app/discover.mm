@@ -16,6 +16,7 @@
 #import "library.h"
 #import "play_time.h"
 #import "storage.h"
+#import "store.h"
 #import "style.h"
 #import "year_review.h"
 
@@ -247,6 +248,10 @@ NSString* CountText(size_t count) { return count == 1 ? @"1 game" : [NSString st
     }
   }
   [self figures:figures names:names symbols:symbols colors:colors action:^(NSInteger index) { [weakSelf show:ids[size_t(index)]]; }];
+
+  [self heading:@"More Games"];
+  [self cards:@[ [[RoomCard alloc] initWithSymbol:@"bag.fill" color:Hex(0x3DDC97) title:@"Store" line:@"Free games from their makers, and your own collection on your drive."
+                                             value:nil action:^{ [weakSelf presentViewController:[StorePage new] animated:YES completion:nil]; }] ]];
 
   [self heading:@"Collections That Fill Themselves"];
   NSMutableArray<RoomCard*>* cards = [NSMutableArray array];
