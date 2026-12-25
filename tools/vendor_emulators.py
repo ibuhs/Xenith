@@ -36,6 +36,9 @@ EMULATORS = {
             "android",
             "third_party/FidelityFX-CAS",     # Direct3D and Vulkan samples, named by no build file
             "third_party/cpplint",
+            # JavaScript no build reads; the old packages these name made up all of GitHub's security warnings
+            "third_party/SPIRV-Tools/tools/sva",
+            "third_party/wxWidgets/3rdparty/pcre/deps/sljit/docs/website",
         ],
         # Its libraries were folded in from submodules, whose own .gitignore files hid some of their files from the
         # commit (wxWidgets' pcre2_chartables.c, SDL's CMake configs); its build needs them, so they are taken from

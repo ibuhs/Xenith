@@ -2,6 +2,6 @@ X360iOS: https://github.com/ibuhs/XeniOS
 Commit: 42d64ff5f9860e652ad51d80e366ab5d8fba6437
 Copied: 2026-12-15, by tools/vendor_emulators.py
 
-Left out (not read by the iOS build): android, third_party/FidelityFX-CAS, third_party/cpplint
+Left out (not read by the iOS build): android, third_party/FidelityFX-CAS, third_party/cpplint, third_party/SPIRV-Tools/tools/sva, third_party/wxWidgets/3rdparty/pcre/deps/sljit/docs/website
 
 Also taken from the checkout, though its .gitignore files hide them: files under third_party/ (see vendor_emulators.py).
