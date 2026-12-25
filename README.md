@@ -41,7 +41,7 @@ This product includes work by EspressU (https://espressu.dev). This product incl
 > [!WARNING]
 > **The IPAs in [Releases](https://github.com/ibuhs/Xenith/releases/latest) are JUST THE EMULATORS.**
 > They contain **no native Xbox 360 ports, no Nintendo Switch games and no games of any kind**, and no BIOS, keys or firmware.
-> The 75 native ports and the Switch games are **never** offered as a download: they are built from your own discs and game files, only by building Xenith yourself ([Build](#build)).
+> The 75 native ports and the Switch games are **never** offered as a download: they are built from your own discs and game files, only by building Xenith yourself ([Build](#build)). A single port can also be [built by GitHub from your own disc](#build-a-port-without-a-mac), without a Mac.
 
 | IPA | What is inside | License |
 | --- | --- | --- |
@@ -369,6 +369,22 @@ These ports are not in Xenith's library. Each is an **app of its own**, made the
 | [**Naruto Shippuden: Ultimate Ninja Storm 2**](https://github.com/ibuhs/NarutoStorm2iOS) | 29.9 FPS on average | Played for 4.5 minutes |
 | [**Naruto Shippuden: Ultimate Ninja Storm 3 Full Burst**](https://github.com/ibuhs/NarutoStorm3iOS) | 29.8 FPS on average | Played for 4 minutes |
 
+## Build a port without a Mac
+
+No Mac? GitHub can build a port for you, from your phone's browser. You get an **unsigned IPA** of one game as an app of its own, made from your own disc, and sign it with SideStore, AltStore or Sideloadly.
+
+| | What it is for |
+| --- | --- |
+| [**xbox360-ipa**](https://github.com/ibuhs/xbox360-ipa) | The builder for 75 of my ports. Its [phone guide](https://ibuhs.github.io/xbox360-ipa/) takes you through it: choose a game ([Halo 4](https://ibuhs.github.io/xbox360-ipa/#Halo4iOS), for example), take the files it needs out of your disc image in the browser, and let GitHub Actions build the app |
+| [**ac3ios**](https://github.com/ibuhs/ac3ios) | The same for Assassin's Creed III alone, with [a guide of its own](https://ibuhs.github.io/xex-extractor/guide.html). It is also the template for adapting another port |
+
+- **Keep your copy private.** The builder needs a few files from your disc, and everyone who can open the repository can download them. Never put them into a public one.
+- A private build uses your GitHub account's macOS minutes, which can cost money: check your [Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) first.
+- The finished IPA is kept for three days, and the game still needs your disc image to play.
+- The list says that a port's layout fits the builder, not that every one has been built and played. The guide's [compatibility notes](https://github.com/ibuhs/xbox360-ipa#compatibility) say which were.
+
+This builds single games. Xenith with your ports inside is [built on a Mac](#build).
+
 ## Switch games as their own apps
 
 These Nintendo Switch games run on another engine, [NX 18](https://github.com/kencalx/NX18), and each is an **app of its own** rather than a part of Xenith. Every repository has the patches, the build tools, a step-by-step guide and a write-up of each fix. You bring your own game files.
@@ -467,6 +483,8 @@ Every game is its own library inside the app, linked from the code its port has 
 ## Build
 
 You do not need all 75 ports. **Xenith builds with the ones you have**, and one is enough to start.
+
+No Mac? GitHub can [build a single port as an app of its own](#build-a-port-without-a-mac).
 
 ### What you need
 
