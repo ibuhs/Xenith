@@ -90,6 +90,10 @@ static XenithEmulatorGameKey const XenithEmulatorGameNote = @"note";
 // Attaches the debugger to the app for another emulator, even when this one's JIT is already set up; `done` on the
 // main thread once a debugger is attached (or with what went wrong). The other emulator then detaches it.
 + (void)attachJIT:(void (^)(BOOL attached, NSString* _Nullable problem))done;
+// For Xenith's page that sets JIT up (ios-app/jit_page.mm): does one step, "pair", "cancel", "record" (with the file), "vpn"
+// or "look" (asks iOS for the VPN's state), or none, and returns how things stand: paired, pairing, code, canPair, vpn,
+// connecting, status and pairStatus. Main thread.
++ (NSDictionary<NSString*, id>*)jitSetup:(nullable NSString*)step file:(nullable NSURL*)file;
 // A file picked from one of the part's setup tiles (see XenithEmulatorGameSetup), taken as what the tile imports
 // whatever its name; as addFile otherwise.
 + (void)addFile:(NSURL*)file
@@ -114,6 +118,13 @@ static XenithEmulatorGameKey const XenithEmulatorGameNote = @"note";
 // The running game's picture alone, without controls, for the gallery; nil when there is none. `done` on the main
 // thread. Without it Xenith takes what the game's view shows.
 + (void)takePicture:(void (^)(UIImage* _Nullable picture))done;
+// Playing from a moment of a clip. While one is recorded the part keeps states of the game: of the last so many `seconds`
+// (INFINITY: all), or none with 0. writeMoments puts those between two times of CACurrentMediaTime into a file beside the
+// clip: a binary property list with version, machine, core, game and states, each {at: seconds from the clip's start,
+// state: data}. A game played from there leaves the player's own save and last state alone.
++ (void)keepMoments:(double)seconds;
++ (void)writeMomentsFrom:(double)from to:(double)to file:(NSString*)file done:(void (^)(BOOL worked))done;
++ (void)play:(NSString*)game from:(NSString*)moments at:(double)seconds;
 @end
 
 NS_ASSUME_NONNULL_END

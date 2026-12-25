@@ -28,3 +28,8 @@ void OpenGitHub();  // Xenith's repository
 // Who made what Xenith is built on, and the licenses of all of it (Licenses.json, made by tools/prepare.py).
 @interface LicensesPage : RowsPage
 @end
+
+// The icons Xenith can have on the Home Screen: dictionaries of icons.json, with id, title, group and file.
+NSArray<NSDictionary*>* AppIcons();
+NSDictionary* AppIconNow();
+UIImage* AppIconPicture(NSDictionary* icon);

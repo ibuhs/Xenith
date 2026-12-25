@@ -48,6 +48,8 @@ enum class Buffer { Off, Starting, On, Stopping };
 Buffer g_buffer = Buffer::Off;
 bool g_buffer_refused = false;  // the player said no, so not again during this game
 
+bool g_testing = false;  // a clip that is not recorded
+
 NSTimer* g_tick = nil;
 CADisplayLink* g_link = nil;
 UIView* g_sign = nil;
@@ -268,13 +270,46 @@ void PictureOnScreen() {
 
 // ---- Clips ---
 
-void KeepClip(NSURL* from, NSString* note) {
+// The states of the last seconds, or of the whole clip, for playing on from any moment of it.
+void FollowMoments() {
+  if ([g_part respondsToSelector:@selector(keepMoments:)]) {
+    const bool clip = g_clip == Clip::Starting || g_clip == Clip::Recording || g_clip == Clip::Saving;
+    [g_part keepMoments:clip ? double(INFINITY) : g_buffer == Buffer::On ? kSeconds + 8 : 0];
+  }
+}
+
+// Written as the clip ends, a little more than it can hold: how long it is becomes known only once it is saved.
+struct Moments {
+  NSString* file = nil;
+  double length = 0;
+};
+Moments WriteMoments(NSURL* clip, CFTimeInterval from) {
+  if (![g_part respondsToSelector:@selector(writeMomentsFrom:to:file:done:)]) {
+    return {};
+  }
+  const CFTimeInterval end = CACurrentMediaTime();
+  NSString* aside = [clip.path stringByAppendingString:@".moments"];
+  [g_part writeMomentsFrom:from to:end file:aside done:^(BOOL worked) { xenith::Log(worked ? "moments of the clip kept" : "the clip has no moments"); }];
+  return {aside, end - from};
+}
+
+void KeepClip(NSURL* from, NSString* note, Moments moments) {
   const std::string id = g_id, title = g_title;
   const UIBackgroundTaskIdentifier task = HoldApp();
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     const fs::path to = xenith::NewShot(Gallery(), id, title, Stamp(), "mp4");
     NSError* error = nil;
     const bool kept = !to.empty() && [NSFileManager.defaultManager moveItemAtURL:from toURL:[NSURL fileURLWithPath:Str(to.string())] error:&error];
+    if (moments.file) {
+      for (int i = 0; i < 40 && ![NSFileManager.defaultManager fileExistsAtPath:moments.file]; ++i) {
+        usleep(50'000);  // the part may still be writing it
+      }
+      if (kept) {  // both end at the same time
+        const double length = CMTimeGetSeconds([AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:Str(to.string())] options:nil].duration);
+        xenith::CutMoments(moments.file.UTF8String, xenith::MomentsOf(to), std::max(0.0, moments.length - length), moments.length);
+      }
+      [NSFileManager.defaultManager removeItemAtPath:moments.file error:nil];
+    }
     dispatch_async(dispatch_get_main_queue(), ^{
       xenith::Log(kept ? "clip saved" : std::format("clip not saved: {}", error ? error.localizedDescription.UTF8String : "no folder"));
       xenith::ShowNote(kept ? note : @"The clip could not be saved.", kept ? @"film" : @"exclamationmark.triangle");
@@ -505,6 +540,7 @@ void ShowButton() {
 
 void Changed() {
   ShowButton();
+  FollowMoments();
   if (g_changed) {
     g_changed();
   }
@@ -514,7 +550,7 @@ void Tick() {
   if (g_clip == Clip::Recording) {
     const int seconds = int(CACurrentMediaTime() - g_since);
     g_time.text = [NSString stringWithFormat:@"%d:%02d", seconds / 60, seconds % 60];
-    if (!Recorder().recording && seconds > 2) {  // iOS ended it, for a call or another app's recording
+    if (!Recorder().recording && seconds > 2 && !g_testing) {  // iOS ended it, for a call or another app's recording
       g_clip = Clip::None;
       Sign(false);
       xenith::Log("iOS ended the clip");
@@ -594,8 +630,29 @@ void CaptureGameStarts(const Game& game) {
   g_part = GamePart(game);
   g_playing = true;
   g_away = g_shooting = g_stop_soon = g_buffer_refused = false;
+  FollowMoments();
   g_held = g_done = true;  // what is held now was pressed in the library
   FollowApp();
+#if XENITH_PREVIEW
+  // The simulator does not record: "--testclip <file>" saves that one as the clip, after as long as it is.
+  NSArray<NSString*>* const arguments = NSProcessInfo.processInfo.arguments;
+  if (const NSUInteger pick = [arguments indexOfObject:@"--testclip"]; pick != NSNotFound && pick + 1 < arguments.count) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+      g_testing = true;
+      g_clip = Clip::Recording;
+      g_since = CACurrentMediaTime();
+      FollowMoments();
+      const double length = CMTimeGetSeconds([AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:arguments[pick + 1]] options:nil].duration);
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, int64_t(length * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        NSURL* file = Aside();
+        [NSFileManager.defaultManager copyItemAtPath:arguments[pick + 1] toPath:file.path error:nil];
+        const Moments moments = WriteMoments(file, g_since - 2);
+        g_clip = Clip::None;
+        KeepClip(file, @"Clip saved", moments);
+      });
+    });
+  }
+#endif
   g_tick = [NSTimer timerWithTimeInterval:1 repeats:YES block:^(NSTimer*) { Tick(); }];
   [NSRunLoop.mainRunLoop addTimer:g_tick forMode:NSRunLoopCommonModes];
   g_link = [CADisplayLink displayLinkWithTarget:NSClassFromString(@"XenithCaptureKeys") selector:@selector(read)];
@@ -705,6 +762,7 @@ void StopClip() {
   Changed();
   const UIBackgroundTaskIdentifier task = HoldApp();
   NSURL* file = Aside();
+  const Moments moments = WriteMoments(file, g_since - 2);
   [Recorder() stopRecordingWithOutputURL:file completionHandler:^(NSError* error) {
     dispatch_async(dispatch_get_main_queue(), ^{
       g_clip = Clip::None;
@@ -714,7 +772,7 @@ void StopClip() {
         ShowNote(@"The clip could not be saved.", @"exclamationmark.triangle");
         Changed();
       } else {
-        KeepClip(file, @"Clip saved");
+        KeepClip(file, @"Clip saved", moments);
       }
       LetAppGo(task);
     });
@@ -726,6 +784,7 @@ void SaveLastSeconds() {
     return;
   }
   NSURL* file = Aside();
+  const Moments moments = WriteMoments(file, CACurrentMediaTime() - kSeconds - 3);
   const UIBackgroundTaskIdentifier task = HoldApp();
   [Recorder() exportClipToURL:file duration:kSeconds completionHandler:^(NSError* error) {
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -733,7 +792,7 @@ void SaveLastSeconds() {
         Log(std::format("the last seconds were not saved: {}", error.localizedDescription.UTF8String));
         ShowNote(@"The last seconds could not be saved.", @"exclamationmark.triangle");
       } else {
-        KeepClip(file, @"The last 15 seconds are saved");
+        KeepClip(file, @"The last 15 seconds are saved", moments);
       }
       LetAppGo(task);
     });

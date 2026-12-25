@@ -127,7 +127,7 @@ add_executable(xenith MACOSX_BUNDLE main.mm host.mm library.mm app_page.mm added
   play_menu.mm controls_page.mm achievements.mm trophies.mm pads.cpp pad_rules.cpp
   statistics.mm performance.cpp collections.mm launch_requests.mm import_page.mm pad_skins.mm cover_search.mm
   room.mm shelf_rules.cpp file_check.cpp net_drive.cpp remote_drive.cpp ftp_drive.cpp web_drive.mm game_status.mm game_facts.mm discover.mm health.mm downloads.mm drive_pages.mm continue_row.mm rows_view.mm consoles.mm welcome.mm backup_core.mm backup.mm backup_pages.mm sent_marks.mm
-  gallery.mm gallery_store.cpp capture.mm tv_mode.mm play_overlay.mm
+  tab_order.mm year_review.mm arrivals.mm web_door.mm phone_link.mm transfer_pages.mm theme.mm clip_editor.mm recap.mm jit_page.mm widget_feed.mm gallery.mm gallery_store.cpp capture.mm tv_mode.mm play_overlay.mm
   ../emulators/retro/skins.mm ../emulators/retro/cover_index.mm)
 if (XENITH_EMULATORS_ONLY)
   target_compile_definitions(xenith PRIVATE XENITH_EMULATORS_ONLY=1)

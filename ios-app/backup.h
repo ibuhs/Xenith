@@ -30,6 +30,7 @@ BackupSettings AutomaticBackup();
 void SetAutomaticBackup(const BackupSettings& settings);
 void StartAutomaticBackup();  // once, with the queue
 void BackUpNow();             // does not wait for the charger, and tries again what failed or was stopped
+bool BackupWasAskedFor();     // Back Up Now, until it is through
 void SavesWereWritten();      // a game has ended
 
 struct BackupState {

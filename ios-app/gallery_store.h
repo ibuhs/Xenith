@@ -16,6 +16,7 @@ struct Shot {
   uint64_t size = 0;
   double when = 0;  // seconds since 1970
   bool clip = false;
+  bool moments = false;  // playing can begin inside the clip: the states are in MomentsOf(file)
   bool own = true;  // false for a picture an emulator keeps itself: shown, but never deleted here
 };
 
@@ -29,6 +30,9 @@ struct GameShots {
 // Where the next picture or clip of a game goes. Makes the folder; empty when that failed. `stamp` names the file.
 std::filesystem::path NewShot(const std::filesystem::path& gallery, const std::string& id, const std::string& title,
                               const std::string& stamp, const std::string& extension);
+
+// The hidden file beside a clip with the states of the game while it was recorded (emulators/XenithEmulatorPart.h).
+std::filesystem::path MomentsOf(const std::filesystem::path& clip);
 
 // Every game with pictures, the one with the newest first.
 std::vector<GameShots> ReadGallery(const std::filesystem::path& gallery);

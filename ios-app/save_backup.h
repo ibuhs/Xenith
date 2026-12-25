@@ -24,6 +24,12 @@ struct SaveUnit {
 std::vector<SaveUnit> SaveUnits();
 std::optional<SaveUnit> SaveUnitOf(const Game& game);
 
+// The classic consoles' unit, one game at a time (sync does that). `classics` is the unit of them all. Any thread.
+SaveUnit ClassicUnit(const SaveUnit& classics, const std::string& game, const std::string& title);
+// The games with saves here.
+std::vector<SaveUnit> ClassicUnits(const SaveUnit& classics);
+constexpr const char* kClassics = "emulator-retro";
+
 // These three may run on any thread.
 std::vector<ArchiveEntry> UnitEntries(const SaveUnit& unit, bool states);
 // One .zip with the saves of the units that have any. `count` gets how many had. Returns what went wrong.

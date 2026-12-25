@@ -11,6 +11,7 @@
 
 #import "capture.h"
 #import "controller_input.h"
+#import "clip_editor.h"
 #import "dialogs.h"
 #import "emulators.h"
 #import "game_facts.h"
@@ -20,6 +21,7 @@
 #import "switch_games.h"
 
 using namespace room;
+using xenith::Game;
 using xenith::GameShots;
 using xenith::Shot;
 
@@ -237,6 +239,35 @@ size_t GalleryCount(const std::string& id) {
   return game ? game->shots.size() : 0;
 }
 
+NSURL* GalleryFolder() { return [NSURL fileURLWithPath:Str((DocumentsFolder() / "Gallery").string()) isDirectory:YES]; }
+
+bool CutMoments(const std::filesystem::path& from, const std::filesystem::path& to, double start, double end) {
+  NSData* data = [NSData dataWithContentsOfFile:Str(from.string()) options:NSDataReadingMappedIfSafe error:nil];
+  NSDictionary* all = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:nil error:nil] : nil;
+  if (![all isKindOfClass:NSDictionary.class] || ![all[@"states"] isKindOfClass:NSArray.class]) {
+    return false;
+  }
+  NSMutableArray* states = [NSMutableArray array];
+  NSDictionary* before = nil;  // the one the part begins with
+  for (NSDictionary* one in all[@"states"]) {
+    const double at = [one[@"at"] doubleValue];
+    if (at <= start) {
+      before = one;
+    } else if (at < end) {
+      [states addObject:@{@"at" : @(at - start), @"state" : one[@"state"]}];
+    }
+  }
+  if (before) {
+    [states insertObject:@{@"at" : @0, @"state" : before[@"state"]} atIndex:0];
+  }
+  if (!states.count) {
+    return false;
+  }
+  NSMutableDictionary* cut = [all mutableCopy];
+  cut[@"states"] = states;
+  return [[NSPropertyListSerialization dataWithPropertyList:cut format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil] writeToFile:Str(to.string()) atomically:YES];
+}
+
 bool PhotosAllowed() { return [PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelAddOnly] == PHAuthorizationStatusAuthorized; }
 
 void CopyToPhotos(NSArray<NSURL*>* files, void (^done)(NSString*)) {
@@ -341,6 +372,7 @@ void CopyToPhotos(NSArray<NSURL*>* files, void (^done)(NSString*)) {
 @property(nonatomic, copy) void (^tapped)(void);
 - (void)act;  // A on a controller: plays a clip or stops it, zooms a picture
 - (void)leave;
+- (double)time;  // where a clip is, in seconds
 @end
 
 @implementation ShotView {
@@ -441,6 +473,10 @@ void CopyToPhotos(NSArray<NSURL*>* files, void (^done)(NSString*)) {
   }
 }
 - (void)leave { [_player.player pause]; }
+- (double)time {
+  const double time = CMTimeGetSeconds(_player.player.currentTime);
+  return std::isfinite(time) ? time : 0;
+}
 - (void)viewDidDisappear:(BOOL)animated {
   [super viewDidDisappear:animated];
   [self leave];
@@ -461,7 +497,7 @@ void CopyToPhotos(NSArray<NSURL*>* files, void (^done)(NSString*)) {
   UIView* _bar;
   UILabel *_when, *_facts;
   NSArray<UIButton*>* _tools;
-  UIButton* _close;
+  UIButton *_close, *_edit, *_from;
   NSInteger _focus;
   BOOL _bare;
 }
@@ -499,7 +535,9 @@ void CopyToPhotos(NSArray<NSURL*>* files, void (^done)(NSString*)) {
   [_bar addSubview:_when];
   [_bar addSubview:_facts];
   __weak ShotViewer* weakSelf = self;
+  _edit = Tool(@"scissors", @"Edit", ^{ [weakSelf edit]; });
   _tools = @[
+    _edit,
     Tool(@"square.and.arrow.up", @"Share", ^{ [weakSelf share]; }),
     Tool(@"photo.badge.plus", @"Save to Photos", ^{ [weakSelf keep]; }),
     Tool(@"trash", @"Delete", ^{ [weakSelf remove]; }),
@@ -508,7 +546,11 @@ void CopyToPhotos(NSArray<NSURL*>* files, void (^done)(NSString*)) {
     [_bar addSubview:tool];
   }
   _close = CloseButton(^{ [weakSelf leave]; });
+  _from = style::Button(@"Play from Here", @"gamecontroller.fill", true, ^{ [weakSelf playFrom]; });
+  _from.translatesAutoresizingMaskIntoConstraints = YES;
+  _from.hidden = YES;
   [self.view addSubview:_bar];
+  [self.view addSubview:_from];
   [self.view addSubview:_close];
   [self go:_at forward:YES animated:NO];
 }
@@ -528,6 +570,8 @@ void CopyToPhotos(NSArray<NSURL*>* files, void (^done)(NSString*)) {
       x -= 8;
     }
   }
+  const CGFloat wide = std::ceil([_from sizeThatFits:CGSizeMake(400, 44)].width) + 2;
+  _from.frame = CGRectMake(left, MAX(safe.top, 16) - 4, wide, 44);  // the player's own controls are below
   _when.frame = CGRectMake(left, 11, x - left - 6, 20);
   _facts.frame = CGRectMake(left, 32, x - left - 6, 17);
 }
@@ -543,7 +587,7 @@ void CopyToPhotos(NSArray<NSURL*>* files, void (^done)(NSString*)) {
 }
 - (void)bare {
   _bare = !_bare;
-  [UIView animateWithDuration:0.2 animations:^{ self->_bar.alpha = self->_close.alpha = self->_bare ? 0 : 1; }];
+  [UIView animateWithDuration:0.2 animations:^{ self->_bar.alpha = self->_close.alpha = self->_from.alpha = self->_bare ? 0 : 1; }];
   [self setNeedsUpdateOfHomeIndicatorAutoHidden];
 }
 - (void)go:(NSInteger)at forward:(BOOL)forward animated:(BOOL)animated {
@@ -560,7 +604,9 @@ void CopyToPhotos(NSArray<NSURL*>* files, void (^done)(NSString*)) {
   const Shot& shot = _shots[size_t(_at)];
   _when.text = When(shot.when);
   _facts.text = [NSString stringWithFormat:@"%ld of %zu · %@", long(_at + 1), _shots.size(), ByteText(shot.size)];
-  _tools[2].hidden = !shot.own;  // the emulator's own file
+  _tools.lastObject.hidden = !shot.own;  // the emulator's own file
+  _edit.hidden = !shot.clip || !shot.own;
+  _from.hidden = !shot.moments || ![self game];
   [self.view setNeedsLayout];
 }
 - (UIViewController*)pageViewController:(UIPageViewController*)pages viewControllerBeforeViewController:(UIViewController*)view {
@@ -577,6 +623,39 @@ void CopyToPhotos(NSArray<NSURL*>* files, void (^done)(NSString*)) {
   }
 }
 
+// The game the pictures are of, when it is still in the library.
+- (const GameShots*)owner {
+  for (const GameShots& game : g_all) {
+    for (const Shot& shot : game.shots) {
+      if (shot.file == _shots[size_t(_at)].file) {
+        return &game;
+      }
+    }
+  }
+  return nullptr;
+}
+- (const Game*)game {
+  const GameShots* owner = [self owner];
+  const Game* game = owner ? xenith::LibraryGame(owner->id) : nullptr;
+  return game && xenith::GameIsReady(*game) ? game : nullptr;
+}
+- (void)playFrom {
+  const Game* game = [self game];
+  if (!game) {
+    return;
+  }
+  const Shot shot = _shots[size_t(_at)];
+  const double at = [(ShotView*)_pages.viewControllers.firstObject time];
+  [(ShotView*)_pages.viewControllers.firstObject leave];
+  xenith::PlayFromMoment(*game, Str(xenith::MomentsOf(shot.file).string()), at);
+}
+- (void)edit {
+  [(ShotView*)_pages.viewControllers.firstObject leave];
+  const GameShots* owner = [self owner];
+  const Shot& shot = _shots[size_t(_at)];
+  const std::string title = owner ? owner->title : shot.file.parent_path().filename().string();
+  [self presentViewController:[[ClipEditor alloc] initWithClip:shot.file game:owner ? owner->id : "folder:" + title title:title] animated:YES completion:nil];
+}
 - (void)share { ShareFiles(self, @[ Link(_shots[size_t(_at)]) ]); }
 - (void)keep {
   __weak ShotViewer* weakSelf = self;
@@ -631,6 +710,8 @@ void CopyToPhotos(NSArray<NSURL*>* files, void (^done)(NSString*)) {
     return;
   } else if (button == PadX) {
     [self remove];
+  } else if (button == PadY && !_from.hidden) {
+    [self playFrom];
   } else if (button == PadA) {
     _focus >= 0 ? [tools[NSUInteger(_focus)] sendActionsForControlEvents:UIControlEventPrimaryActionTriggered]
                 : [(ShotView*)_pages.viewControllers.firstObject act];

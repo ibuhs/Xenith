@@ -6,6 +6,7 @@
 #import "controller_input.h"
 #import "dialogs.h"
 #import "style.h"
+#import "theme.h"
 
 using xenith::Game;
 
@@ -185,9 +186,10 @@ using namespace room;
   self = [super initWithFrame:CGRectZero];
   self.userInteractionEnabled = NO;
   self.clipsToBounds = YES;
-  self.backgroundColor = Hex(0x070A08);
+  self.backgroundColor = xenith::ThemeBase();
   NSMutableArray* lights = [NSMutableArray array];
-  for (UIColor* each in @[ [color colorWithAlphaComponent:0.30], [Hex(0x3E6BFF) colorWithAlphaComponent:0.20] ]) {
+  NSArray<UIColor*>* const colors = @[ [color colorWithAlphaComponent:0.30], [xenith::ThemeSecond() colorWithAlphaComponent:0.20] ];
+  for (UIColor* each in colors) {
     CAGradientLayer* light = [CAGradientLayer layer];
     light.type = kCAGradientLayerRadial;
     light.colors = @[ (id)each.CGColor, (id)[each colorWithAlphaComponent:0].CGColor ];
@@ -197,6 +199,11 @@ using namespace room;
     [lights addObject:light];
   }
   _lights = lights;
+  xenith::OnTheme(self, ^(TrophyLight* view) {
+    for (NSUInteger i = 0; i < colors.count; ++i) {
+      view->_lights[i].colors = @[ (id)colors[i].CGColor, (id)[colors[i] colorWithAlphaComponent:0].CGColor ];
+    }
+  });
   if (!Still()) {
     _dust = [CAEmitterLayer layer];
     _dust.emitterShape = kCAEmitterLayerRectangle;

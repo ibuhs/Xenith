@@ -112,6 +112,9 @@ NSInteger Number(NSString* key) { return [Setting(key) integerValue]; }
 bool On(NSString* key) { return [Setting(key) boolValue]; }
 
 const CoreKind& ChosenCore() {
+  if (Visiting()) {
+    return *VisitCore();  // the state is that one's
+  }
   NSString* chosen = Setting(@"Core");
   for (const CoreKind* each : g_machine->cores) {
     if (each && [chosen isEqualToString:@(each->id)]) {

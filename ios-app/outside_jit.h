@@ -18,6 +18,7 @@ bool JITFromStikDebug();
 void SetJITFromStikDebug(bool on);
 
 bool DebuggerAttached();
+void LetDebuggerGo();  // one that attached for nothing but a test
 
 // Main thread. `done` runs there too, with why it did not work. At once when a debugger is attached already, as after
 // "Launch with JIT" in LiveContainer.

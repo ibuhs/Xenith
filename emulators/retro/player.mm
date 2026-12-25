@@ -972,6 +972,9 @@ bool LoadState(const std::vector<uint8_t>& state) {
 
 // The cartridge's battery-kept memory, when the game changed it.
 void KeepSave() {
+  if (Visiting()) {
+    return;
+  }
   if (strcmp(g_run->machine->id, "scummvm") == 0) {
     if (const auto keep = reinterpret_cast<bool (*)()>(dlsym(g_run->core->library, "xenith_scummvm_autosave"))) {
       keep();
@@ -1073,7 +1076,7 @@ bool Reload(bool same_place, const std::function<void()>& between) {
 // bsnes shows nobody its cartridge memory: it writes the .srm itself, and only as a game is unloaded. So that a save is
 // on disk before iOS may end Xenith, the game is unloaded, loaded and put back where it was. False: it did not load.
 bool KeepOwnSave() {
-  if (g_run->kind->saves == CoreKind::kAtUnload) {
+  if (!Visiting() && g_run->kind->saves == CoreKind::kAtUnload) {
     Reload(true);
   }
   return !g_run->lost;
@@ -1217,6 +1220,9 @@ static void Play() {
         AchievementsFrame();
       }
       ++run.frames;
+      if (!rewinding) {
+        MomentsFrame();
+      }
       if (!rewinding && run.rewind && !NetOn() && run.frames % 3 == 0) {
         g_past.Push(State());
       }
@@ -1379,7 +1385,7 @@ void LoadFrom(NSString* path, void (^then)(bool)) {
 }
 
 void KeepLast() {
-  if (g_run->machine->heavy || strcmp(g_run->machine->id, "scummvm") == 0) {
+  if (Visiting() || g_run->machine->heavy || strcmp(g_run->machine->id, "scummvm") == 0) {
     return;  // hundreds of megabytes; or none at all, as the game saves itself
   }
   const auto state = State();
@@ -1388,6 +1394,8 @@ void KeepLast() {
     [UIImagePNGRepresentation(PictureNow(1)) writeToFile:PictureOf(path) atomically:YES];
   }
 }
+
+NSString* BeforeState() { return StateFile(@"before"); }
 
 void KeepBefore() {
   NSString *last = StateFile(@"last"), *before = StateFile(@"before");

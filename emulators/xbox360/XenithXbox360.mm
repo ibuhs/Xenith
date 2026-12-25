@@ -330,6 +330,10 @@ extern "C" void XenithX360GameFailed(UIViewController*, NSString* reason) {
   [X360DeviceSetup attachForOtherEmulator:done];
 }
 
++ (NSDictionary<NSString*, id>*)jitSetup:(NSString*)step file:(NSURL*)file {
+  return [X360DeviceSetup setup:step file:file];
+}
+
 + (void)play:(NSString*)game {
   if (g_game) {
     return;

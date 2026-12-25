@@ -12,6 +12,7 @@
 #import "game_facts.h"
 #import "game_files.h"
 #import "host.h"
+#import "jit_page.h"
 #import "library.h"
 #import "linked_folder.h"
 #import "play_time.h"
@@ -136,7 +137,7 @@ void LookAtLists(std::vector<Finding>& found, std::vector<Look>& looks) {
     }
     if (![NSFileManager.defaultManager fileExistsAtPath:[support URLByAppendingPathComponent:@"device-pairing.plist"].path]) {
       found.push_back({needing ? 1 : 0, nullptr, @"JIT is not set up",
-                       @"Emulators run much faster with it. Pair the phone once in the Xbox 360 emulator’s settings; it counts for all of them.",
+                       @"Emulators run much faster with it. Set Up leads through it; once is enough for all of them.",
                        @"bolt.slash.fill", Fix::JIT});
     }
   }
@@ -270,7 +271,7 @@ Finding LookAtFiles(const Look& look) {
     case Fix::Setup: LibraryPlay(*game); break;
     case Fix::Storage: [self presentViewController:[[StoragePage alloc] initWithOpenGame:^(const Game& one) { LibraryShowGame(one); }] animated:YES completion:nil]; break;
     case Fix::Downloads: [self presentViewController:[DownloadsPage new] animated:YES completion:nil]; break;
-    case Fix::JIT: xenith::OpenEmulatorSettings("xbox360", ^{}); break;
+    case Fix::JIT: [self presentViewController:[JITPage new] animated:YES completion:nil]; break;
     case Fix::ShowGame: LibraryShowGame(*game); break;
     case Fix::LookAgain: {
       __weak HealthPage* weakSelf = self;

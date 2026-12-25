@@ -301,8 +301,39 @@ def main() -> None:
             "        #else\n"
             "        DeviceConnection.shared.attachForOtherEmulator(completion: completion)\n"
             "        #endif\n"
+            "    }\n\n"
+            "    // Xenith: one step of the setup for Xenith's own page, and how things stand after it.\n"
+            "    @objc(setup:file:)\n"
+            "    static func setup(_ step: String?, file: URL?) -> [String: Any] {\n"
+            "        #if targetEnvironment(simulator)\n"
+            "        return [:]\n"
+            "        #else\n"
+            "        return DeviceConnection.shared.setup(step, file: file)\n"
+            "        #endif\n"
             "    }\n"),
            ("    func refresh() async {\n        jitReady = X360JITIsUsable()\n",
+            "    // Xenith: see DeviceSetup.setup.\n"
+            "    func setup(_ step: String?, file: URL?) -> [String: Any] {\n"
+            "        let pairing = LocalDevicePairing.shared\n"
+            "        switch step {\n"
+            "        case \"pair\":\n"
+            "            status = \"\"\n"
+            "            pairing.start {\n"
+            "                try self.saveRecord($0)\n"
+            "                self.status = \"Device paired.\"\n"
+            "            }\n"
+            "        case \"cancel\": pairing.cancel()\n"
+            "        case \"record\": if let file { importRecord(file) }\n"
+            "        case \"vpn\": Task { await connectVPN() }\n"
+            "        case \"look\": Task { await refresh() }\n"
+            "        default: break\n"
+            "        }\n"
+            "        var canPair = false\n"
+            "        if #available(iOS 27.0, *) { canPair = true }\n"
+            "        return [\"paired\": hasPairing, \"pairing\": pairing.isRunning, \"code\": pairing.pin ?? \"\",\n"
+            "                \"pairStatus\": pairing.status.isEmpty ? status : pairing.status, \"canPair\": canPair, \"vpn\": vpnConnected,\n"
+            "                \"connecting\": connectingVPN, \"status\": status]\n"
+            "    }\n\n"
             "    // Xenith: a helper session for another emulator; it ends when that emulator detaches the debugger.\n"
             "    func attachForOtherEmulator(completion: @escaping (Bool, String?) -> Void) {\n"
             "        guard hasPairing else {\n"
@@ -361,7 +392,14 @@ def main() -> None:
            ("+ (BOOL)isEnablingJIT;\n",
             "+ (BOOL)isEnablingJIT;\n"
             "// Xenith: attaches the debugger for another emulator in Xenith.\n"
-            "+ (void)attachForOtherEmulator:(void (^ _Nonnull)(BOOL attached, NSString* _Nullable problem))completion;\n"))
+            "+ (void)attachForOtherEmulator:(void (^ _Nonnull)(BOOL attached, NSString* _Nullable problem))completion;\n"
+            "+ (NSDictionary<NSString*, id>* _Nonnull)setup:(NSString* _Nullable)step file:(NSURL* _Nullable)file;\n"))
+    # iOS's Developer Mode page and the notification with the code name the app the player knows.
+    change(source, out, "src/xenia/app/x360ios/Developer/LocalPairingListener.swift", ('static let name = "X360iOS"', 'static let name = "Xenith"'))
+    change(source, out, "src/xenia/app/x360ios/Developer/LocalDevicePairing.swift",
+           ("tap Pair with X360iOS.", "tap Pair with Xenith."), ('title: "Pair X360iOS"', 'title: "Pair Xenith"'),
+           ("Return to X360iOS and try", "Return to Xenith and try"), ('content.title = "X360iOS pairing code"', 'content.title = "Xenith pairing code"'),
+           ('task.updateTitle("X360iOS pairing code"', 'task.updateTitle("Xenith pairing code"'))
 
     # The JIT code region (512 MB, below 8 GB) comes from the room Xenith takes as it starts, as the other emulators'
     # do. X360iOS's own reservation at load came after that room and found no 512 MB left below it when the gap was

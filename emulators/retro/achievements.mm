@@ -332,6 +332,10 @@ void AchievementsStart() {  // the game's thread
   }
   dispatch_async(dispatch_get_main_queue(), ^{
     MakeClient();
+    if (const bool hard = [Kept() boolForKey:@"Hardcore"] && !Visiting(); hard != g_hardcore) {  // no states there
+      g_hardcore = hard;
+      rc_client_set_hardcore_enabled(g_client, hard);
+    }
     if (rc_client_get_user_info(g_client)) {
       if (g_run) {
         LoadGameList();

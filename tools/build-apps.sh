@@ -34,12 +34,12 @@ fi
 OBJECTS=()
 for source in "$P"/Streaming/Bridge/*.m; do
   object=$WORK/$(basename "$source" .m).o; OBJECTS+=("$object")
-  xcrun clang -c -O2 -fobjc-arc -fmodules -isysroot "$SDK" -target "arm64-apple-ios27.0$SUFFIX" \
+  xcrun clang -c -O2 -fobjc-arc -fmodules -isysroot "$SDK" -target "arm64-apple-ios26.0$SUFFIX" \
     -I"$P/Vendor/Chiaki/Include" "$source" -o "$object"
 done
 SOURCES=()
 while IFS= read -r file; do SOURCES+=("$file"); done < <(find "$P/RemotePlay" "$P/Streaming" -name '*.swift')
-xcrun swiftc "${OPTIONS[@]}" -target "arm64-apple-ios27.0$SUFFIX" -module-name XenithPlaystation \
+xcrun swiftc "${OPTIONS[@]}" -target "arm64-apple-ios26.0$SUFFIX" -module-name XenithPlaystation \
   -import-objc-header "$P/Streaming/Bridge/ChiakiBridge.h" -Xcc -I"$P/Vendor/Chiaki/Include" \
   "${SOURCES[@]}" "$P"/*.swift "${OBJECTS[@]}" \
   -L"$P/Vendor/Chiaki/$1" -lchiaki_complete -lz -framework CoreServices \

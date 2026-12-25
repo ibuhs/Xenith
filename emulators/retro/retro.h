@@ -281,12 +281,14 @@ struct Kept_State {
   bool automatic;
 };
 NSString* SavePath();
+NSString* BeforeState();                 // where the last session ended, once KeepBefore ran
 std::vector<Kept_State> States();        // of the game and the core, the newest first
 NSString* PictureOf(NSString* state);    // the .png beside it
 void SaveNow(void (^then)(bool worked));  // a new state with its picture
 void LoadFrom(NSString* state, void (^then)(bool worked));
 void KeepLast();                         // where this session is; also while Xenith leaves the front
 void KeepBefore();                       // where the last session ended is put aside
+void OfferToCarryOn();                   // when that was on another device (ios-app/save_history.mm)
 UIImage* PictureNow(int scale);          // what the game shows
 
 void ApplyCheats();
@@ -294,6 +296,16 @@ void ApplySpeed();
 void StartSound();
 void StopSound();
 void PauseSound();
+
+// ---- Moments of a clip, to play on from (moments.mm) ---
+
+void KeepMoments(double seconds);  // the last so many seconds, or INFINITY; 0: none
+void MomentsFrame();               // the game's thread, after each picture
+void WriteMoments(double from, double to, NSString* file, void (^done)(bool worked));  // times of CACurrentMediaTime
+bool BeginVisit(NSString* game, NSString* file, double at, NSString** problem);  // before the game is started
+bool Visiting();  // the game was begun from a clip: nothing of the player's own is written
+const CoreKind* VisitCore();
+void EndVisit();
 
 // ---- What the player can call up -----------------------------------------------------------------------------------------
 

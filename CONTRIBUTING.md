@@ -50,7 +50,9 @@ Where things are:
 | Recognising and importing discs | `ios-app/importer.cpp` |
 | The linked folder | `ios-app/linked_folder.mm` |
 | Backing up and restoring saves | `ios-app/save_archive.cpp`, with a test in `tools/save_test.mm` |
-| Automatic save copies and sync | `ios-app/save_history.mm`, and `ios-app/save_sets.cpp` with a test in `tools/save_sets_test.cpp` |
+| Automatic save copies and sync | `ios-app/save_history.mm`, and `ios-app/save_sets.cpp` with tests in `tools/save_sets_test.cpp` and `tools/classic_saves_test.cpp` |
+| The order of the tabs, and Year in Review | `ios-app/tab_order.mm` and `ios-app/year_review.mm`; their rules have a test in `tools/library_rules_test.cpp` |
+| Widgets and Live Activities | `widget`, built by `tools/build-widget.sh`, and `ios-app/widget_feed.mm` |
 | The Game Menu | `ios-app/play_menu.mm` |
 | Controls, turning to aim and players | `ios-app/pads.cpp` and `ios-app/controls_page.mm`; the rules are in `ios-app/pad_rules.cpp`, with a test in `tools/pad_rules_test.cpp` |
 | Achievements | `ios-app/achievements.mm` |
@@ -67,7 +69,11 @@ Where things are:
 | The emulators' own code | `emulators/xbox360/X360iOS` and `emulators/ps2/ARMSX2` are copies of upstream: send fixes to those projects, or change them through `stage.py` |
 | The classic consoles | `emulators/retro`, with a map of its files in [its guide](emulators/README.md#the-small-consoles-part) |
 | The home screen's rows, the welcome tour | `ios-app/rows_view.mm`, `ios-app/welcome.mm` |
-| Playing on a TV, screenshots and clips | `ios-app/tv_mode.mm`, `ios-app/capture.mm` |
+| Playing on a TV, screenshots and clips | `ios-app/tv_mode.mm`, `ios-app/capture.mm`, `ios-app/clip_editor.mm` |
+| Playing on from a moment of a clip | `emulators/retro/moments.mm`, and `play:from:at:` in `emulators/XenithEmulatorPart.h` for other parts |
+| Files from a browser or another iPhone | `ios-app/web_door.mm`, `ios-app/phone_link.mm`; their rules have a test in `tools/door_test.cpp` |
+| Themes | `ios-app/theme.mm` |
+| The JIT setup page | `ios-app/jit_page.mm`, and `setup` in `emulators/xbox360/stage.py` |
 | JIT from StikDebug, and LiveContainer | `ios-app/outside_jit.mm`; `ios-app/edition.h` has what an app with only emulators does differently |
 | Licenses and Credits | `ios-app/settings.mm`, collected by `licenses()` in `tools/prepare.py` |
 | Xbox Cloud Gaming, GeForce NOW, Amazon Luna and Remote Play | `apps` |

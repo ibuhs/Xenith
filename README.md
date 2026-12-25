@@ -98,7 +98,7 @@ Emulators of the bigger consoles translate the game's code while it runs, and iO
 | | Xenith's own | StikDebug |
 | --- | --- | --- |
 | **For** | A paid developer account | A free Apple ID, or LiveContainer |
-| **Set up once** | Settings → XeniOS Settings → Developer Connection: with iOS 27 on the phone itself, with iOS 26 from a pairing record | Install and pair the StikDebug app, then choose it in Settings → JIT (inside LiveContainer it is chosen for you) |
+| **Set up once** | Settings → JIT Setup leads through each step and tests it at the end: with iOS 27 on the phone itself, with iOS 26 from a pairing record | Install and pair the StikDebug app, then choose it in JIT Setup (inside LiveContainer it is chosen for you) |
 | **Each time** | Nothing to do: Xenith turns JIT on in the background | StikDebug opens for a moment and returns to the game |
 
 Set it up once, and it serves **every** emulator. The debugger can only prepare memory below 8 GB, so Xenith reserves one room there as it starts and the emulators take turns in it: any of them, in any order, in one session.
@@ -204,11 +204,26 @@ Search, favorites (the star next to Play) with a tab of their own, filters, and 
 **Back up by itself**<br>
 Choose a drive in Settings and Xenith sends new games and changed saves there while it is open, by default only on Wi-Fi and on the charger. *Check My Backups* reads what is on the drive and says which games are safe there; before Storage takes a game off the phone, it asks the drive whether the copy is there and the same.
 
+**From one iPhone to another, or from a computer**<br>
+Hold a game and choose *Send to Another iPhone*: it goes straight to the other phone over Wi-Fi with its save, encrypted, once you type the code the other phone shows. If the way breaks off, it goes on where it stopped. For a computer, *From a Computer* in the import menu shows an address and a code: open it in any browser on the same Wi-Fi and drop your files there.
+
+**Themes**<br>
+Settings → Library → Theme has 17 colors that match the app icons, or lets each game's cover color the library, with its art, soft light, a plain color or your own photo behind it.
+
+**On the Home Screen**<br>
+The *Continue* widget has your last games with a picture of where you stopped; a tap plays. While games are copied or backed up, the Lock Screen and the Dynamic Island show how far it is. The widgets come with an app you build yourself; the released IPAs do not have them.
+
 **Tabs or rows**<br>
-The library has a tab for each console. Settings → Library → Home Screen turns it into rows instead: *Continue* on top with your last games and a picture of where you stopped, then a row for each console and collection. A row's title opens all of its games. Continue can be shown above the tabs too. Consoles without games come last, each with a picture and a button to add some. The first start shows a short welcome with every console Xenith plays; Settings → Help → Welcome Tour opens it again.
+The library has a tab for each console, in any order you like: hold a tab, or open Settings → Library → Order of Tabs. Settings → Library → Home Screen turns it into rows instead: *Continue* on top with your last games and a picture of where you stopped, then a row for each console and collection. A row's title opens all of its games. Continue can be shown above the tabs too. Consoles without games come last, each with a picture and a button to add some. The first start shows a short welcome with every console Xenith plays; Settings → Help → Welcome Tour opens it again.
 
 **Screenshots and clips**<br>
-Settings → Screenshots and Clips puts a small camera at the left edge while you play, for pictures and clips, and can keep the last 15 seconds for when something great just happened. Every game keeps its own together, on its page, in Discover and in Settings → Gallery, to look at, share or delete; they can go to Photos as well.
+Settings → Screenshots and Clips puts a small camera at the left edge while you play, for pictures and clips, and can keep the last 15 seconds for when something great just happened. Every game keeps its own together, on its page, in Discover and in Settings → Gallery, to look at, share or delete; they can go to Photos as well. The scissors below a clip cut it, add the game's title and make it upright or square for TikTok, Reels and Shorts; the clip you began with stays.
+
+**Play from a clip**<br>
+In the classic consoles a clip remembers the game itself. Stop it anywhere, tap *Play from Here* and you are in that moment with the controls in your hands. Your own save is not touched. Not for clips recorded in hardcore mode or netplay, and not on Nintendo 3DS, Dreamcast, DOS and ScummVM, whose states are too large to keep every second.
+
+**Where was I?**<br>
+Start a game you have not played for three weeks and Xenith first shows your last picture, your note, what you achieved last and your clips. It is also on the game's page, and Settings → Library turns it off.
 
 **Play on the TV**<br>
 Connect with AirPlay or a cable and the game moves to the television, while the iPhone becomes the controller. Settings → TV Mode has Fit or Fill and the margin for older sets. This needs iOS 27; before that, and in games that cannot be moved, the TV shows what the phone shows.
@@ -220,7 +235,7 @@ Connect with AirPlay or a cable and the game moves to the television, while the 
 Mark a game as Up Next, Playing, Finished or Dropped, give it stars and leave yourself a note for the next time. The mark shows on its cover, and the note on its page.
 
 **See how you play**<br>
-Play time counts only while the game is on screen. Statistics show your week, your streak and your year, and a game's page keeps the frame rate, heat and memory of its past sessions.
+Play time counts only while the game is on screen. Statistics show your week, your streak and your year, *Year in Review* sums the year up on a picture to share, and a game's page keeps the frame rate, heat and memory of its past sessions.
 
 **Look after your library**<br>
 Health Check looks at every game's files for ones that are missing, cut off or damaged, and at what the emulators still need, with a button to fix each. Storage shows what every game takes, suggests large games you have not touched in months and takes them off the phone while their saves stay. A game that came from a network drive can be copied again with one tap.
@@ -228,7 +243,7 @@ Health Check looks at every game's files for ones that are missing, cut off or d
 **Look after your saves**<br>
 Export the saves of all games, whichever console they came from, to one `.zip` and restore them from it. Xenith also keeps earlier copies of its own.
 
-**Sync.** Your devices can share saves, achievements, play time, favorites, collections, skins, button places, settings, covers and recorded shaders through a folder you choose, in iCloud Drive for example (Settings → Saves). One device is the main one and the others follow it: what is saved on another device is offered to the main one and never replaces its saves unasked. Every device writes only its own part of the folder, and shaders are only ever added. Games are not sent, and settings an emulator keeps in files of its own stay on each device. An app signed with an iCloud container of its own uses that instead of a folder.
+**Sync.** Your devices can share saves, achievements, play time, favorites, collections, skins, button places, settings, covers and recorded shaders through a folder you choose, in iCloud Drive for example (Settings → Saves). One device is the main one and the others follow it: what you play on another device comes to the main one by itself if that device had its newest saves before you played. If both were played, Xenith asks, and what is replaced is kept in the earlier copies. Every device writes only its own part of the folder, and shaders are only ever added. Games are not sent, and settings an emulator keeps in files of its own stay on each device. An app signed with an iCloud container of its own uses that instead of a folder. The classic consoles sync game by game, with the place where you stopped: start the game on the other device and it offers to carry on from there. Nintendo 3DS and ScummVM games bring their saves without that place.
 
 **Move in from the separate apps**<br>
 Already using one of the ports as its own app? Xenith takes over its discs and saves.
@@ -265,7 +280,7 @@ More tiles sit next to the games, under their own tabs: the cloud services under
 - **GeForce NOW** opens NVIDIA's cloud gaming service, which streams games you own on PC stores such as Steam and Epic Games. The way back to the library is the same as for Xbox.
 - **Amazon Luna** opens Amazon's cloud gaming service, with the same way back.
 - **Picture**: the services send a 16:9 picture, which leaves black bars on a taller screen. **Fit** shows all of it, **Fill** stretches it over the whole screen and **Zoom** keeps its shape and cuts off its edges. Choose in Settings → Cloud Gaming, or during play with the button under the opened Library tab.
-- **PlayStation Remote Play** streams from your own PS4 or PS5, at home or over the internet, with touch controls or a controller. Pair the console once with the code it shows. The streaming engine is [Pylux](https://github.com/ForWard-Technologies-LLC/Pylux), based on Chiaki. This tile needs iOS 27.
+- **PlayStation Remote Play** streams from your own PS4 or PS5, at home or over the internet, with touch controls or a controller. Pair the console once with the code it shows. The streaming engine is [Pylux](https://github.com/ForWard-Technologies-LLC/Pylux), based on Chiaki. This tile needs iOS 26.
 
 You sign in with your own accounts. Xbox Cloud Gaming needs a subscription that includes it, GeForce NOW an NVIDIA account, Amazon Luna an Amazon account.
 
@@ -579,6 +594,7 @@ cmake -S ios-app -B local/build-ios -G Ninja \
   -DREXGLUE_SDK="$REXGLUE_SDK" -DREXGLUE_IOS_SOURCE="$REXGLUE_SOURCE" \
   -DXENITH_METAL_DRIVER="$PWD/local/xenios-gpu/ios/librexgpu-xenos-metal.dylib"
 cmake --build local/build-ios --parallel 8
+bash tools/build-widget.sh iphoneos local/build-ios/xenith.app   # optional: the widgets, before signing
 ```
 
 Xenith can link its own copy of the runtime libraries with the patches in [runtime-patches](runtime-patches/README.md) (GTA V's sound decoder speed-up needs 0018): build them as that page says and add `-DREXGLUE_IOS_LIB_DIR=<folder with the libraries>` to the `cmake` line.

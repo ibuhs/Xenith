@@ -283,7 +283,7 @@ void WatchEnd() {
 void KeepForLibrary() {
   using Keep = void (*)(const char* file, const void* picture);
   static const auto keep = reinterpret_cast<Keep>(dlsym(RTLD_DEFAULT, "XenithKeepLastPicture"));
-  if (UIImage* picture = keep && g_run && !g_run->broken ? PictureNow(2) : nil) {
+  if (UIImage* picture = keep && g_run && !g_run->broken && !Visiting() ? PictureNow(2) : nil) {
     keep(g_run->path.fileSystemRepresentation, (__bridge const void*)picture);
   }
 }
@@ -308,6 +308,7 @@ void Ended(NSString* problem) {
     }
     delete g_run;
     g_run = nullptr;
+    EndVisit();
     g_menu = g_inactive = false;
     if (problem) {
       [g_host emulatorGame:path needsAttention:problem];
@@ -1498,6 +1499,7 @@ void FetchCovers() {
     }
     if (!ready && kind->needs_code) {  // it would end Xenith, or crawl
       g_pending = nil;
+      EndVisit();
       [g_host emulatorGame:game needsAttention:[NSString stringWithFormat:@"%s games need JIT, and it could not be turned on%@", machine->name,
                                                                           problem.length ? [@": " stringByAppendingString:problem] : @"."]];
       [g_host emulatorGameEnded:game];
@@ -1534,6 +1536,7 @@ static void BringArcadeFiles(NSString* game) {
   NSData* rom = by_core ? nil : [NSData dataWithContentsOfFile:game options:machine->twin ? NSDataReadingMappedAlways : 0 error:nil];
   if (!core || !ActiveScene() || (!rom.length && !by_core)) {
     [g_host emulatorGame:game needsAttention:@"This game's file could not be read."];
+    EndVisit();
     if (told) {
       [g_host emulatorGameEnded:game];
     }
@@ -1604,7 +1607,17 @@ static void BringArcadeFiles(NSString* game) {
   ApplyOptions();
   ApplySpeed();
   ApplyCheats();
-  KeepBefore();
+  if (Visiting()) {
+    // Also the cores that write the save themselves leave the player's alone.
+    NSString* aside = [NSTemporaryDirectory() stringByAppendingPathComponent:@"Visit"];
+    [NSFileManager.defaultManager removeItemAtPath:aside error:nil];
+    g_run->core_saves = CorePath(Folder(aside, @""), core);
+  } else {
+    KeepBefore();
+    if (!g_again) {
+      OfferToCarryOn();
+    }
+  }
   g_touched = 0;
   g_menu = g_inactive = false;
   g_category = AVAudioSession.sharedInstance.category;
@@ -1628,10 +1641,34 @@ static void BringArcadeFiles(NSString* game) {
   g_run->thread = std::thread(RunGame);
 }
 
++ (void)play:(NSString*)game from:(NSString*)moments at:(double)seconds {
+  if (g_run || g_pending || g_settings_closed) {
+    return;
+  }
+  NSString* problem = nil;
+  if (!BeginVisit(game, moments, seconds, &problem)) {
+    [g_host emulatorGame:game needsAttention:problem];
+    return;
+  }
+  [self play:game];
+  if (!g_run && !g_pending) {
+    EndVisit();
+  }
+}
+
++ (void)keepMoments:(double)seconds {
+  KeepMoments(seconds);
+}
+
++ (void)writeMomentsFrom:(double)from to:(double)to file:(NSString*)file done:(void (^)(BOOL))done {
+  WriteMoments(from, to, file, ^(bool worked) { done(worked); });
+}
+
 + (void)quit {
   if (g_pending) {
     NSString* game = g_pending;
     g_pending = nil;
+    EndVisit();
     [g_host emulatorGameEnded:game];
   } else if (g_run) {
     g_run->quit = true;

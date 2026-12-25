@@ -18,6 +18,8 @@ bool IsAll(const std::string& text, size_t length, int (*test)(int)) {
   return text.size() == length && std::ranges::all_of(text, [&](unsigned char c) { return test(c) != 0; });
 }
 
+constexpr uint64_t kLargestState = 64u << 20;  // of a game that syncs
+
 // Every regular file below the set's folder that is a save. Folders that cannot hold one are not entered: a disc
 // folder may have thousands of files.
 std::vector<fs::path> SaveFiles(const SaveSet& set, bool states) {
@@ -35,6 +37,12 @@ std::vector<fs::path> SaveFiles(const SaveSet& set, bool states) {
         tops.push_back(at->path());
       }
     }
+  } else if (!set.game.empty()) {
+    const std::string machine = set.game.substr(0, set.game.find('/'));
+    tops = {set.root / "Saves" / machine, set.root / "States" / machine};
+    if (machine == "3ds") {
+      tops = {set.root / "Saves" / machine / "sdmc"};  // beside it are thousands of shaders
+    }
   } else if (const auto known = std::ranges::find(kTops, set.kind, &decltype(kTops)::value_type::first); known != kTops.end()) {
     for (const std::string& top : known->second) {
       tops.push_back(set.root / top);
@@ -47,7 +55,11 @@ std::vector<fs::path> SaveFiles(const SaveSet& set, bool states) {
          at.increment(problem)) {
       std::error_code gone;
       const fs::path inside = at->path().lexically_relative(set.root);
-      if (fs::is_regular_file(at->symlink_status(gone)) && IsSaveFile(set.kind, inside, states)) {
+      if (!fs::is_regular_file(at->symlink_status(gone))) {
+        continue;
+      }
+      if (set.game.empty() ? IsSaveFile(set.kind, inside, states)
+                           : ClassicGameOf(inside) == set.game && (*inside.begin() != "States" || fs::file_size(at->path(), gone) <= kLargestState)) {
         found.push_back(inside);
       }
     }
@@ -71,6 +83,74 @@ std::string MoveAll(const fs::path& from, const fs::path& to, const std::vector<
 }
 
 }  // namespace
+
+std::string ClassicGameOf(const fs::path& inside) {
+  std::vector<std::string> part;
+  for (const fs::path& each : inside) {
+    part.push_back(each.string());
+  }
+  if (part.size() < 3 || std::ranges::any_of(part, [](const std::string& one) { return one.empty() || one.front() == '.'; })) {
+    return {};
+  }
+  const std::string& machine = part[1];
+  const auto without = [](std::string name, const std::string& ending) {
+    return name.size() > ending.size() && name.ends_with(ending) ? name.substr(0, name.size() - ending.size()) : std::string();
+  };
+  if (part[0] == "States") {
+    std::string stem = part.size() == 3 ? without(part[2], ".last.state") : "";
+    if (stem.empty() && part.size() == 3) {
+      stem = without(part[2], ".last.png");
+    }
+    // Another core's: <game>~<core>.
+    if (const size_t core = stem.rfind('~'); core != std::string::npos && core > 0) {
+      stem.resize(core);
+    }
+    return stem.empty() ? "" : machine + "/" + stem;
+  }
+  if (part[0] != "Saves") {
+    return {};
+  }
+  if (machine == "3ds") {
+    // Saves/3ds/sdmc/Nintendo 3DS/<id>/<id>/title/00040000/<title>/data/... and .../extdata/00000000/<title without its last two>/...
+    if (part.size() > 10 && part[2] == "sdmc" && part[6] == "title" && part[7] == "00040000" && part[9] == "data" && IsAll(part[8], 8, std::isxdigit)) {
+      std::string title = part[8];
+      std::ranges::transform(title, title.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+      return "3ds/" + title;
+    }
+    if (part.size() > 9 && part[2] == "sdmc" && part[6] == "extdata" && part[7] == "00000000" && IsAll(part[8], 8, std::isxdigit) && part[8].starts_with("00")) {
+      std::string title = part[8].substr(2) + "00";
+      std::ranges::transform(title, title.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+      return "3ds/" + title;
+    }
+    return {};
+  }
+  size_t at = 2;
+  if (machine == "arcade") {  // <core>/<game>.nv, or MAME's nvram/<game>/...
+    at = part[2] == "mame" ? 4 : 3;
+    if (part.size() <= at || (part[2] == "mame" && part[3] != "nvram" && part[3] != "hi" && part[3] != "diff")) {
+      return {};
+    }
+  }
+  std::string name = part[at];
+  if (at + 1 == part.size()) {
+    if (name.ends_with(".before") || name.ends_with(".ini") || name.contains("nvmem") || name.contains("dc_flash")) {
+      return {};  // kept aside by an import; settings and a clock, which every start changes
+    }
+    const size_t dot = name.rfind('.');
+    if (dot != std::string::npos && dot > 0) {
+      name.resize(dot);
+    }
+    if (machine == "dos" && name.ends_with(".pure")) {
+      name.resize(name.size() - 5);
+    }
+    // A Dreamcast's memory card: <game>.A1.bin
+    if (const size_t n = name.size(); machine == "dc" && n > 3 && name[n - 3] == '.' && name[n - 2] >= 'A' && name[n - 2] <= 'D' &&
+        (name[n - 1] == '1' || name[n - 1] == '2')) {
+      name.resize(n - 3);
+    }
+  }
+  return name.empty() ? "" : machine + "/" + name;
+}
 
 bool IsSaveFile(const std::string& kind, const fs::path& inside, bool states) {
   std::vector<std::string> part;
@@ -138,7 +218,7 @@ std::vector<ArchiveEntry> SaveSetEntries(const SaveSet& set, bool states) {
 std::string ReplaceSaveSet(const SaveSet& set, const fs::path& incoming, const fs::path& aside) {
   std::error_code ec;
   // Only what a set may hold: a backup is a file someone could have made.
-  const std::vector<fs::path> arriving = SaveFiles({.id = set.id, .kind = set.kind, .root = incoming}, true);
+  const std::vector<fs::path> arriving = SaveFiles({.id = set.id, .kind = set.kind, .root = incoming, .game = set.game}, true);
   if (arriving.empty()) {
     return "The backup has no saves for it.";
   }
@@ -156,6 +236,14 @@ std::string ReplaceSaveSet(const SaveSet& set, const fs::path& incoming, const f
   if (problem.empty()) {
     if (set.kind == "switch") {
       fs::remove(set.root / "save.sync", ec);  // what NX2Apple's cloud saves last agreed on no longer holds
+    }
+    // Where a classic game was left here stays among its states, as the session before.
+    for (const fs::path& file : set.game.empty() ? std::vector<fs::path>() : before) {
+      if (*file.begin() == "States") {
+        const std::string name = file.stem().string();  // <game>.last
+        fs::copy_file(aside / file, set.root / file.parent_path() / (name.substr(0, name.size() - 5) + ".before" + file.extension().string()),
+                      fs::copy_options::overwrite_existing, ec);
+      }
     }
     return {};
   }

@@ -67,6 +67,9 @@ struct Download {
 // Posted on the main thread when anything here changed, a few times a second while copying.
 extern NSNotificationName const DownloadsChanged;
 
+// Whether iOS lets the copy under way go on in the background, and shows it.
+bool CopyIsShownByTheSystem();
+
 // All on the main thread.
 void OpenDownloads();  // once, when the library opens: goes on with what was not finished
 const std::vector<Download>& Downloads();
@@ -105,6 +108,7 @@ std::string NameOnDrive(const Game& game);
 // The library imports the files and says how it went: the games that came of it, and a text for the player.
 using ImportFinished = void (^)(std::vector<std::string> games, NSString* text, bool worked);
 void SetDownloadImporter(bool (^importer)(NSArray<NSURL*>* files, ImportFinished done));  // false: busy, try later
+bool ImportNow(NSArray<NSURL*>* files, ImportFinished done);  // for what came another way (arrivals.h); false as above
 
 }  // namespace xenith
 

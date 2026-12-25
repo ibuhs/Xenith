@@ -2,7 +2,10 @@
 
 #import <UIKit/UIKit.h>
 
+#include <csignal>
+#include <mach/arm/thread_status.h>
 #include <sys/sysctl.h>
+#include <sys/ucontext.h>
 #include <unistd.h>
 
 #include <cstdlib>
@@ -107,6 +110,35 @@ bool DebuggerAttached() {
   size_t size = sizeof(info);
   int name[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()};
   return sysctl(name, 4, &info, &size, nullptr, 0) == 0 && (info.kp_proc.p_flag & P_TRACED) != 0;
+}
+
+#if !TARGET_OS_SIMULATOR
+// StikJIT's universal script: x16 = 0 lets the debugger go.
+__attribute__((noinline, optnone, naked)) static void Detach(void) {
+  asm("mov x16, #0\n"
+      "brk #0xf00d\n"
+      "ret");
+}
+#endif
+
+void LetDebuggerGo() {
+#if !TARGET_OS_SIMULATOR
+  if (!DebuggerAttached()) {
+    return;
+  }
+  // If the debugger goes in between, the brk raises SIGTRAP: step over it.
+  struct sigaction trap = {}, before = {};
+  trap.sa_flags = SA_SIGINFO;
+  trap.sa_sigaction = [](int, siginfo_t*, void* context) {
+    auto* uc = static_cast<ucontext_t*>(context);
+    const uint64_t pc = __darwin_arm_thread_state64_get_pc(uc->uc_mcontext->__ss);
+    __darwin_arm_thread_state64_set_pc_fptr(uc->uc_mcontext->__ss, reinterpret_cast<void*>(pc + 4));
+  };
+  sigaction(SIGTRAP, &trap, &before);
+  Detach();
+  sigaction(SIGTRAP, &before, nullptr);
+  Log("JIT: debugger let go");
+#endif
 }
 
 void AskStikDebug(void (^done)(BOOL attached, NSString* problem)) {

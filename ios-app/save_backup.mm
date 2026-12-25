@@ -1,13 +1,18 @@
 #import "save_backup.h"
 
 #include <algorithm>
+#include <cstring>
 #include <format>
+#include <map>
 #include <system_error>
 
 #import "dialogs.h"
 #import "emulators.h"
 #import "host.h"
 #import "switch_games.h"
+
+#include <fstream>
+#include <set>
 
 namespace xenith {
 
@@ -138,6 +143,82 @@ std::vector<SaveUnit> SaveUnits() {
     Game any;
     any.emulator = emulator.console;
     add(any);
+  }
+  return units;
+}
+
+// A number for a game's name, the same on every device.
+static std::string NameNumber(const std::string& name) {
+  uint64_t number = 1469598103934665603u;
+  for (const unsigned char c : name) {
+    number = (number ^ c) * 1099511628211u;
+  }
+  return std::format("{:016x}", number);
+}
+
+// 3DS games are known by their number: which file here is which.
+static std::map<std::string, std::string> TitlesOf3DS(const fs::path& root) {
+  std::map<std::string, std::string> titles;
+  std::error_code ec;
+  for (auto at = fs::recursive_directory_iterator(root / "ROMs", ec); !ec && at != fs::recursive_directory_iterator(); at.increment(ec)) {
+    std::string kind = at->path().extension().string();
+    std::ranges::transform(kind, kind.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    if (kind != ".3ds" && kind != ".cci" && kind != ".cxi" && kind != ".app") {
+      continue;
+    }
+    std::ifstream file(at->path(), std::ios::binary);
+    char head[0x120] = {};
+    file.read(head, sizeof head);
+    const std::string magic(head + 0x100, 4);
+    const size_t place = magic == "NCSD" ? 0x108 : magic == "NCCH" ? 0x118 : 0;  // the media's or the program's number
+    if (!file || !place) {
+      continue;
+    }
+    uint32_t low;
+    std::memcpy(&low, head + place, 4);
+    titles[std::format("{:08x}", low)] = at->path().stem().string();
+  }
+  return titles;
+}
+
+SaveUnit ClassicUnit(const SaveUnit& classics, const std::string& game, const std::string& title) {
+  SaveUnit unit = classics;
+  unit.id = "retro-" + game.substr(0, game.find('/')) + "-" + NameNumber(game);
+  unit.title = title;
+  unit.set->id = unit.id;
+  unit.set->title = title;
+  unit.set->game = game;
+  return unit;
+}
+
+std::vector<SaveUnit> ClassicUnits(const SaveUnit& classics) {
+  std::set<std::string> games;
+  std::error_code ec;
+  for (const char* top : {"Saves", "States"}) {
+    for (auto at = fs::recursive_directory_iterator(classics.set->root / top, ec); !ec && at != fs::recursive_directory_iterator(); at.increment(ec)) {
+      if (at.depth() == 1 && at->path().filename() == "shaders") {
+        at.disable_recursion_pending();
+      }
+      if (std::string game = ClassicGameOf(at->path().lexically_relative(classics.set->root)); !game.empty()) {
+        std::error_code gone;
+        if (at->is_regular_file(gone)) {
+          games.insert(std::move(game));
+        }
+      }
+    }
+  }
+  std::map<std::string, std::string> titles;
+  if (std::ranges::any_of(games, [](const std::string& game) { return game.starts_with("3ds/"); })) {
+    titles = TitlesOf3DS(classics.set->root);
+  }
+  std::vector<SaveUnit> units;
+  for (const std::string& game : games) {
+    std::string title = game.substr(game.find('/') + 1);
+    if (game.starts_with("3ds/")) {
+      const auto known = titles.find(title);
+      title = known != titles.end() ? known->second : "Nintendo 3DS game " + title;
+    }
+    units.push_back(ClassicUnit(classics, game, title));
   }
   return units;
 }

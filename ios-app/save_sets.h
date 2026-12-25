@@ -19,7 +19,13 @@ struct SaveSet {
   std::string title;
   std::string kind;   // "switch", or the emulator's console: which files are saves
   std::filesystem::path root;
+  std::string game = {};  // of the classic consoles' set, only this game's files (ClassicGameOf)
 };
+
+// Whose file of the classic consoles this is, as "snes/Super Mario World (USA)", or "3ds/0007ae00" by the title's number:
+// what syncs game by game. A game's files are its saves and where it was left (States/<console>/<game>.last.state).
+// Empty for all others: states the player made, and what the cores keep for themselves.
+std::string ClassicGameOf(const std::filesystem::path& inside);
 
 // Whether a file, by its path below the set's folder, is a save. Save states are large and only fit the emulator
 // version they were made with; automatic backups leave them out.

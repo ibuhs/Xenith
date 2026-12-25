@@ -15,6 +15,7 @@ namespace xenith {
 extern NSNotificationName const LaunchRequested;
 
 NSArray<NSURL*>* TakeOpenedFiles();
+std::string TakeRequestedPage();  // "downloads", from the copy on the Lock Screen
 std::string TakeRequestedGame();  // an id, or empty
 
 // The games offered on the app's icon and in Spotlight. Call when what is ready to play may have changed.

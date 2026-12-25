@@ -18,6 +18,7 @@
 #import "added_apps.h"
 #import "app_page.h"
 #import "consoles.h"
+#import "clip_editor.h"
 #import "continue_row.h"
 #import "controller_input.h"
 #import "cover_cell.h"
@@ -34,9 +35,11 @@
 #import "host.h"
 #import "linked_folder.h"
 #import "play_time.h"
+#import "recap.h"
 #import "rows_view.h"
 #import "backup_pages.h"
 #import "gallery.h"
+#include "gallery_store.h"
 #import "save_history.h"
 #import "tv_mode.h"
 #import "collections.h"
@@ -47,6 +50,13 @@
 #import "controls_page.h"
 #import "play_menu.h"
 #import "statistics.h"
+#import "tab_order.h"
+#import "theme.h"
+#import "transfer_pages.h"
+#import "widget_feed.h"
+#import "jit_page.h"
+#include "tab_rules.h"
+#import "year_review.h"
 #include "save_archive.h"
 #import "settings.h"
 #import "storage.h"
@@ -393,7 +403,8 @@ struct Console {
   std::string id;
   NSString* name;
 };
-std::vector<Console> Consoles() {
+// In the order Xenith gives them.
+std::vector<Console> NaturalConsoles() {
   const std::vector<const Game*> entries = Entries();
   std::vector<Console> found{{"", @"All"}, {std::string(kFavouritesTab), @"Favorites"}};
   for (NSString* name in xenith::Collections()) {
@@ -435,6 +446,24 @@ std::vector<Console> Consoles() {
   }
   std::ranges::sort(more, [](const Console& a, const Console& b) { return [a.name localizedStandardCompare:b.name] < 0; });
   found.insert(found.end(), more.begin(), more.end());
+  return found;
+}
+
+// And as the player put them.
+std::vector<Console> Consoles() {
+  std::vector<Console> natural = NaturalConsoles();
+  const std::vector<std::string> order = xenith::TabOrder();
+  if (order.empty()) {
+    return natural;
+  }
+  std::vector<std::string> ids;
+  for (const Console& console : natural) {
+    ids.push_back(console.id);
+  }
+  std::vector<Console> found;
+  for (const std::string& id : xenith::Arranged(ids, order)) {
+    found.push_back(*std::ranges::find(natural, id, &Console::id));
+  }
   return found;
 }
 
@@ -517,6 +546,7 @@ NSString* ConsoleTitle(const std::string& console) {
   CAGradientLayer* _side;
   CAGradientLayer* _bottom;
   NSString* _shown;
+  ThemeLight* _light;
 }
 
 static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
@@ -561,6 +591,7 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
 
 // Slowly comes closer and goes back, unless the phone's own setting asks for less motion.
 - (void)setMoving:(BOOL)moving {
+  [_light setMoving:moving];
   moving = moving && !UIAccessibilityIsReduceMotionEnabled();
   if (moving == ([_art.layer animationForKey:@"drift"] != nil)) {
     return;
@@ -585,6 +616,26 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
 }
 
 - (void)showGame:(const Game*)game {
+  const xenith::Behind what = xenith::WhatIsBehind();
+  _bottom.opacity = _side.opacity = what == xenith::Behind::Light || what == xenith::Behind::Plain ? 0 : 1;
+  if (what == xenith::Behind::Light && !_light) {
+    _light = [[ThemeLight alloc] initWithFrame:self.bounds];
+    _light.autoresizingMask = _art.autoresizingMask;
+    [self insertSubview:_light aboveSubview:_art];
+    [_light setMoving:xenith::MovingArt()];
+  } else if (what != xenith::Behind::Light) {
+    [_light removeFromSuperview];
+    _light = nil;
+  }
+  self.backgroundColor = what == xenith::Behind::Plain ? xenith::ThemeBase() : UIColor.blackColor;
+  if (what != xenith::Behind::Art) {  // the same for every game
+    NSString* fixed = [NSString stringWithFormat:@"behind %d", int(what)];
+    if (![_shown isEqualToString:fixed]) {
+      _shown = fixed;
+      [self fadeTo:what == xenith::Behind::Photo ? xenith::BehindPhoto() : nil focus:0.5];
+    }
+    return;
+  }
   NSString* name = game ? Str(game->id) : nil;
   if (name == _shown || [name isEqualToString:_shown]) {
     return;
@@ -641,6 +692,7 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
 @implementation Ribbon {
   UILabel* _label;
   CAShapeLayer* _shape;
+  BOOL _emulated;
 }
 
 static const CGFloat kRibbonNotch = 5;
@@ -658,10 +710,12 @@ static const CGFloat kRibbonNotch = 5;
   [self addSubview:_label];
   self.userInteractionEnabled = NO;
   self.isAccessibilityElement = NO;
+  xenith::OnTheme(self, ^(Ribbon* view) { [view showEmulated:view->_emulated]; });
   return self;
 }
 
 - (void)showEmulated:(BOOL)emulated {
+  _emulated = emulated;
   UIColor* ink = emulated ? UIColor.whiteColor : style::Ink();
   _label.attributedText = [[NSAttributedString alloc]
       initWithString:emulated ? @"EMULATED" : @"NATIVE"
@@ -1000,6 +1054,7 @@ static const CGFloat kRibbonNotch = 5;
 
 @interface LibraryController : UIViewController <UICollectionViewDataSource, UICollectionViewDelegate, UITextFieldDelegate, GameRowsOwner,
                                                  UIGestureRecognizerDelegate>
+- (void)recapOf:(const xenith::Game&)game;
 - (void)importFolder:(BOOL)folder;
 - (void)importURLs:(NSArray<NSURL*>*)urls;
 - (void)importSetup:(const Game&)tile;
@@ -1304,6 +1359,9 @@ void AskToDeleteEmulated(UIViewController* from, const Game* game, void (^done)(
         style::Button(status && stars ? [NSString stringWithFormat:@"%@  %@", status, stars] : status ?: stars, xenith::StatusSymbol(journal.status), false, ^{
           [weakSelf presentViewController:[[JournalPage alloc] initWithGame:*played changed:^{ [library refresh]; }] animated:YES completion:nil];
         })];
+    if (ready && xenith::HasRecap(game)) {
+      [own addObject:style::Button(@"Where Was I?", @"clock.arrow.circlepath", false, ^{ leave(^{ [library recapOf:*played]; }); })];
+    }
     if (!ready && xenith::SourceOf(game.id)) {
       [own addObject:style::Button(@"Get Again from Drive", @"arrow.down.circle", false, ^{
         xenith::GetAgain(played->id);
@@ -1571,6 +1629,7 @@ static const CGFloat kGap = 12, kFade = 14;
 static const CGFloat kAgainSide = 104;  // the cards of Continue above it
 
 @implementation LibraryController {
+  bool _recapped;  // the page before a game after weeks away has been shown
   Backdrop* _backdrop;
   UIView* _top;
   UIStackView* _info;
@@ -1655,6 +1714,10 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
                       handler:^(UIAction*) { [weakSelf importFolder:NO]; }],
     [UIAction actionWithTitle:@"From a Network Drive" image:[UIImage systemImageNamed:@"externaldrive.badge.wifi"] identifier:nil
                       handler:^(UIAction*) { [weakSelf presentViewController:[DrivesPage new] animated:YES completion:nil]; }],
+    [UIAction actionWithTitle:@"From a Computer" image:[UIImage systemImageNamed:@"laptopcomputer.and.iphone"] identifier:nil
+                      handler:^(UIAction*) { [weakSelf presentViewController:[ComputerPage new] animated:YES completion:nil]; }],
+    [UIAction actionWithTitle:@"From Another iPhone" image:[UIImage systemImageNamed:@"iphone.radiowaves.left.and.right"] identifier:nil
+                      handler:^(UIAction*) { [weakSelf presentViewController:[ReceivePage new] animated:YES completion:nil]; }],
     [UIAction actionWithTitle:@"Downloads" image:[UIImage systemImageNamed:@"arrow.down.circle"] identifier:nil
                       handler:^(UIAction*) { [weakSelf presentViewController:[DownloadsPage new] animated:YES completion:nil]; }],
   ]];
@@ -1722,16 +1785,18 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
   _importButton = import;
   _tabs = [ConsoleTabs new];
   _tabs.chosen = ^(const std::string& console) { [weakSelf showConsole:console]; };
+  UIAction* reorder = [UIAction actionWithTitle:@"Reorder Tabs" image:[UIImage systemImageNamed:@"arrow.up.arrow.down"] identifier:nil
+                                        handler:^(UIAction*) { [weakSelf presentViewController:[weakSelf orderPage] animated:YES completion:nil]; }];
   _tabs.menu = ^UIMenu*(const std::string& console) {
     if (const xenith::SmartShelf* smart = SmartOf(console)) {
       return [UIMenu menuWithTitle:Str(smart->about) children:@[
         [UIAction actionWithTitle:@"Remove Tab" image:[UIImage systemImageNamed:@"minus.circle"] identifier:nil handler:^(UIAction*) {
           xenith::SetSmartTab(smart->id, false);
           [weakSelf refresh];
-        }] ]];
+        }], reorder ]];
     }
     NSString* name = CollectionOf(console);
-    return name ? [UIMenu menuWithTitle:name children:[weakSelf changesTo:name]] : nil;
+    return name ? [UIMenu menuWithTitle:name children:[[weakSelf changesTo:name] arrayByAddingObject:reorder]] : [UIMenu menuWithChildren:@[ reorder ]];
   };
   _console = [NSUserDefaults.standardUserDefaults stringForKey:@"Console"].UTF8String ?: "";
   _settingsButton = [self roundButton:@"gearshape.fill" label:@"Settings" action:^{ [weakSelf showSettings]; }];
@@ -1945,6 +2010,13 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
       [library refresh];
     }
   }];
+  [center addObserverForName:xenith::BehindChanged object:nil queue:nil usingBlock:^(NSNotification*) {
+    LibraryController* library = weakSelf;
+    if (library) {
+      [library->_backdrop forget];
+      [library->_backdrop showGame:[library selectedGame]];
+    }
+  }];
   [center addObserverForName:xenith::LastPictureChanged object:nil queue:nil usingBlock:^(NSNotification*) {
     LibraryController* library = weakSelf;
     if (library && !library->_next) {
@@ -1964,7 +2036,10 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
   }];
   xenith::SetEmulatorEvents({
       .starts = [weakSelf](const Game& game) { [weakSelf switchGameStarts:game]; },
-      .ended = [weakSelf](const Game& game) { [weakSelf gameEnded:game problem:""]; },
+      .ended = [weakSelf](const Game& game) {
+        [weakSelf gameEnded:game problem:""];
+        [weakSelf offerJITSetup];
+      },
       .attention = [weakSelf](const Game* game, NSString* text) { [weakSelf switchGame:game says:text]; },
   });
   xenith::SetSwitchEvents({
@@ -2476,6 +2551,7 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
     }
   }
   xenith::OfferGames(playable);
+  xenith::FeedWidgets(xenith::GamesToContinue(playable));
   for (UIViewController* page = self.presentedViewController; page; page = page.presentedViewController) {
     if ([page isKindOfClass:DetailController.class] || [page isKindOfClass:StoragePage.class] || [page isKindOfClass:DiscoverPage.class] ||
         [page isKindOfClass:SmartPage.class] || [page isKindOfClass:SendPage.class]) {
@@ -2720,6 +2796,19 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
   }
 }
 
+- (UIViewController*)orderPage {
+  std::vector<std::pair<std::string, NSString*>> tabs;
+  std::vector<std::string> natural;
+  for (const Console& console : Consoles()) {
+    tabs.emplace_back(console.id, console.name);
+  }
+  for (const Console& console : NaturalConsoles()) {
+    natural.push_back(console.id);
+  }
+  __weak LibraryController* weakSelf = self;
+  return [[TabOrderPage alloc] initWithTabs:std::move(tabs) natural:std::move(natural) changed:^{ [weakSelf refresh]; }];
+}
+
 - (void)showHomeIn:(BOOL)rows {
   xenith::SetHomeInRows(rows);
   _aim = -1;
@@ -2944,6 +3033,7 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
 - (void)showSelected {
   const Game* game = [self selectedGame];
   [_backdrop showGame:game];
+  xenith::ShowThemeOf(game);
   __weak LibraryController* weakSelf = self;
   for (UIView* view in _buttons.arrangedSubviews) {
     [view removeFromSuperview];
@@ -3187,6 +3277,10 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
                                            SendToDrive(library, *game);
                                          }
                                        }]];
+    [items addObject:[UIAction actionWithTitle:@"Send to Another iPhone" image:[UIImage systemImageNamed:@"iphone.radiowaves.left.and.right"] identifier:nil
+                                       handler:^(UIAction*) {
+                                         [weakSelf presentViewController:[[SendToPhonePage alloc] initWithGame:*game] animated:YES completion:nil];
+                                       }]];
   }
   if (remove) {
     remove.attributes = UIMenuElementAttributesDestructive;
@@ -3245,6 +3339,13 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
     return;
   }
   [_searchField resignFirstResponder];
+  // After weeks away, first where the player stopped. Once: Continue starts the game.
+  const bool told = std::exchange(_recapped, false);
+  if (!told && !xenith::PlaysFromMoment() && xenith::NeedsRecap(game) && xenith::GameIsReady(game) && !self.presentedViewController &&
+      ![NSProcessInfo.processInfo.arguments containsObject:@"--run"]) {
+    [self recapOf:game];
+    return;
+  }
   xenith::DonateGame(self, game);
   if (xenith::IsSwitch(game)) {
     [self selectGame:&game animated:NO];
@@ -3289,6 +3390,18 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
   [self performSelector:@selector(runGame) withObject:nil afterDelay:upright ? 1.0 : 0.4];
 }
 
+- (void)recapOf:(const Game&)game {
+  const Game* one = &game;
+  __weak LibraryController* weakSelf = self;
+  [TopPage(self) presentViewController:[[RecapPage alloc] initWithGame:game play:^{
+    if (LibraryController* library = weakSelf) {
+      library->_recapped = true;
+      [library play:*one];
+      library->_recapped = false;
+    }
+  }] animated:YES completion:nil];
+}
+
 - (void)showTransfers {
   const bool shown = _transfers.needed && _top.alpha > 0;
   const CGFloat under = shown && _grid && !_rowsOn ? 68 : 0, before = _shelf.contentInset.bottom;
@@ -3318,6 +3431,24 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
   ForgetCovers();  // the memory is the game's now
   const std::string problem = xenith::PlayGame(*_next);
   [self gameEnded:*played problem:problem];
+}
+
+// JIT did not come up for the game that just ended: once each time Xenith runs, where to put that right.
+- (void)offerJITSetup {
+  static bool offered = false;
+  NSString* problem = xenith::TakeJITProblem();
+  if (!problem || std::exchange(offered, true)) {
+    return;
+  }
+  __weak LibraryController* weakSelf = self;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    LibraryController* library = weakSelf;
+    if (!library || library.presentedViewController || xenith::EmulatedGameRunning() || xenith::GameIsRunning()) {
+      return;
+    }
+    Ask(library, @"JIT did not start", WithControllerHint([NSString stringWithFormat:@"%@\n\nThe game ran without it. JIT Setup goes through each step and tests it.", problem], @"JIT Setup", @"Not Now"),
+        @"JIT Setup", @"Not Now", false, ^{ [weakSelf presentViewController:[JITPage new] animated:YES completion:nil]; });
+  });
 }
 
 // A Switch game runs beside the library rather than inside a call from it, and has its window already.
@@ -3366,6 +3497,11 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
     return;
   }
   NSMutableArray<NSURL*>* files = [xenith::TakeOpenedFiles() mutableCopy];
+  if (xenith::TakeRequestedPage() == "downloads" && files.count == 0) {
+    [self dismissViewControllerAnimated:NO completion:nil];
+    [self presentViewController:[DownloadsPage new] animated:YES completion:nil];
+    return;
+  }
   const std::string wanted = xenith::TakeRequestedGame();
   const Game* game = wanted.empty() ? nullptr : EntryNamed(Str(wanted));
   if (files.count == 0 && !game) {
@@ -3889,6 +4025,18 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
           : [name hasPrefix:@"smart:"] ? [[SmartPage alloc] initWithShelf:*SmartOf(name.UTF8String)]
           : [name hasPrefix:@"journal:"] ? [[JournalPage alloc] initWithGame:*EntryNamed([name substringFromIndex:8]) changed:^{ [self refresh]; }]
           : [name isEqualToString:@"statistics"] ? [StatisticsPage new]
+          : [name hasPrefix:@"recap:"] ? [[RecapPage alloc] initWithGame:*xenith::LibraryGame([name substringFromIndex:6].UTF8String) play:nil]
+          : [name isEqualToString:@"year"] ? [YearPage new]
+          : [name isEqualToString:@"jit"] ? [JITPage new]
+          : [name isEqualToString:@"order"] ? [self orderPage]
+          : [name isEqualToString:@"theme"] ? [[ThemePage alloc] initWithChanged:nil]
+          : [name hasPrefix:@"clip:"] ? [&] {  // clip:<file in the gallery>
+              const fs::path file = [xenith::GalleryFolder().path stringByAppendingPathComponent:[name substringFromIndex:5]].UTF8String;
+              return [[ClipEditor alloc] initWithClip:file game:"" title:file.parent_path().filename().string()];
+            }()
+          : [name isEqualToString:@"computer"] ? [ComputerPage new]
+          : [name isEqualToString:@"receive"] ? [ReceivePage new]
+          : [name hasPrefix:@"sendphone:"] ? [[SendToPhonePage alloc] initWithGame:*EntryNamed([name substringFromIndex:10])]
           : [name isEqualToString:@"controls"] ? [[ControlsPage alloc] initWithGame:nullptr changed:nil]
           : [name isEqualToString:@"import"] ? [[ImportPage alloc] initWithImport:^(NSArray<NSURL*>* files) { [self importOpened:files]; }]
           : [LinkedFolderPage new];
@@ -3903,6 +4051,33 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
       [self startSearch];
       self->_searchField.text = arguments[search + 1];
       [self searchChanged];
+    });
+  }
+  // --recapgame <game's id>: taps Play on it; --page shots:<game's id> opens its pictures
+  if (const NSUInteger pick = [arguments indexOfObject:@"--recapgame"]; pick != NSNotFound && pick + 1 < arguments.count) {
+    const std::string id = arguments[pick + 1].UTF8String;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+      if (const Game* game = xenith::LibraryGame(id)) {
+        [self play:*game];
+      }
+    });
+  }
+  if (const NSUInteger pick = [arguments indexOfObject:@"--page"]; pick != NSNotFound && pick + 1 < arguments.count && [arguments[pick + 1] hasPrefix:@"shots:"]) {
+    const std::string id = [arguments[pick + 1] substringFromIndex:6].UTF8String;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+      if (const Game* game = xenith::LibraryGame(id)) {
+        xenith::OpenGameGallery(self, id, game->title);
+      }
+    });
+  }
+  // --from <game's id> <clip in the gallery> <seconds>: plays on from there
+  if (const NSUInteger pick = [arguments indexOfObject:@"--from"]; pick != NSNotFound && pick + 3 < arguments.count) {
+    const fs::path clip = [xenith::GalleryFolder().path stringByAppendingPathComponent:arguments[pick + 2]].UTF8String;
+    const std::string id = arguments[pick + 1].UTF8String;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+      if (const Game* game = xenith::LibraryGame(id)) {
+        xenith::PlayFromMoment(*game, Str(xenith::MomentsOf(clip).string()), arguments[pick + 3].doubleValue);
+      }
     });
   }
   if (const NSUInteger app = [arguments indexOfObject:@"--open"]; app != NSNotFound && app + 1 < arguments.count) {
@@ -4081,6 +4256,7 @@ void LibraryImport() { OverLibrary(^(LibraryController* library) { [library impo
 void LibraryShowTab(NSString* tab) { OverLibrary(^(LibraryController* library) { [library showConsole:tab.UTF8String]; }); }
 void LibraryShowGame(const Game& game) { [g_library showDetails:game]; }
 void LibraryRefresh() { [g_library refresh]; }
+UIViewController* LibraryOrderPage() { return [g_library orderPage]; }
 
 void ShowLibrary(UIWindowScene* scene) {
   static UIWindow* window;
@@ -4100,4 +4276,5 @@ void ShowLibrary(UIWindowScene* scene) {
   [window makeKeyAndVisible];
   xenith::SetDownloadImporter(^bool(NSArray<NSURL*>* files, xenith::ImportFinished done) { return [g_library importDownload:files done:done]; });
   xenith::OpenDownloads();
+  xenith::ShowCopiesOutside();
 }

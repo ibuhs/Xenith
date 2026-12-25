@@ -16,9 +16,9 @@ ${xenith_icon_info}
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.3.1</string>
+    <string>0.3.2</string>
     <key>CFBundleVersion</key>
-    <string>114</string>
+    <string>117</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>MinimumOSVersion</key>
@@ -46,6 +46,19 @@ ${xenith_icon_info}
             </array>
         </dict>
     </array>
+    <key>NSSupportsLiveActivities</key>
+    <true/>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>${MACOSX_BUNDLE_GUI_IDENTIFIER}</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>xenith</string>
+            </array>
+        </dict>
+    </array>
     <key>NSUserActivityTypes</key>
     <array>
         <string>org.xenith.play</string>
@@ -60,12 +73,13 @@ ${xenith_icon_info}
         <true/>
     </dict>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Xenith copies games from the network drives you add, Remote Play uses your local network to reach your PlayStation, Switch and Xbox 360 games use it to find other players for local play, NES and SNES games use it for netplay, and the Xbox 360 emulator uses it to pair with the phone for JIT.</string>
+    <string>Xenith copies games from the network drives you add, a computer’s browser and your other iPhone, Remote Play uses your local network to reach your PlayStation, Switch and Xbox 360 games use it to find other players for local play, NES and SNES games use it for netplay, and the Xbox 360 emulator uses it to pair with the phone for JIT.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_http._tcp</string>
         <string>_smb._tcp</string>
         <string>_xenith-retro._tcp</string>
+        <string>_xenith-game._tcp</string>
         <string>_remotepairing._tcp</string>
         <string>_remotepairing-pairable-host._tcp</string>
     </array>

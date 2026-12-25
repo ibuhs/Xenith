@@ -25,11 +25,23 @@ void Arrived() {
   dispatch_async(dispatch_get_main_queue(), ^{ [NSNotificationCenter.defaultCenter postNotificationName:LaunchRequested object:nil]; });
 }
 
+void Request(NSString* game);
+std::string g_page;
+
 void OpenFiles(NSSet<UIOpenURLContext*>* contexts) {
   g_files = g_files ?: [NSMutableArray array];
   for (UIOpenURLContext* context in contexts) {
     if (context.URL.fileURL) {
       [g_files addObject:context.URL];
+    } else if ([context.URL.scheme isEqualToString:@"xenith"] && [context.URL.host isEqualToString:@"play"]) {  // from the widget
+      for (NSURLQueryItem* item in [NSURLComponents componentsWithURL:context.URL resolvingAgainstBaseURL:NO].queryItems) {
+        if ([item.name isEqualToString:@"id"]) {
+          Request(item.value);
+        }
+      }
+    } else if ([context.URL.host isEqualToString:@"downloads"]) {
+      g_page = "downloads";
+      Arrived();
     }
   }
   if (g_files.count) {
@@ -97,6 +109,8 @@ NSArray<NSURL*>* TakeOpenedFiles() {
   g_files = nil;
   return files;
 }
+
+std::string TakeRequestedPage() { return std::exchange(g_page, {}); }
 
 std::string TakeRequestedGame() { return std::exchange(g_game, {}); }
 

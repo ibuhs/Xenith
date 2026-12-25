@@ -1,4 +1,5 @@
 #import "settings.h"
+#import "recap.h"
 #import "outside_jit.h"
 
 #include <algorithm>
@@ -17,6 +18,8 @@
 #import "gallery.h"
 #import "health.h"
 #import "host.h"
+#import "jit_page.h"
+#import "library.h"
 #import "linked_folder.h"
 #import "save_history.h"
 #import "tv_mode.h"
@@ -24,6 +27,8 @@
 #import "controls_page.h"
 #import "pad_skins.h"
 #import "statistics.h"
+#import "theme.h"
+#import "transfer_pages.h"
 #import "trophies.h"
 #import "storage.h"
 #import "style.h"
@@ -384,6 +389,8 @@ NSDictionary* AppIconNow() {
   [self item:@"Saves" line:@"Export or restore all games’ saves, automatic backups and sync between devices." value:nil image:nil
       action:^{ [weakSelf open:[[SavesPage alloc] initWithChanged:^{ [weakSelf changed]; }]]; }];
 
+  [self item:@"From a Computer" line:@"Drop games into a page in your computer’s browser." value:nil image:nil action:^{ [weakSelf open:[ComputerPage new]]; }];
+  [self item:@"From Another iPhone" line:@"Take a game and its saves straight from your other phone." value:nil image:nil action:^{ [weakSelf open:[ReceivePage new]]; }];
   [self item:@"Import Without the Files Page" line:@"When choosing files shows a blank page, or for files already in Xenith’s folder." value:nil
       image:nil action:^{
         [weakSelf open:[[ImportPage alloc] initWithImport:^(NSArray<NSURL*>* files) {
@@ -408,15 +415,8 @@ NSDictionary* AppIconNow() {
 
   if (!xenith::Emulators().empty()) {
     [self section:@"JIT" note:@"Many emulators need it: Xbox 360, PlayStation 2, GameCube, Wii, Wii U, Switch, Nintendo 3DS and Dreamcast."];
-    if (xenith::InsideAnotherApp()) {
-      [self text:@"Xenith runs inside LiveContainer, so JIT comes from the StikDebug app: Xenith opens it when an emulator needs JIT. With Launch with JIT on for Xenith in LiveContainer, the first game needs no detour."];
-    } else {
-      [self row:@"Turned On By"
-           help:@"Xenith pairs with this device and uses a VPN of its own (Xbox 360 emulator settings, Developer Connection). A free Apple ID cannot sign that VPN: install StikDebug and choose it here."
-        choices:@[ @"Xenith", @"StikDebug" ] chosen:xenith::JITFromStikDebug() action:^(NSInteger index) {
-          xenith::SetJITFromStikDebug(index == 1);
-        }];
-    }
+    [self item:@"JIT Setup" line:@"Step by step, with a test that says what is wrong." value:xenith::JITNeedsSetup() ? @"Not Set Up" : nil image:nil
+        action:^{ [weakSelf open:[JITPage new]]; }];
   }
 
   for (const xenith::Emulator& emulator : xenith::Emulators()) {
@@ -483,16 +483,25 @@ NSDictionary* AppIconNow() {
         xenith::SetHomeInRows(index == 1);
         [weakSelf changed];
       }];
+  [self item:@"Order of Tabs" line:@"Which console comes first. Also for the rows." value:nil image:nil action:^{ [weakSelf open:LibraryOrderPage()]; }];
   [self row:@"Continue Playing" help:@"Your last games above the others in Tabs, each with a picture of where you stopped. Rows always have it."
       choices:@[ @"Off", @"On" ] chosen:xenith::ContinueInTabs() action:^(NSInteger index) {
         xenith::SetContinueInTabs(index == 1);
         [weakSelf changed];
       }];
+  [self row:@"Where Was I?" help:@"When you start a game after three weeks or more: your last picture, note and achievements first."
+      choices:@[ @"Off", @"On" ] chosen:xenith::RecapOn() action:^(NSInteger index) { xenith::SetRecapOn(index == 1); }];
   [self row:@"Covers per Row" help:@"When the phone is upright." choices:@[ @"2", @"3", @"4" ]
       chosen:xenith::CoversPerRow() - 2 action:^(NSInteger index) {
         [NSUserDefaults.standardUserDefaults setInteger:index + 2 forKey:kCoversPerRow];
         [weakSelf changed];
       }];
+  NSString* theme = xenith::ThemeFollowsCover() ? @"Follow the Cover" : @"Xenith";
+  for (const xenith::Theme& each : xenith::Themes()) {
+    theme = [each.key isEqualToString:xenith::ThemeKey()] ? each.title : theme;
+  }
+  [self item:@"Theme" line:@"Colors, and what is behind the library." value:theme image:nil
+      action:^{ [weakSelf open:[[ThemePage alloc] initWithChanged:^{ [weakSelf reload]; }]]; }];
   if (AppIcons().count > 1 && UIApplication.sharedApplication.supportsAlternateIcons) {
     NSDictionary* icon = AppIconNow();
     [self item:@"App Icon" line:@"How Xenith looks on the Home Screen." value:icon[@"title"] image:AppIconPicture(icon) action:^{

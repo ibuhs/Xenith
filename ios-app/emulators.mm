@@ -10,6 +10,7 @@
 #include <array>
 #include <cctype>
 #include <format>
+#include <utility>
 #include <map>
 #include <mutex>
 
@@ -18,6 +19,7 @@
 #import "continue_row.h"
 #import "dialogs.h"
 #import "host.h"
+#import "library.h"
 #import "linked_folder.h"
 #import "outside_jit.h"
 #import "style.h"
@@ -336,12 +338,18 @@ void Cover(const Game* game, NSString* path, NSString* status) {
 
 }  // namespace
 
+static NSString* g_jit_problem = nil;
+
 @interface EmulatorHost : NSObject <XenithEmulatorHost>
 @end
 
 @implementation EmulatorHost
 // JIT for any emulator, from the part that holds the pairing, the VPN and the helper (the Xbox 360 one).
-- (void)emulatorNeedsJIT:(void (^)(BOOL, NSString*))done {
+- (void)emulatorNeedsJIT:(void (^)(BOOL, NSString*))answer {
+  void (^done)(BOOL, NSString*) = ^(BOOL attached, NSString* problem) {
+    g_jit_problem = attached ? nil : problem ?: @"The debugger did not attach.";
+    answer(attached, problem);
+  };
   if (xenith::JITFromStikDebug()) {
     xenith::AskStikDebug(done);
     return;
@@ -692,6 +700,22 @@ std::string PlayingEmulator(const Game& game) {
 
 void SetEmulatorEvents(EmulatorEvents events) { g_events = std::move(events); }
 
+namespace {
+struct {
+  std::string game;
+  NSString* moments;
+  double at = 0;
+} g_moment;
+}  // namespace
+
+bool PlaysFromMoment() { return g_moment.moments != nil; }
+
+void PlayFromMoment(const Game& game, NSString* moments, double at) {
+  g_moment = {game.id, moments, at};
+  LibraryPlay(game);
+  // Not started after all: the next start is an ordinary one.
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ g_moment = {}; });
+}
 
 void PlayEmulatedGame(const Game& game) {
   Part* part = PartOf(game);
@@ -718,7 +742,12 @@ void PlayEmulatedGame(const Game& game) {
   SaveSignals(part);
   Log(std::format("play {} with the {} emulator", game.id, part->emulator.console));
   g_asked = &game;
-  [part->part play:Str(game.file)];
+  const auto moment = std::exchange(g_moment, {});
+  if (moment.moments && moment.game == game.id && [part->part respondsToSelector:@selector(play:from:at:)]) {
+    [part->part play:Str(game.file) from:moment.moments at:moment.at];
+  } else {
+    [part->part play:Str(game.file)];
+  }
   if (![part->part isRunning]) {  // it did not start, and said why
     RestoreSignals(nullptr);
     g_running = nullptr;
@@ -928,5 +957,29 @@ void ReloadEmulatedGames() {
     [part.part refreshGames:^{ Changed(); }];
   }
 }
+
+NSDictionary<NSString*, id>* JITSetup(NSString* step, NSURL* file) {
+#if XENITH_PREVIEW
+  if (NSDictionary* fake = [NSUserDefaults.standardUserDefaults dictionaryForKey:@"JITPreview"]) {
+    return fake;
+  }
+#endif
+  for (const Part& part : g_parts) {
+    if ([part.part respondsToSelector:@selector(jitSetup:file:)]) {
+      return [part.part jitSetup:step file:file];
+    }
+  }
+  return nil;
+}
+
+void AskForJIT(void (^done)(BOOL, NSString*)) {
+  static EmulatorHost* const host = [EmulatorHost new];
+  [host emulatorNeedsJIT:^(BOOL attached, NSString* problem) {
+    g_jit_problem = nil;  // whoever asks this way says it
+    done(attached, problem);
+  }];
+}
+
+NSString* TakeJITProblem() { return std::exchange(g_jit_problem, nil); }
 
 }  // namespace xenith

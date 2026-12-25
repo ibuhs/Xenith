@@ -52,6 +52,9 @@ struct EmulatorEvents {
 };
 void SetEmulatorEvents(EmulatorEvents events);
 void PlayEmulatedGame(const Game& game);
+// From a moment of a clip (gallery_store.h), as if the player had chosen it in the library.
+void PlayFromMoment(const Game& game, NSString* moments, double at);
+bool PlaysFromMoment();  // the game that is being started does
 void QuitEmulatedGame();
 bool EmulatedGameRunning();
 const Game* RunningEmulatedGame();  // or null
@@ -78,6 +81,12 @@ void ReloadEmulatedGames();
 // folder, or a native game's disc, is never deleted. Returns an empty text when it worked; main thread, then
 // ReloadEmulatedGames.
 std::string DeleteEmulatedGame(const Game& game);
+// Setting up JIT, by the part that turns it on for all (XenithEmulatorPart.h); nil without one.
+NSDictionary<NSString*, id>* JITSetup(NSString* step, NSURL* file);
+// As an emulator asks for it. Main thread.
+void AskForJIT(void (^done)(BOOL attached, NSString* problem));
+// Why JIT did not come up for the last game that asked, once; nil when it did.
+NSString* TakeJITProblem();
 // The file an emulator plays, with the other half of a .cue/.bin pair, for Export.
 std::vector<std::filesystem::path> EmulatedGameFiles(const Game& game);
 

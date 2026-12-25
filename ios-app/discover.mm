@@ -17,6 +17,7 @@
 #import "play_time.h"
 #import "storage.h"
 #import "style.h"
+#import "year_review.h"
 
 using namespace room;
 using xenith::Facts;
@@ -261,6 +262,9 @@ NSString* CountText(size_t count) { return count == 1 ? @"1 game" : [NSString st
     [cards addObject:one];
   }
   [self cards:cards];
+
+  [self cards:@[ [[RoomCard alloc] initWithSymbol:@"calendar" color:Hex(0xFFC857) title:@"Year in Review" line:@"Your games, months and records, as a picture to share."
+                                             value:nil action:^{ [weakSelf presentViewController:[YearPage new] animated:YES completion:nil]; }] ]];
 
   [self heading:@"Look After Your Library"];
   const size_t active = xenith::ActiveDownloads();

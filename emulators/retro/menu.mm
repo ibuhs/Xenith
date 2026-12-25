@@ -1231,6 +1231,47 @@ const std::array<Button, kButtons>& Buttons() {
 
 }  // namespace
 
+// Asked once the game shows something, as some cores take no state before.
+static void AskToCarryOn(NSString* from, int tries) {
+  Running* const run = g_run;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 700 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    if (g_run != run || !run || g_menu || NetOn() || Hardcore()) {
+      return;
+    }
+    if (!run->width || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
+      if (tries) {
+        AskToCarryOn(from, tries - 1);
+      }
+      return;
+    }
+    NSString* state = BeforeState();
+    [g_screen openMenu];
+    [RetroMenu.current push:[RetroPage title:@"Carry On?" rows:^{
+      RetroMenuRow* carry = [RetroMenuRow title:[@"Carry on from " stringByAppendingString:from] symbol:nil value:nil action:^{
+        LoadFrom(state, ^(bool worked) { worked ? [RetroMenu.current close] : Tell(@"This state could not be loaded"); });
+      }];
+      carry.detail = Date([NSFileManager.defaultManager attributesOfItemAtPath:state error:nil].fileModificationDate ?: NSDate.date);
+      carry.image = [UIImage imageWithContentsOfFile:PictureOf(state)] ?: [UIImage systemImageNamed:@"photo"];
+      carry.large = YES;
+      return @[ carry, [RetroMenuRow title:@"Start the Game Normally" symbol:@"play" value:nil action:^{ [RetroMenu.current close]; }] ];
+    }]];
+  });
+}
+
+void OfferToCarryOn() {
+  NSString* game = [NSString stringWithFormat:@"%s/%@", g_run->machine->id, g_run->path.lastPathComponent.stringByDeletingPathExtension];
+  NSMutableDictionary* offers = [[Kept() dictionaryForKey:@"CarryOnFromDevice"] mutableCopy];
+  NSString* from = offers[game];
+  if (!from) {
+    return;
+  }
+  offers[game] = nil;
+  [Kept() setObject:offers forKey:@"CarryOnFromDevice"];
+  if ([NSFileManager.defaultManager fileExistsAtPath:BeforeState()]) {  // of the core that plays it here
+    AskToCarryOn(from, 40);
+  }
+}
+
 NSString* TargetOf(NSString* name) {
   NSString* chosen = Setting(@"Pad")[name];
   if (!chosen) {  // where a controller of today and the console's have other shapes

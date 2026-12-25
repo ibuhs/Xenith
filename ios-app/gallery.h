@@ -3,6 +3,7 @@
 
 #import <UIKit/UIKit.h>
 
+#include <filesystem>
 #include <string>
 
 #import "room.h"
@@ -21,6 +22,10 @@ extern NSNotificationName const GalleryRead;
 // Photos, which Xenith may only add to. `done` on the main thread, may be nil.
 bool PhotosAllowed();
 void CopyToPhotos(NSArray<NSURL*>* files, void (^done)(NSString* problem));
+
+// The states beside a clip (gallery_store.h) between two of its seconds, for the clip that is cut from it.
+bool CutMoments(const std::filesystem::path& from, const std::filesystem::path& to, double start, double end);
+NSURL* GalleryFolder();
 
 }  // namespace xenith
 

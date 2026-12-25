@@ -13,3 +13,4 @@ void LibraryImport();
 void LibraryShowTab(NSString* tab);  // a tab's id, as "smart:never"
 void LibraryShowGame(const xenith::Game& game);  // its page, over the one that is open
 void LibraryRefresh();
+UIViewController* LibraryOrderPage();  // the order of its tabs

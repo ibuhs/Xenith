@@ -10,6 +10,7 @@
 #import "play_time.h"
 #import "style.h"
 #import "switch_games.h"
+#import "year_review.h"
 
 using xenith::Game;
 
@@ -142,6 +143,9 @@ UIView* Bars(NSArray<NSNumber*>* seconds, NSArray<NSString*>* names) {
   [self section:Str(year_start) note:[NSString stringWithFormat:@"%@ on %d %@, in %zu %@", PlayedText(year_seconds), year_days,
                                       year_days == 1 ? @"day" : @"days", year.size(), year.size() == 1 ? @"game" : @"games"]];
   [self most:year of:titles];
+  __weak StatisticsPage* weakSelf = self;
+  [self item:@"Year in Review" line:@"Your games, months and records, as a picture to share." value:nil image:nil
+      action:^{ [weakSelf presentViewController:[YearPage new] animated:YES completion:nil]; }];
   [self section:@"All Time" note:PlayedText(total)];
 }
 @end

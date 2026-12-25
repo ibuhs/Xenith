@@ -7,11 +7,12 @@
 
 namespace style {
 
-inline UIColor* Accent() { return [UIColor colorWithRed:0.55 green:0.98 blue:0.10 alpha:1]; }
-inline UIColor* Ink() { return [UIColor colorWithRed:0.02 green:0.06 blue:0.02 alpha:1]; }
-inline UIColor* Panel() { return [UIColor colorWithRed:0.065 green:0.085 blue:0.07 alpha:1]; }
+// The theme's (theme.mm): they change wherever they are shown when it does.
+UIColor* Accent();
+UIColor* Ink();
+UIColor* Panel();
 inline UIColor* Line() { return [UIColor colorWithWhite:1 alpha:0.09]; }
-inline UIColor* Quiet() { return [UIColor colorWithRed:0.66 green:0.71 blue:0.66 alpha:1]; }
+UIColor* Quiet();
 
 inline UIFont* Display(CGFloat size) {
   UIFont* font = [UIFont systemFontOfSize:size weight:UIFontWeightHeavy width:UIFontWidthExpanded];

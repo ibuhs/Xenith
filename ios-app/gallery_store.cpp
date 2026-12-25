@@ -74,6 +74,7 @@ bool Facts(const fs::path& file, Shot& shot) {
   shot.when = double(facts.st_mtime);
 #endif
   shot.clip = IsClip(file);
+  shot.moments = shot.clip && stat(MomentsOf(file).c_str(), &facts) == 0;
   return true;
 }
 
@@ -90,6 +91,8 @@ void OrderAll(std::vector<GameShots>& all) {
 }
 
 }  // namespace
+
+fs::path MomentsOf(const fs::path& clip) { return clip.parent_path() / ("." + clip.filename().string() + ".moments"); }
 
 fs::path NewShot(const fs::path& gallery, const std::string& id, const std::string& title, const std::string& stamp,
                  const std::string& extension) {
@@ -192,6 +195,7 @@ bool DeleteShot(const Shot& shot) {
   if (!shot.own || !fs::remove(shot.file, ec)) {
     return false;
   }
+  fs::remove(MomentsOf(shot.file), ec);
   const fs::path folder = shot.file.parent_path();
   bool empty = true;
   for (const auto& left : fs::directory_iterator(folder, ec)) {

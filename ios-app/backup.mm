@@ -558,6 +558,8 @@ void BackUpNow() {
   });
 }
 
+bool BackupWasAskedFor() { return g_now && AutomaticBackup().on; }
+
 void SavesWereWritten() {
   g_saves_due = true;
   StepIn(8);  // after the history on this phone, which reads the same files

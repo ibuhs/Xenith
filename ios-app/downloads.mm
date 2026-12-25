@@ -177,9 +177,11 @@ void UpdateBackground() {
   if (@available(iOS 26.0, *)) {
     const Download* item = Find(g_working);
     BGContinuedProcessingTask* task = g_background;
+    static bool registered, asked;
     if (!item) {
-      if (task && std::ranges::none_of(g_items, [](const Download& one) { return one.state == DownloadState::Waiting; })) {
+      if (task && !BackupWasAskedFor() && std::ranges::none_of(g_items, [](const Download& one) { return one.state == DownloadState::Waiting; })) {
         g_background = nil;
+        asked = false;
         [task setTaskCompletedWithSuccess:YES];
       }
       return;
@@ -187,10 +189,13 @@ void UpdateBackground() {
     if (task) {
       task.progress.totalUnitCount = std::max<int64_t>(1, int64_t(item->size));
       task.progress.completedUnitCount = int64_t(std::min(item->here, item->size));
+      if (static std::string shown; shown != item->name) {
+        shown = item->name;
+        [task updateTitle:item->by_itself ? @"Backing up" : @"Copying games" subtitle:Str(item->name)];
+      }
       return;
     }
     NSString* identifier = [NSBundle.mainBundle.bundleIdentifier stringByAppendingString:@".downloads"];
-    static bool registered, asked;
     if (!registered) {
       registered = true;
       asked = ![BGTaskScheduler.sharedScheduler registerForTaskWithIdentifier:identifier usingQueue:dispatch_get_main_queue()
@@ -206,10 +211,10 @@ void UpdateBackground() {
         UpdateBackground();
       }];
     }
-    if (!asked && !item->by_itself && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+    if (!asked && (!item->by_itself || BackupWasAskedFor()) && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
       asked = true;  // once per opening of Xenith: a player who stopped it there meant it
       BGContinuedProcessingTaskRequest* request = [[BGContinuedProcessingTaskRequest alloc]
-          initWithIdentifier:identifier title:@"Copying games" subtitle:Str(item->name)];
+          initWithIdentifier:identifier title:item->by_itself ? @"Backing up" : @"Copying games" subtitle:Str(item->name)];
       request.strategy = BGContinuedProcessingTaskRequestSubmissionStrategyFail;
       NSError* error = nil;
       if (![BGTaskScheduler.sharedScheduler submitTaskRequest:request error:&error]) {
@@ -218,6 +223,8 @@ void UpdateBackground() {
     }
   }
 }
+
+bool CopyIsShown() { return g_background != nil; }
 
 struct Result {
   DriveResult drive;
@@ -1125,6 +1132,10 @@ size_t ActiveDownloads() {
 }
 
 void SetDownloadImporter(bool (^importer)(NSArray<NSURL*>*, ImportFinished)) { g_import = [importer copy]; }
+
+bool ImportNow(NSArray<NSURL*>* files, ImportFinished done) { return !Playing() && g_import && g_import(files, done); }
+
+bool CopyIsShownByTheSystem() { return CopyIsShown(); }
 
 void OpenDownloads() {
   static dispatch_once_t once;

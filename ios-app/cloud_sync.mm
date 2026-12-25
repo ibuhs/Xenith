@@ -95,9 +95,9 @@ std::vector<const Game*> AllGames() {
 
 // Xenith's own settings that are the player's taste, not this phone's state.
 bool IsTaste(NSString* key) {
-  static NSSet<NSString*>* const names = [NSSet setWithObjects:@"Favourites", @"Collections", @"XenithControls", @"MovingArt", @"SortByName",
+  static NSSet<NSString*>* const names = [NSSet setWithObjects:@"Favourites", @"Collections", @"XenithControls", @"MovingArt", @"Theme", @"ThemeBackground", @"SortByName",
       @"CoversPerRow", @"UprightPlay", @"UprightPicture", @"XenithCloudPicture", @"XenithAddedApps", @"XenithHiddenAppTiles",
-      @"Metal.BackgroundShaderCompilation", @"UprightGridOnly", @"SmartTabs", @"HomeRows", @"ContinueInTabs", nil];
+      @"Metal.BackgroundShaderCompilation", @"UprightGridOnly", @"SmartTabs", @"TabOrder", @"HomeRows", @"ContinueInTabs", @"RecapOff", nil];
   return [names containsObject:key] || [key hasPrefix:@"PadSkin."] || [key hasPrefix:@"Journal."];
 }
 
