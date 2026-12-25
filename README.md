@@ -25,7 +25,7 @@
 
 Xenith is one app for playing the games you own on an iPhone or iPad, whichever console they came from. Bring your own game, press Play, and **Quit** takes you back to choose the next one. Everything sits in the same library, with one look, one set of saves and one place for your achievements.
 
-- **Native Xbox 360 ports.** The 75 games of my [native iOS ports](https://github.com/ibuhs/NativeiOSPorts), each a static recompilation: its PowerPC code was translated to C++ ahead of time with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and compiled for the phone, so no CPU is emulated. Graphics go straight to Metal through the [XeniOS](https://github.com/xenios-jp/XeniOS) renderer.
+- **Native Xbox 360 ports.** 75 games, nearly all from my [native iOS ports](https://github.com/ibuhs/NativeiOSPorts), a collection of 86 so far. Each is a static recompilation: its PowerPC code was translated to C++ ahead of time with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and compiled for the phone, so no CPU is emulated. Graphics go straight to Metal through the [XeniOS](https://github.com/xenios-jp/XeniOS) renderer.
 - **Nintendo Switch games**, built by you from your own files. Switch code already is ARM64, so it runs directly on the phone.
 - **Emulators** for everything else, from the Atari 2600 to the Wii U: [the whole list](#every-console). They share one JIT setup, and a ribbon on each cover says **Native** or **Emulated**.
 - **Streaming**: Xbox Cloud Gaming, GeForce NOW and Amazon Luna, and PlayStation Remote Play from your own PS4 or PS5.
