@@ -201,15 +201,19 @@ void ForgetCovers() {
   xenith::ForgetPicturesInMemory();
 }
 
-// The cover when it is at hand; else nil, and `later` gets it. The operation can be cancelled when nobody waits any more.
-UIImage* CoverSoon(const Game& game, NSOperation* __strong* reading, void (^later)(UIImage*)) {
-  constexpr CGFloat kSide = 460;  // pixels: a cover of a row on every iPhone
+NSOperationQueue* CoverReaders() {
   static NSOperationQueue* const queue = [] {
     NSOperationQueue* made = [NSOperationQueue new];
     made.maxConcurrentOperationCount = 3;
     made.qualityOfService = NSQualityOfServiceUserInitiated;
     return made;
   }();
+  return queue;
+}
+
+// The cover when it is at hand; else nil, and `later` gets it. The operation can be cancelled when nobody waits any more.
+UIImage* CoverSoon(const Game& game, NSOperation* __strong* reading, void (^later)(UIImage*)) {
+  constexpr CGFloat kSide = 460;  // pixels: a cover of a row on every iPhone
   NSString* name = Str(game.id);
   SmallCover* kept = [SmallCovers() objectForKey:name];
   const bool emulated = xenith::IsEmulated(game);
@@ -243,7 +247,7 @@ UIImage* CoverSoon(const Game& game, NSOperation* __strong* reading, void (^late
     dispatch_async(dispatch_get_main_queue(), ^{ later(image); });
   }];
   *reading = work;
-  [queue addOperation:work];
+  [CoverReaders() addOperation:work];
   return nil;
 }
 
@@ -2108,11 +2112,11 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
       [library refresh];
     }
   }];
-  [center addObserverForName:xenith::SwitchGamesChanged object:nil queue:nil usingBlock:^(NSNotification*) {
+  [center addObserverForName:xenith::SwitchGamesChanged object:nil queue:nil usingBlock:^(NSNotification* note) {
     LibraryController* library = weakSelf;
     if (library && !library->_next) {
-      for (const Game* game : xenith::SwitchGames()) {
-        ForgetCover(Str(game->id));  // it may have been given another picture
+      for (NSString* game in (NSSet<NSString*>*)note.object) {
+        ForgetCover(game);  // it has another picture
       }
       [library refresh];
     }
@@ -3588,12 +3592,32 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
   }
 }
 
+// Black over the library while its covers are read again after a game, then it fades in whole.
+- (void)curtainOver:(UIWindow*)window {
+  UIView* curtain = [[UIView alloc] initWithFrame:window.bounds];
+  curtain.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+  curtain.backgroundColor = UIColor.blackColor;
+  [window addSubview:curtain];
+  [self raise:curtain since:CACurrentMediaTime()];
+}
+
+- (void)raise:(UIView*)curtain since:(CFTimeInterval)since {
+  const CFTimeInterval waited = CACurrentMediaTime() - since;
+  if (waited < 1.2 && (waited < 0.3 || CoverReaders().operationCount > 0)) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 20), dispatch_get_main_queue(), ^{ [self raise:curtain since:since]; });
+    return;
+  }
+  [UIView animateWithDuration:0.35 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{ curtain.alpha = 0; }
+                   completion:^(BOOL) { [curtain removeFromSuperview]; }];
+}
+
 - (void)gameEnded:(const Game&)game problem:(const std::string&)problem {
   const Game* played = &game;
   UIWindow* window = self.view.window ?: _window;
   _next = nullptr;
   window.hidden = NO;
   [window makeKeyAndVisible];
+  [self curtainOver:window];
   [self setNeedsUpdateOfSupportedInterfaceOrientations];
   self.view.userInteractionEnabled = YES;
   [self refresh];
@@ -3601,7 +3625,7 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
   [self syncSaves];
   [self takeRequests];
   _controller.paused = NO;
-  [UIView animateWithDuration:0.4 animations:^{ [self setChromeHidden:NO]; }];
+  [self setChromeHidden:NO];
   if (!problem.empty()) {
     [self offerLogOf:*played title:[NSString stringWithFormat:@"%@ stopped", Str(played->title)] text:Str(problem)];
   }

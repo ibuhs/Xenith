@@ -41,6 +41,17 @@ struct BackupState {
   NSArray<NSString*>* left;  // games that could not be sent, and why
 };
 BackupState StateOfBackup();
+
+// The games that follow the one it is sending, in that order; it hands them to the queue one at a time.
+struct BackupNext {
+  std::string game;  // its ID in the library
+  std::string title;
+  uint64_t size = 0;
+};
+const std::vector<BackupNext>& NextBackups();
+NSString* NextBackupsWait();  // why they do not go now, or nil
+void BackUpFirst(const std::string& game);
+void LeaveOutOfBackup(const std::string& game);  // until Back Up Now
 // The consoles that have something to back up: id and name.
 std::vector<std::pair<std::string, NSString*>> BackupConsoles();
 

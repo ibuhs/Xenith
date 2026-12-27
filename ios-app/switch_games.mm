@@ -69,6 +69,26 @@ void ReadGames() {
   }
 }
 
+// What the library shows of a game, and its pictures with the time they were written.
+struct Shown {
+  std::string game, pictures;
+  bool operator==(const Shown&) const = default;
+};
+std::map<std::string, Shown> WhatIsShown() {
+  const auto written = [](const std::string& path) {
+    std::error_code ec;
+    const auto time = fs::last_write_time(path, ec);
+    return path + (ec ? "" : std::to_string(std::chrono::duration_cast<std::chrono::microseconds>(time.time_since_epoch()).count()));
+  };
+  std::map<std::string, Shown> all;
+  for (const Game* game : g_games) {
+    const State& state = g_states[game->title_id];
+    all[game->id] = {game->title + "|" + game->console + (state.ready ? "|ready|" : "|") + state.text, written(state.icon) + "|" + written(state.banner)};
+  }
+  return all;
+}
+std::map<std::string, Shown> g_shown;  // when the library was last told
+
 void NoteMetalFigures() {
   [NSUserDefaults.standardUserDefaults setBool:[g_part wantsMetalFigures] forKey:kMetalFigures];
 }
@@ -145,7 +165,23 @@ __attribute__((constructor)) static void AskForMetalFigures() {
 @implementation SwitchHost
 - (void)switchGamesChanged {
   ReadGames();
-  [NSNotificationCenter.defaultCenter postNotificationName:xenith::SwitchGamesChanged object:nil];
+  if (g_running) {
+    return;  // the library looks again when the game has ended
+  }
+  // The part says this at the end of every game too: the library is not made again when it would look the same.
+  auto now = WhatIsShown();
+  if (now == g_shown) {
+    return;
+  }
+  NSMutableSet<NSString*>* pictures = [NSMutableSet set];
+  for (const auto& [game, shown] : now) {
+    if (const auto before = g_shown.find(game); before == g_shown.end() || before->second.pictures != shown.pictures) {
+      [pictures addObject:Str(game)];
+    }
+  }
+  g_shown = std::move(now);
+  xenith::Log("switch games changed, " + std::to_string(pictures.count) + " with another picture");
+  [NSNotificationCenter.defaultCenter postNotificationName:xenith::SwitchGamesChanged object:pictures];
 }
 - (void)switchGameStarts:(NSString*)titleID {
   if (const Game* game = Named(titleID)) {

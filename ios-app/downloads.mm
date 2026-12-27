@@ -1423,11 +1423,13 @@ static CGFloat ShareOf(const Download& item) {
   UILabel *_share, *_line;
   NSMutableDictionary<NSString*, RoomCard*>* _cards;
   std::string _shape;  // what the page was built from, without the progress
+  BOOL _allNext;       // every game that waits for Automatic Backup, not only the first ones
 }
 
 - (instancetype)init {
   self = [super initWithTitle:@"Downloads" color:Hex(0x5AB6FF)];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(changed) name:xenith::DownloadsChanged object:nil];
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(changed) name:xenith::BackupsChanged object:nil];
   return self;
 }
 
@@ -1441,7 +1443,10 @@ static CGFloat ShareOf(const Download& item) {
   for (const Download& item : xenith::Downloads()) {
     shape += item.id + char('0' + int(item.state)) + (item.unpacking ? "u" : "") + item.problem;
   }
-  return shape;
+  for (const xenith::BackupNext& next : xenith::NextBackups()) {
+    shape += "|" + next.game;
+  }
+  return shape + (xenith::NextBackupsWait().UTF8String ?: "");
 }
 
 - (NSString*)lineOf:(const Download&)item {
@@ -1478,6 +1483,9 @@ static CGFloat ShareOf(const Download& item) {
       here += std::min(item.here, item.size) + (item.unpacking ? std::min(item.unpacked, item.unpacked_size) : 0);
       speed = std::max(speed, item.speed);
     }
+  }
+  for (const xenith::BackupNext& next : xenith::NextBackups()) {
+    size += next.size;
   }
   const CGFloat share = size ? CGFloat(here) / CGFloat(size) : 1;
   [_ring setShare:share animated:NO];
@@ -1529,14 +1537,29 @@ static CGFloat ShareOf(const Download& item) {
   [self presentViewController:sheet animated:YES completion:nil];
 }
 
+// A game that Automatic Backup has not handed to the queue yet.
+- (void)askNext:(const std::string&)game title:(NSString*)title {
+  const std::string one = game;
+  UIAlertController* sheet = [UIAlertController alertControllerWithTitle:title message:@"Automatic Backup sends it to your drive." preferredStyle:UIAlertControllerStyleAlert];
+  sheet.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+  const auto& all = xenith::NextBackups();
+  if (!all.empty() && all.front().game != one) {
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Send This One Next" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) { xenith::BackUpFirst(one); }]];
+  }
+  [sheet addAction:[UIAlertAction actionWithTitle:@"Leave Out Until Back Up Now" style:UIAlertActionStyleDestructive handler:^(UIAlertAction*) { xenith::LeaveOutOfBackup(one); }]];
+  [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+  [self presentViewController:sheet animated:YES completion:nil];
+}
+
 - (void)build {
   __weak DownloadsPage* weakSelf = self;
+  const std::vector<xenith::BackupNext> nexts = xenith::NextBackups();
   _shape = [self shape];
   _cards = [NSMutableDictionary dictionary];
   const auto& all = xenith::Downloads();
   const auto drives = ^{ [weakSelf presentViewController:[DrivesPage new] animated:YES completion:nil]; };
   const auto send = ^{ [weakSelf presentViewController:[[SendPage alloc] initWithPlace:nil] animated:YES completion:nil]; };
-  if (all.empty()) {
+  if (all.empty() && nexts.empty()) {
     [self text:@"Pick games on a network drive and they are copied to this phone here, one after the other, or send games from this phone to a "
                @"drive. You can close this page, and leave Xenith: a copy goes on where it stopped."];
     [self buttons:@[ style::Button(@"Network Drives", @"externaldrive.connected.to.line.below", true, drives), style::Button(@"Send Games", @"arrow.up", false, send) ]];
@@ -1550,9 +1573,10 @@ static CGFloat ShareOf(const Download& item) {
   _share = Words(22, UIFontWeightHeavy, UIColor.whiteColor);
   _share.textAlignment = NSTextAlignmentCenter;
   _share.frame = _ring.frame;
-  const size_t active = xenith::ActiveDownloads();
+  const size_t active = xenith::ActiveDownloads(), coming = active + nexts.size();
   UILabel* big = Words(20, UIFontWeightHeavy, UIColor.whiteColor, 2);
-  big.text = active ? active == 1 ? @"1 game on its way" : [NSString stringWithFormat:@"%zu games on their way", active] : @"Nothing is being copied";
+  big.text = active ? coming == 1 ? @"1 game on its way" : [NSString stringWithFormat:@"%zu games on their way", coming]
+           : coming ? coming == 1 ? @"1 game to back up" : [NSString stringWithFormat:@"%zu games to back up", coming] : @"Nothing is being copied";
   big.frame = CGRectMake(122, 22, [self wide] - 122, 30);
   _line = Words(14, UIFontWeightMedium, style::Quiet());
   _line.frame = CGRectMake(122, 56, [self wide] - 122, 20);
@@ -1607,6 +1631,31 @@ static CGFloat ShareOf(const Download& item) {
     }
   };
   group(@"In the Queue", [](DownloadState state) { return state != DownloadState::Done && state != DownloadState::Failed; });
+  if (!nexts.empty()) {
+    [self heading:@"Next in Automatic Backup"];
+    if (NSString* why = xenith::NextBackupsWait()) {
+      [self text:why];
+    }
+    constexpr size_t kFirst = 8;
+    const size_t shown = _allNext || nexts.size() <= kFirst + 2 ? nexts.size() : kFirst;
+    NSMutableArray<RoomCard*>* cards = [NSMutableArray array];
+    for (size_t i = 0; i < shown; ++i) {
+      const std::string game = nexts[i].game;
+      NSString* title = Str(nexts[i].title);
+      [cards addObject:[[RoomCard alloc] initWithSymbol:@"arrow.up" color:Hex(0x9AA59C) title:title
+                                                   line:[NSString stringWithFormat:@"%zu of %zu  ·  %@", i + 1, nexts.size(), ByteText(nexts[i].size)]
+                                                  value:nil action:^{ [weakSelf askNext:game title:title]; }]];
+    }
+    [self cards:cards];
+    if (shown < nexts.size()) {
+      [self buttons:@[ style::Button([NSString stringWithFormat:@"Show All %zu", nexts.size()], @"list.bullet", false, ^{
+              if (DownloadsPage* page = weakSelf) {
+                page->_allNext = YES;
+                [page rebuild];
+              }
+            }) ]];
+    }
+  }
   group(@"Need a Look", [](DownloadState state) { return state == DownloadState::Failed; });
   group(@"Finished", [](DownloadState state) { return state == DownloadState::Done; });
 }
@@ -1711,6 +1760,9 @@ static CGFloat ShareOf(const Download& item) {
     }
   }
   _before = std::move(states);
+  if (now && now->by_itself) {
+    others += xenith::NextBackups().size();
+  }
 
   NSString *title = nil, *line = nil, *symbol = nil;
   UIColor *from = Hex(0x5AB6FF), *to = Hex(0x62E6E8);

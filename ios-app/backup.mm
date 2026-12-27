@@ -33,7 +33,12 @@ NSString* const kSettings = @"AutomaticBackup", * const kLast = @"BackupLastRun"
 std::string Text(id value) { return [value isKindOfClass:NSString.class] ? [value UTF8String] : ""; }
 double Now() { return NSDate.date.timeIntervalSince1970; }
 NSUserDefaults* Defaults() { return NSUserDefaults.standardUserDefaults; }
-void Tell() { [NSNotificationCenter.defaultCenter postNotificationName:BackupsChanged object:nil]; }
+double g_listed = 0;  // when NextBackups was made; 0 to have it made again
+std::string g_first;  // the player wants this one next
+void Tell() {
+  g_listed = 0;
+  [NSNotificationCenter.defaultCenter postNotificationName:BackupsChanged object:nil];
+}
 bool Playing() { return GameIsRunning() || EmulatedGameRunning(); }
 NSString* Things(size_t count, NSString* one, NSString* many) { return [NSString stringWithFormat:@"%zu %@", count, count == 1 ? one : many]; }
 
@@ -249,12 +254,11 @@ bool AnythingAt(const BackupPlace& place) {
          });
 }
 
-// The next game that is not on the drive, or null. `left` counts them all.
-const Game* NextGame(const BackupSettings& settings, uint64_t& size, size_t& left) {
-  left = 0;
-  const Game* next = nullptr;
+// The games that are not on the drive, in the order they go. The one under way is among them.
+std::vector<std::pair<const Game*, uint64_t>> OpenGames(const BackupSettings& settings) {
+  std::vector<std::pair<const Game*, uint64_t>> open;
   if (!settings.games) {
-    return nullptr;
+    return open;
   }
   std::set<std::string> there;
   for (const SentMark& mark : SentMarks()) {
@@ -277,13 +281,20 @@ const Game* NextGame(const BackupSettings& settings, uint64_t& size, size_t& lef
     if (failed != g_failed.end() && Now() - failed->second.when < 3600) {
       continue;
     }
-    ++left;
-    if (!next) {
-      next = game;
-      size = facts.size;
-    }
+    open.insert(facts.id == g_first ? open.begin() : open.end(), {game, facts.size});
   }
-  return next;
+  return open;
+}
+
+// The next one, or null. `left` counts them all.
+const Game* NextGame(const BackupSettings& settings, uint64_t& size, size_t& left) {
+  const auto open = OpenGames(settings);
+  left = open.size();
+  if (open.empty()) {
+    return nullptr;
+  }
+  size = open.front().second;
+  return open.front().first;
 }
 
 void EndTask(bool good) {
@@ -778,6 +789,49 @@ BackupState StateOfBackup() {
     state.line = stopped ? @"Back Up Now sends that too." : [@"On " stringByAppendingString:DriveName(settings.place)];
   }
   return state;
+}
+
+const std::vector<BackupNext>& NextBackups() {
+  static std::vector<BackupNext> next;
+  static std::string sending;
+  std::string now;
+  for (const Download& item : Downloads()) {
+    now = item.by_itself ? item.game : now;
+  }
+  // The pages ask a few times a second.
+  if (g_listed && Now() - g_listed < 5 && sending == now) {
+    return next;
+  }
+  g_listed = Now();
+  sending = now;
+  next.clear();
+  const BackupSettings settings = AutomaticBackup();
+  if (g_open && settings.on && DriveNamed(settings.place.drive)) {
+    for (const auto& [game, size] : OpenGames(settings)) {
+      if (game->id != now) {
+        next.push_back({game->id, game->title, size});
+      }
+    }
+  }
+  return next;
+}
+
+NSString* NextBackupsWait() {
+  const BackupSettings settings = AutomaticBackup();
+  return settings.on ? WhyNot(settings) : nil;
+}
+
+void BackUpFirst(const std::string& game) {
+  g_first = game;
+  Tell();
+}
+
+void LeaveOutOfBackup(const std::string& game) {
+  NSArray* stopped = [Defaults() arrayForKey:kStoppedGames] ?: @[];
+  if (![stopped containsObject:Str(game)]) {
+    [Defaults() setObject:[stopped arrayByAddingObject:Str(game)] forKey:kStoppedGames];
+  }
+  Tell();
 }
 
 #pragma mark - Check My Backups
