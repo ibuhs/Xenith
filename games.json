@@ -315,6 +315,26 @@
     "playDisc": 1
   },
   {
+    "id": "darksiders",
+    "program": "darksiders",
+    "title": "Darksiders",
+    "genre": "Action",
+    "year": 2010,
+    "artFocus": 0.78,
+    "image": "Darksiders.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "darksiders-2",
+    "program": "darksiders2",
+    "title": "Darksiders II",
+    "genre": "Action",
+    "year": 2012,
+    "artFocus": 0.68,
+    "image": "Darksiders II.iso",
+    "playDisc": 1
+  },
+  {
     "id": "deus-ex-human-revolution",
     "program": "deusexhr",
     "title": "Deus Ex: Human Revolution",
@@ -340,6 +360,52 @@
     "artFocus": 0.5,
     "image": "Devil May Cry 4.iso",
     "playDisc": 1
+  },
+  {
+    "id": "dishonored",
+    "program": "dishonored",
+    "title": "Dishonored",
+    "genre": "Action",
+    "year": 2012,
+    "artFocus": 0.72,
+    "image": "Dishonored.iso",
+    "playDisc": 1,
+    "packages": [
+      {
+        "disc": 2,
+        "path": "title_update.bin",
+        "saveAs": "title_update.bin",
+        "size": 4562944
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/ffed2000/ffffffff/70e1bf84330269ba19ac3c997ddaadb72d1d663242",
+        "saveAs": "70E1BF84330269BA19AC3C997DDAADB72D1D663242",
+        "size": 69632,
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/ffed2000/ffffffff/41cdfefc0631891bf3be4dcb83ed21c0738aa08a42",
+        "saveAs": "41CDFEFC0631891BF3BE4DCB83ED21C0738AA08A42",
+        "size": 975368192,
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/ffed2000/ffffffff/0695f4cceafad2d65287334b90a2a488332aaeb542",
+        "saveAs": "0695F4CCEAFAD2D65287334B90A2A488332AAEB542",
+        "size": 1513299968,
+        "optional": true
+      },
+      {
+        "disc": 2,
+        "path": "content/0000000000000000/ffed2000/ffffffff/06476152842ad19b3566cddca3a4848ab507c0f342",
+        "saveAs": "06476152842AD19B3566CDDCA3A4848AB507C0F342",
+        "size": 2086182912,
+        "optional": true
+      }
+    ]
   },
   {
     "id": "fallout-3",
@@ -425,6 +491,36 @@
     "year": 2011,
     "artFocus": 0.5,
     "image": "Green Lantern.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "grid",
+    "program": "racegrid",
+    "title": "GRID",
+    "genre": "Racing",
+    "year": 2008,
+    "artFocus": 0.5,
+    "image": "GRID.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "grid-2",
+    "program": "racegrid2",
+    "title": "GRID 2",
+    "genre": "Racing",
+    "year": 2013,
+    "artFocus": 0.52,
+    "image": "GRID 2.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "grid-autosport",
+    "program": "gridautosport",
+    "title": "GRID Autosport",
+    "genre": "Racing",
+    "year": 2014,
+    "artFocus": 0.5,
+    "image": "GRID Autosport.iso",
     "playDisc": 1
   },
   {

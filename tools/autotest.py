@@ -133,8 +133,9 @@ def prepare(game, images):
                 subprocess.run(["cp", "-cR", str(installed / part), str(target)], check=False)
     for package in game.get("packages", []):
         name = Path(package.get("saveAs", "")).name
-        own = PORTS / key / "local/mac-run" / name
-        if name and own.is_file() and not (place / name).exists():
+        own = next((PORTS / key / "local" / f / name for f in ("mac-run", "disc")
+                    if name and (PORTS / key / "local" / f / name).is_file()), None)
+        if own and not (place / name).exists():
             subprocess.run(["cp", "-c", str(own), str(place / name)], check=False)
     store = place / "cache/shaders/shareable"
     store.mkdir(parents=True, exist_ok=True)
