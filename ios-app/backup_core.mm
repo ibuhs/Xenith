@@ -501,7 +501,7 @@ SaveOutcome SendSaves(SaveBook& book, DriveLine& line, const BackupPlace& place,
       outcome.result = line.going() ? DriveResult{DriveProblem::Local, "The packed saves could not be read on this phone."} : kStoppedHere;
       return outcome;
     }
-    const std::string folder = place.Below("Saves/" + FolderName(source.console) + "/" + FolderName(source.title) + "/");
+    const std::string folder = place.Below(source.top + "/" + FolderName(source.console) + "/" + FolderName(source.title) + "/");
     for (int i = 1;; ++i) {  // never over a file that is there
       save.path = folder + DateName(now) + (i > 1 ? std::format(" {}", i) : "") + ".zip";
       RemoteFile there;
@@ -831,6 +831,44 @@ DriveResult ListSaves(const SaveBook& book, DriveLine& line, const BackupPlace& 
       }
     }
   }
+  return {};
+}
+
+DriveResult ListShaders(const SaveBook& book, DriveLine& line, const std::vector<std::string>& near, const std::string& console, const std::string& title,
+                        std::vector<SavedVersion>& versions) {
+  versions.clear();
+  std::set<std::string> folders;
+  for (const std::string& path : near) {
+    for (fs::path at = path;; at = at.parent_path()) {
+      folders.insert(at.string());
+      if (at.empty() || at == at.parent_path()) {
+        break;
+      }
+    }
+  }
+  for (const std::string& folder : folders) {
+    const std::string own = (folder.empty() ? "" : folder + "/") + "Shaders/" + FolderName(console) + "/" + FolderName(title);
+    std::vector<RemoteFile> files;
+    const DriveResult result = line.Run([&](NetDrive& drive) { return drive.List(own, files); });
+    if (!result && (result.problem == DriveProblem::Unreachable || result.problem == DriveProblem::Stopped)) {
+      return result;
+    }
+    for (const RemoteFile& file : files) {
+      if (!result || file.folder || !file.name.ends_with(".zip")) {
+        continue;
+      }
+      SavedVersion one{.path = own + "/" + file.name, .size = file.size, .when = DateOfName(file.name)};
+      for (const KeptSave& kept : book.All()) {
+        if (kept.path == one.path && kept.size == one.size && kept.there) {
+          one.hash = kept.hash;
+        }
+      }
+      one.when = one.when > 0 ? one.when : double(file.changed);
+      versions.push_back(std::move(one));
+    }
+  }
+  std::ranges::sort(versions, std::greater{}, &SavedVersion::when);
+  versions.resize(std::min<size_t>(versions.size(), 3));
   return {};
 }
 

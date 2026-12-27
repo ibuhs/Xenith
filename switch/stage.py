@@ -123,10 +123,23 @@ let package = Package(
         sys.exit("stage.py: ShellMain.m no longer has its app delegate")
     main_file.write_text(text[:text.index(end)] + (HERE / "Window.m").read_text(encoding="utf-8"), encoding="utf-8")
     change(main_file,
-           ('#import "DmShell-Swift.h"', '#import <XenithSwitch/XenithSwitch-Swift.h>\n\nstatic UIWindow *g_game_window;\nstatic NSString *g_root_folder;'),
+           ('#import "DmShell-Swift.h"', '#import <XenithSwitch/XenithSwitch-Swift.h>\n#include <sys/sysctl.h>\n\nstatic UIWindow *g_game_window;\nstatic NSString *g_root_folder;'),
            ("static UIWindow *shell_key_window(void) {\n", "static UIWindow *shell_key_window(void) {\n    if (g_game_window) return g_game_window;\n"),
            ("static NSString *documents(void) { return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0]; }",
-            "static NSString *documents(void) { return g_root_folder; }"))
+            "static NSString *documents(void) { return g_root_folder; }"),
+           # A game built with NX 18 is compiled for the A20: older chips stop at its first new instruction, so it is not even loaded there.
+           ("    // dlopen + dlsym + dladdr verify the framework's image",
+            "    if (XenithSwitchNeedsNewerChip(@(executable).stringByDeletingLastPathComponent)) {\n"
+            "        fprintf(stderr, \"[RED] boot: %s is built for the A20\\n\", executable);\n"
+            "        return \"This game needs an iPhone Duo, or an iPhone 18 or later.\";\n    }\n"
+            "    // dlopen + dlsym + dladdr verify the framework's image"),
+           ("static UIWindow *shell_key_window(void) {\n    if (g_game_window)",
+            "BOOL XenithSwitchNeedsNewerChip(NSString *framework) {\n"
+            "    NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[framework stringByAppendingPathComponent:@\"Info.plist\"]];\n"
+            "    int has = 0; size_t size = sizeof has;\n"
+            "    if (sysctlbyname(\"hw.optional.arm.FEAT_CSSC\", &has, &size, NULL, 0)) has = 0;\n"
+            "    return [info[@\"DMDevice\"] isEqual:@\"iphone\"] && !has;\n}\n"
+            "static UIWindow *shell_key_window(void) {\n    if (g_game_window)"))
 
     launcher = cut(app / "ShellApp.swift", "/// The real launcher: one game per process.", "/// The library's root controller, for ShellMain.m's scene delegate.")
     (code / "Launcher.swift").write_text("import Foundation\nimport ShellHost\nimport UIKit\n\n" + launcher, encoding="utf-8")

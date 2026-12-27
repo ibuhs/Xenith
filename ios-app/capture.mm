@@ -510,7 +510,7 @@ void OpenChoices() {
   g_choices = choices;
   xenith::AddToOverlay(choices, ^(UIView* view, CGRect bounds, UIEdgeInsets safe) {
     const CGSize size = [view systemLayoutSizeFittingSize:UILayoutFittingCompressedSize];
-    view.frame = CGRectMake(MAX(safe.left, 6) + 46, CGRectGetMidY(bounds) - size.height / 2, size.width, size.height);
+    view.frame = CGRectMake(MAX(MIN(safe.left, safe.right), 6) + 46, CGRectGetMidY(bounds) - size.height / 2, size.width, size.height);
   });
   UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, buttons.firstObject);
   __weak UIStackView* shown = choices;
@@ -532,8 +532,11 @@ void ShowButton() {
     g_button = Small(nil, @"camera.fill", [UIAction actionWithHandler:^(UIAction*) { g_choices ? CloseChoices() : OpenChoices(); }]);
     g_button.accessibilityLabel = @"Capture";
     xenith::AddToOverlay(g_button, ^(UIView* view, CGRect bounds, UIEdgeInsets safe) {
-      // The left edge at its middle: the corners belong to the games' own menus.
-      view.frame = CGRectMake(MAX(safe.left, 6), CGRectGetMidY(bounds) - 22, 44, 44);
+      // The left edge at its middle: the corners belong to the games' own menus. Upright on a Duo the controls begin at the
+      // middle, so it is above them. The Duo's outer screen keeps room free at one side only, which is not for this.
+      const CGFloat width = bounds.size.width, height = bounds.size.height;
+      const bool over = height > width && height < width * 1.7;
+      view.frame = CGRectMake(MAX(MIN(safe.left, safe.right), 6), CGRectGetMidY(bounds) - (over ? 52 : 22), 44, 44);
     });
   }
 }

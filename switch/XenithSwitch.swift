@@ -111,7 +111,7 @@ private struct Launcher: GameLauncher {
         guard let model = Part.model else { return [] }
         return model.entries.map { entry in
             var ready = false
-            let state: String
+            var state: String
             switch model.details.first(where: { $0.id == entry.id })?.game.state {
             case .playable: ready = true; state = "Ready to play"
             case .needsGameData: state = "Needs its game data"
@@ -121,6 +121,7 @@ private struct Launcher: GameLauncher {
             case .broken(let reason, _, _): state = reason
             case nil: state = "Not available"
             }
+            if let framework = entry.frameworkURL, XenithSwitchNeedsNewerChip(framework.path) { ready = false; state = "Needs an iPhone Duo or iPhone 18" }
             // Title IDs of Switch 2 games start with 04. Older builds call every game switch1.
             let second = entry.id.hasPrefix("04") || entry.manifest?.console == "switch2"
             var game: [String: Any] = ["id": entry.id, "title": entry.title, "console": second ? "switch2" : "switch",

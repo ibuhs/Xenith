@@ -26,7 +26,7 @@
 Xenith is one app for playing the games you own on an iPhone or iPad, whichever console they came from. Bring your own game, press Play, and **Quit** takes you back to choose the next one. Everything sits in the same library, with one look, one set of saves and one place for your achievements.
 
 - **Native Xbox 360 ports.** 75 games, nearly all from my [native iOS ports](https://github.com/ibuhs/NativeiOSPorts), a collection of 86 so far. Each is a static recompilation: its PowerPC code was translated to C++ ahead of time with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and compiled for the phone, so no CPU is emulated. Graphics go straight to Metal through the [XeniOS](https://github.com/xenios-jp/XeniOS) renderer.
-- **Nintendo Switch games**, built by you from your own files. Switch code already is ARM64, so it runs directly on the phone.
+- **Nintendo Switch and Switch 2 games**, built by you from your own files. Switch code already is ARM64, so it runs directly on the phone.
 - **Emulators** for everything else, from the Atari 2600 to the Wii U: [the whole list](#every-console). They share one JIT setup, and a ribbon on each cover says **Native** or **Emulated**.
 - **Streaming**: Xbox Cloud Gaming, GeForce NOW and Amazon Luna, and PlayStation Remote Play from your own PS4 or PS5.
 - **Your other games**: games and apps installed from the App Store get a tile of their own and open from Xenith.
@@ -121,7 +121,7 @@ Set it up once, and it serves **every** emulator. The debugger can only prepare 
 | **PlayStation Vita** ¹ | [Hinoki](https://github.com/oledz-i/Hinoki) | yes | Firmware |
 | **Switch** | [Your own native builds](#nintendo-switch) | no | |
 | | [MeloNX](https://starforgejo.dev/projects/MeloNX) | yes | Keys and firmware |
-| **Switch 2** | [Apps of their own](#switch-games-as-their-own-apps) | no | |
+| **Switch 2** ⁴ | [Your own native builds](#nintendo-switch) | no | |
 | **Wii U** ² | [EspressU](https://espressu.dev) | yes | |
 | **Wii, GameCube** | [DolphiniOS](https://github.com/bward-dev1/dolphin-ios-revamped) | yes | |
 | **Nintendo 64** | Mupen64Plus-Next | faster | |
@@ -151,7 +151,7 @@ Set it up once, and it serves **every** emulator. The debugger can only prepare 
 | **DOS** | DOSBox Pure | no | |
 | **ScummVM** adventures | ScummVM | no | |
 
-*faster*: plays without JIT, and faster with it. ¹ Decrypted games only in the IPA. ² In the Wii U IPA. ³ In the Xbox IPA.
+*faster*: plays without JIT, and faster with it. ¹ Decrypted games only in the IPA. ² In the Wii U IPA. ³ In the Xbox IPA. ⁴ iPhone 18 or later, or iPhone Duo.
 System files and keys come from your own consoles; Xenith has none. [What each emulator takes and can do](#emulated-games).
 
 ## Features
@@ -168,7 +168,7 @@ System files and keys come from your own consoles; Xenith has none. [What each e
 | ⏪ **Classic consoles** | Rewind, fast forward, save states with pictures, shaders, cheats, netplay, RetroAchievements |
 | 📸 **Gallery** | Screenshots and clips, kept by game |
 | 🛍️ **Store** | Free games from their makers, and your own collection on your drive as a shelf with covers |
-| 🌐 **Network drives** | SMB, FTP and WebDAV: download, upload, automatic backup |
+| 🌐 **Network drives** | SMB, FTP and WebDAV: download, also as `.zip`, `.7z` or `.rar`, upload, automatic backup |
 | 💾 **Saves** | One `.zip` for all consoles, earlier copies, sync between devices |
 | 🩺 **Care** | Health Check, storage helper, play statistics, performance history |
 | ☁️ **Streaming** | Xbox Cloud Gaming, GeForce NOW, Amazon Luna, PlayStation Remote Play |
@@ -194,10 +194,10 @@ Pick an `.iso` and Xenith works out which game it is, checks the revision and pu
 Keep your images in one folder, also on a USB drive. Xenith finds every game in it and plays from there without copying.
 
 **Store** (＋ → Store, or in Discover)<br>
-*Free Games* offers games for the classic consoles whose makers let anyone pass them on, each with pictures, its maker and its license. One tap fetches a game from its maker's page or from [Homebrew Hub](https://hh.gbdev.io), checks that it is the right file and puts it in its console's tab. *My Collection* shows the games in a folder of your own network drive, sorted by console, with covers and a search; a tap copies one to the phone, and holding it takes it off again while its saves stay. The Store is in the source and comes with the next release; the IPAs of 0.3.2 do not have it.
+*Free Games* offers games for the classic consoles whose makers let anyone pass them on, each with pictures, its maker and its license. One tap fetches a game from its maker's page or from [Homebrew Hub](https://hh.gbdev.io), checks that it is the right file and puts it in its console's tab. *My Collection* shows the games in a folder of your own network drive, sorted by console, with covers and a search; a tap copies one to the phone, and holding it takes it off again while its saves stay. The Store, unpacking archives and backing up shaders are in the source and come with the next release; the IPAs of 0.3.2 do not have them.
 
 **Copy games from a network drive**<br>
-Add a shared folder (SMB) of a NAS or computer, an FTP server (also encrypted, FTPS) or a WebDAV address such as Nextcloud, browse it and tap the games you want. They are copied to the phone one after the other and imported by themselves; a copy can be paused, and goes on where it stopped after a lost connection or a restart. While anything is on its way, the library shows it with a ring, the percentage and the speed; a tap opens the queue. The tracks a `.cue` names come with it. The password is kept in the phone's keychain.
+Add a shared folder (SMB) of a NAS or computer, an FTP server (also encrypted, FTPS) or a WebDAV address such as Nextcloud, browse it and tap the games you want. They are copied to the phone one after the other and imported by themselves; a copy can be paused, and goes on where it stopped after a lost connection or a restart. While anything is on its way, the library shows it with a ring, the percentage and the speed; a tap opens the queue. The tracks a `.cue` names come with it. A game in a `.zip`, `.7z` or `.rar`, also one in several parts, is unpacked on the phone, added to the library, and the archive's copy on the phone is then deleted; the one on the drive stays. Xenith first checks that the phone has room for the archive and what is in it, and keeps the archive when something goes wrong. Archives picked in Files are unpacked too. The password is kept in the phone's keychain.
 
 **Send games to a network drive**<br>
 Pick any number of games from a list of what is on the phone, with their sizes, and the folder on the drive they go to, or make a new one there. They go through the same queue, with pause and resume. A game of several files gets a folder of its own, and a file that is already on the drive is never replaced by a different one. Games that were sent, or came from a drive, are marked with the drive's name the next time, and one button picks the rest. To a WebDAV server a file that was interrupted is sent from its start. The games stay on the phone until you free their space yourself.
@@ -206,7 +206,7 @@ Pick any number of games from a list of what is on the phone, with their sizes, 
 Search, favorites (the star next to Play) with a tab of their own, filters, and sorting by recent, A–Z or most played. A long press on a cover opens its page or deletes the game. Change Cover (a long press on a cover, or the photo button on a game's page) looks up pictures by the game's name in GameTDB, the libretro thumbnail collection, Steam and Wikipedia; the one you tap is trimmed and set, with a wide picture behind the library when Steam has one. A picture from Photos works too, and a game without a cover shows its title. A collection you make is a tab of its own next to the consoles; hold the tab to rename or delete it. Home Screen shortcuts, Spotlight and Siri open a game directly.
 
 **Back up by itself**<br>
-Choose a drive in Settings and Xenith sends new games and changed saves there while it is open, by default only on Wi-Fi and on the charger. *Check My Backups* reads what is on the drive and says which games are safe there; before Storage takes a game off the phone, it asks the drive whether the copy is there and the same.
+Choose a drive in Settings and Xenith sends new games and changed saves there while it is open, by default only on Wi-Fi and on the charger. *Check My Backups* reads what is on the drive and says which games are safe there; before Storage takes a game off the phone, it asks the drive whether the copy is there and the same. A game's page says for the game and for its saves whether they are backed up. The shaders recorded while you played go along with a game and come back with it, so it does not have to learn them again; PlayStation 2 and original Xbox games have none.
 
 **From one iPhone to another, or from a computer**<br>
 Hold a game and choose *Send to Another iPhone*: it goes straight to the other phone over Wi-Fi with its save, encrypted, once you type the code the other phone shows. If the way breaks off, it goes on where it stopped. For a computer, *From a Computer* in the import menu shows an address and a code: open it in any browser on the same Wi-Fi and drop your files there.
@@ -268,10 +268,10 @@ Already using one of the ports as its own app? Xenith takes over its discs and s
 - **Several players** on one screen, each with a controller, in games that have split screen or take turns.
 - **Achievements**, the cup at the top of the library: your level, medals from bronze to platinum, the latest ones and what is within reach. Each game has a trail that turns gold as you earn, with secret ones hidden until you ask. Native Xbox 360 games show their whole list before the first start; NES, PlayStation, DS and the other classic games join once they have been played signed in to RetroAchievements. The lists come from your own game files through `tools/achievements/all.py`; a build without games has none.
 - **App Icon**: Settings has 35 icons for the Home Screen: the glowing mark in ten colors, and clean, metal, retro and special ones.
-- **Upright Skins**: a game held upright gets a drawn gamepad below the picture, in eleven styles or none, on every iPhone and iPad: the native Xbox 360 games and those in the Xbox 360, PlayStation 2, PSP, GameCube, Wii, Wii U and Switch emulators, each console with a choice of its own. The brush on the skin goes to the next style and lists them all when held; Settings → Upright Skins has the same choice. On its side a game keeps its see-through controls.
+- **Upright Skins**: a game held upright gets a drawn gamepad below the picture, in eleven styles or none, on every iPhone and iPad: the native Xbox 360 games and those in the Xbox 360, PlayStation 2, PSP, GameCube, Wii, Wii U and Switch emulators, and the native Switch games, each console with a choice of its own. The brush on the skin goes to the next style and lists them all when held; Settings → Upright Skins has the same choice. On its side a game keeps its see-through controls.
 - **Upright play on iPhone Duo**, with the picture in the upper half and the gamepad in the lower half.
 - **Live figures** for frame rate, CPU, GPU, memory and heat. They can be turned off.
-- **Fit or Fill** for the picture, and **Zoom** when playing upright.
+- **Fit or Fill** for the picture, and **Zoom** when playing upright. The native Switch games have **Stretch** too, which also fills the upper half of an open iPhone Duo held upright.
 - **Shaders prepared before you play** in most games, so what has been recorded does not pause the game later.
 - **Settings for every game at once**, or for one game in its own panel.
 - **If a game crashes**, Xenith names it the next time it opens and offers to share the log.
@@ -302,9 +302,19 @@ An app that is not in the App Store can be added with **Add by Shortcut**: make 
 
 Xenith also runs Nintendo Switch games that you build yourself from your own files. They sit in the same library, with a tab for each console, and have their own settings, saves, touch controls and cheats.
 
-A Switch game already is ARM64 code, so it runs directly on the phone. The engine is [nxnative](https://github.com/seedds/nxnative) with the changes of [NX2Apple](https://github.com/LNPANDY/NX2Apple) and a few of our own. [switch/ports](switch/ports/README.md) explains how to build a game. **Remove Game Data** on a game's page frees its data and compiled shaders and keeps its saves, cheats and settings.
+A Switch game already is ARM64 code, so it runs directly on the phone. There are two engines, and their games sit side by side:
 
-More Switch games are ready to build as apps of their own: [Switch games as their own apps](#switch-games-as-their-own-apps).
+| | [nxnative with NX2Apple](switch/ports/README.md) | [NX 18](switch/nx18/README.md) |
+| --- | --- | --- |
+| **Phone** | iOS 26 or later | iPhone 18 or later, or iPhone Duo, on iOS 27.2 or later |
+| **Games** | Switch | Switch and Switch 2 |
+| **How to build** | [Guide](switch/ports/README.md) | [Guide](switch/nx18/README.md) |
+
+Played inside Xenith on an iPhone Duo with NX 18, among others: Donkey Kong Bananza, Crysis Remastered, Super Mario Maker 2, Hollow Knight: Silksong, Pokémon Brilliant Diamond, Subnautica, LEGO Harry Potter Collection and WWE 2K18. You can go from one to the next, or to an Xbox 360 port, without closing Xenith.
+
+Upright, both kinds have Xenith's drawn controllers. **Picture** in a game's settings has Fit and Stretch, in most games Fill too; the last two also remove the black bars above the controls on an open iPhone Duo held upright. **Remove Game Data** on a game's page frees its data and compiled shaders and keeps its saves, cheats and settings.
+
+The NX 18 games can be built as apps of their own as well: [Switch games as their own apps](#switch-games-as-their-own-apps).
 
 Switch games you dumped yourself can also be played with the MeloNX emulator, below; they sit in the same tab with the **Emulated** ribbon.
 
@@ -406,7 +416,7 @@ This builds single games. Xenith with your ports inside is [built on a Mac](#bui
 
 ## Switch games as their own apps
 
-These Nintendo Switch games run on another engine, [NX 18](https://github.com/kencalx/NX18), and each is an **app of its own** rather than a part of Xenith. Every repository has the patches, the build tools, a step-by-step guide and a write-up of each fix. You bring your own game files.
+These Nintendo Switch games run on [NX 18](https://github.com/kencalx/NX18), and each repository builds an **app of its own**. The same engine can also build a game [as a part of Xenith](switch/nx18/README.md). Every repository has the patches, the build tools, a step-by-step guide and a write-up of each fix. You bring your own game files.
 
 | Game | On an iPhone Duo | Built-in cheats |
 | --- | --- | --- |
@@ -457,12 +467,13 @@ Xenith is **stable**. Single games and emulators still have limits, listed under
 - Some memory stays in use after a game ends: 479 MB after a 93-second session of Grand Theft Auto V on an iPhone Duo.
 - Battlefield 3 crashed once on macOS while loading its first mission. Three later starts were fine, and the cause is not yet diagnosed.
 - Remote Play has no sound while the app is in the background.
-- Upright play, the linked folder, the Game Menu and Xenith's controls do not cover Nintendo Switch games, or games played with an emulator. Those have their own settings.
+- The linked folder and the Game Menu do not cover Nintendo Switch games, or games played with an emulator. Those have their own settings.
+- NX 18 games leave memory in use after each start, about 40 to 460 MB depending on the game (measured on a Mac), until Xenith is closed.
 - A frame limit slows down games that count time in pictures. Choose Off there.
 - On a two-screen iPhone, EspressU's own external-display mode (the Wii U TV picture on the second screen) is off in Xenith, as its touch controls and Menu stayed on the other screen. It can be turned on again in EspressU's settings.
 - On an iPhone Duo held sideways, the screen's safe area is 84 points wider on one side, and DolphiniOS's touch controls on that side stood that far in from the edge.
 - Once, the GameCube and Wii emulator found no room below 8 GB for the JIT's code and the app ended. Xenith now takes one room there when it starts, which all emulators use in turn; without room it asks to restart it instead of starting the game.
-- Compressed archives with a disc image of a bigger console (`.7z`, `.zip`, `.rar`) have to be unpacked before importing. The classic consoles take a `.zip`.
+- Archives with a password, `.rar` files made by RAR 2.x or older, and those in the newest format of RAR 7 (only used for dictionaries over 4 GB) are not unpacked; Xenith says so before copying one.
 - One free Nintendo 64 homebrew game, Sblobber 64, closed the app in 2 of 18 starts in the simulator, by reading an invalid address in the emulator's translated code. Another did not in 18 starts. Two more, Vlak 64 and Driving Strikers 64, cannot run in this core; Xenith says so and returns to the library.
 - PlayStation Vita: Need for Speed: Most Wanted draws glass, distant objects and tunnel shadows wrongly.
 
@@ -493,7 +504,7 @@ Every game is its own library inside the app, linked from the code its port has 
 | [runtime-patches](runtime-patches) | Patches to Xenith's own copy of the ReXGlue runtime |
 | [mac-app](mac-app) | A macOS host that runs several games in one process, for testing |
 | [apps](apps) | Xbox Cloud Gaming, GeForce NOW, Amazon Luna and PlayStation Remote Play |
-| [switch](switch) | Nintendo Switch: the part Xenith loads, and the tools that build games for it |
+| [switch](switch) | Nintendo Switch: the part Xenith loads, and the tools that build games for it, [with NX2Apple's engine](switch/ports) or [with NX 18](switch/nx18) |
 | [emulators](emulators) | Emulators as parts of Xenith: the interface, and each part with its source or the script that fetches it |
 | [network](network) | Network drives: builds libsmb2 |
 | [tools](tools) | Staging, disc artwork and tests |
@@ -561,7 +572,7 @@ This step is optional too. Without it the library has no Switch games. It needs 
 bash switch/build.sh iphoneos local/switch/ios
 ```
 
-It downloads NX2Apple at a fixed version, makes Xenith's changes in a copy and builds the part that runs the games. If `fonttools` is in another Python, name it with `FONT_PY=/path/to/python3`. The games come [from your own files](switch/ports/README.md).
+It downloads NX2Apple at a fixed version, makes Xenith's changes in a copy and builds the part that runs the games. If `fonttools` is in another Python, name it with `FONT_PY=/path/to/python3`. The games come from your own files: [with NX2Apple's engine](switch/ports/README.md), or [with NX 18](switch/nx18/README.md).
 
 ### 5. Add the emulators
 
@@ -652,7 +663,7 @@ If you like the project, a ⭐ helps others find it.
 ## Credits
 
 - [nxnative](https://github.com/seedds/nxnative), [NX2Apple](https://github.com/LNPANDY/NX2Apple) and [d2r-mobile](https://github.com/jhaizhou-ops/d2r-mobile), which run the Nintendo Switch games
-- [NX 18](https://github.com/kencalx/NX18) by kencalx and contributors, the engine of the Switch games that are apps of their own
+- [NX 18](https://github.com/kencalx/NX18) by kencalx and contributors, the engine of the Switch 2 games and of many Switch games
 - [ReXGlue](https://github.com/rexglue/rexglue-sdk), the recompiler and runtime every port is built on
 - [XeniOS](https://github.com/xenios-jp/XeniOS) and [Xenia](https://xenia.jp), whose renderer draws the games and whose emulator plays the emulated Xbox 360 games
 - [ARMSX2](https://github.com/ARMSX2/ARMSX2) and [PCSX2](https://pcsx2.net), the PlayStation 2 emulator
@@ -681,7 +692,7 @@ That covers every file here that does not come from another project. These parts
 - the emulators' source in `emulators/<console>/<name>`, and in `emulators/retro` the folders `libchdr`, `rcheevos`, `vulkan` and `licenses` and the headers of libretro and librashader
 - `emulators/retro/scummvm`, a change to ScummVM, under the GPL-3.0-or-later, and `emulators/xbox/core`, which is linked into xemu and QEMU, under the GPL-2.0
 - `apps/playstation`, under the AGPL-3.0
-- `metal-driver`, which is made from XeniOS and Xenia's code, and the patches in `runtime-patches`, `switch/ports/patches` and `metal-driver/patches`: each has the license of the project it belongs to or changes
+- `metal-driver`, which is made from XeniOS and Xenia's code, and the patches in `runtime-patches`, `switch/ports/patches`, `switch/nx18/patches` and `metal-driver/patches`: each has the license of the project it belongs to or changes
 - the console photographs in `ios-app/consoles` and the texts in `third-party`
 - any file that names another license itself
 
@@ -692,6 +703,8 @@ The pictures of consoles come from Wikimedia Commons, most of them by Evan-Amos;
 Settings → **Licenses and Credits** in the app lists every project Xenith is built from, with its license in full.
 
 The Metal driver is built from XeniOS and Xenia sources, and its stand-in headers mirror theirs; their [license notice](third-party/XeniOS-LICENSE) is included, as is [ReXGlue's](third-party/ReXGlue-LICENSE). Xenalloy is based on XeniOS too and has the same license, with [a notice of its own](third-party/Xenalloy-LICENSE).
+
+The reader for `.rar` archives in `ios-app/unpack` is made from libretro-common's, under the MIT License, parts of which follow libarchive, under the BSD license ([both notices](third-party/RAR-reader-LICENSE)). It has no code from unRAR.
 
 The Nintendo Switch part is built from NX2Apple and nxnative, which are under the [MIT License](third-party/NX2Apple-LICENSE).
 

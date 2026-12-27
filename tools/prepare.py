@@ -359,6 +359,8 @@ def licenses() -> list:
         third / "ReXGlue-LICENSE")
     add("Network Drives", "libsmb2", "Reads games from a network drive, LGPL-2.1", "https://github.com/sahlberg/libsmb2",
         ROOT / "local/network/iphoneos/LICENCE-LGPL-2.1.txt")
+    add("Archives", "libretro-common and libarchive", "Unpacks .rar archives, MIT and BSD licenses", "https://github.com/libretro/libretro-common",
+        third / "RAR-reader-LICENSE")
     # The emulators' own lists, as each part carries them; the first is the list in XeniOS's style.
     for part in sorted(EMULATORS.glob("*.framework")):
         group = {"XenithXbox": "Xbox Emulator (xemu, through DukeX)",
@@ -487,6 +489,7 @@ def main() -> int:
     icon = next((ROOT / "local/AppIcon.xcassets/AppIcon.appiconset").glob("*.png"), None)
     if icon:
         cut_out(icon, bundle / "mark.png")
+        cut_out(icon, bundle / "launch@3x.png", 540)  # Launch.storyboard's
         app_icons(icon, bundle / "icons")
     copy(ROOT / "ios-app" / "discord.png", bundle / "discord.png")
     copy(ROOT / "ios-app" / "suggested_apps.json", bundle / "suggested_apps.json")  # the Add App page's list

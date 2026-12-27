@@ -22,7 +22,8 @@ void SetTheme(NSString* key);
 bool ThemeFollowsCover();
 void ShowThemeOf(const Game* game);  // for the selected game; does nothing unless the theme follows it
 
-enum class Behind { Art, Light, Plain, Photo };
+// Picture: where the player stopped in the selected game, else its art. The numbers are kept in the settings.
+enum class Behind { Art, Light, Plain, Photo, Picture };
 Behind WhatIsBehind();  // Photo only while there is one
 void SetBehind(Behind what);
 UIImage* BehindPhoto();

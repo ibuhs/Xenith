@@ -62,7 +62,8 @@ Where things are:
 | Upright play | `game-host/upright_layout.h` |
 | Rendering in all Xbox 360 games | `metal-driver` |
 | Nintendo Switch games in the library | `ios-app/switch_games.mm`, and `switch` for the part it loads |
-| Building and fixing a Switch game | `switch/ports` |
+| Building and fixing a Switch game | `switch/ports`, and `switch/nx18` for games on NX 18 |
+| The drawn controllers and the upright picture of Switch games | `ios-app/switch_pad.mm`, and `dm/ios/framework` in the engine for games on NX 18 |
 | Emulated games in the library | `ios-app/emulators.mm`, and `emulators` for the parts it loads |
 | The Xbox 360 emulator inside Xenith | `emulators/xbox360` (its source changes are in `stage.py`) |
 | The PlayStation 2 emulator inside Xenith | `emulators/ps2` (its source changes are in `stage.py`) |
@@ -71,6 +72,7 @@ Where things are:
 | The home screen's rows, the welcome tour | `ios-app/rows_view.mm`, `ios-app/welcome.mm` |
 | Playing on a TV, screenshots and clips | `ios-app/tv_mode.mm`, `ios-app/capture.mm`, `ios-app/clip_editor.mm` |
 | Playing on from a moment of a clip | `emulators/retro/moments.mm`, and `play:from:at:` in `emulators/XenithEmulatorPart.h` for other parts |
+| Unpacking archives | `ios-app/unpack`, which has no part of iOS's user interface in it, with a test in `tools/unpack_test.py`; `ios-app/archives.mm` picks out the games |
 | Files from a browser or another iPhone | `ios-app/web_door.mm`, `ios-app/phone_link.mm`; their rules have a test in `tools/door_test.cpp` |
 | Themes | `ios-app/theme.mm` |
 | The JIT setup page | `ios-app/jit_page.mm`, and `setup` in `emulators/xbox360/stage.py` |

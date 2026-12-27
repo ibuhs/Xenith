@@ -17,6 +17,7 @@
 #import "continue_row.h"
 #import "dialogs.h"
 #import "host.h"
+#import "switch_pad.h"
 
 namespace fs = std::filesystem;
 using xenith::Game;
@@ -154,6 +155,7 @@ __attribute__((constructor)) static void AskForMetalFigures() {
     }
     SetAppOrientations([]() -> unsigned long { return [g_part orientations] ?: UIInterfaceOrientationMaskAllButUpsideDown; });
     xenith::BeginSession(*game);
+    xenith::SkinSwitchPad(true);
     if (g_events.starts) {
       g_events.starts(*game);
     }
@@ -161,6 +163,7 @@ __attribute__((constructor)) static void AskForMetalFigures() {
 }
 - (void)switchGameEnded:(NSString*)titleID {
   xenith::KeepPictureOfRunningGame("ended");
+  xenith::SkinSwitchPad(false);
   SetAppOrientations(nullptr);
   g_running = false;
   for (size_t i = 0; i < kSignals.size(); ++i) {

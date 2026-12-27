@@ -11,9 +11,11 @@
 #include <optional>
 #include <set>
 #include <sstream>
+#include <thread>
 
 #include <sys/stat.h>
 
+#import "archives.h"
 #import "backup.h"
 #import "dialogs.h"
 #import "drive_pages.h"
@@ -82,6 +84,10 @@ std::string g_auto_why;
 double g_auto_retry_at = 0, g_auto_away = 0;
 int g_auto_retries = 0;
 void (^g_auto_ended)(const std::string&, const DriveResult&);
+// Unpacking. It cannot go on where it stopped, so a pause has it wait where it is, as long as nothing else wants the worker.
+std::atomic<bool> g_unpack_hold{false}, g_unpack_end{false};
+std::map<std::string, std::vector<fs::path>> g_found;  // by download: what of its unpacked files goes to the importer
+std::atomic<int> g_import_problems{0};
 double g_opened = 0;               // when Xenith began, on the clock of CACurrentMediaTime
 id g_background;                   // BGContinuedProcessingTask, iOS 26
 
@@ -113,7 +119,7 @@ void Save() {
       [paths addObject:Str(path)];
     }
     [all addObject:@{@"id" : Str(item.id), @"name" : Str(item.name), @"drive" : Str(item.from.drive), @"share" : Str(item.from.share), @"paths" : paths,
-                     @"state" : kStates[NSUInteger(item.state)], @"problem" : Str(item.problem), @"outcome" : Str(item.outcome), @"size" : @(item.size), @"game" : Str(item.game), @"to" : Str(item.to), @"here" : @(item.up() ? item.here : 0), @"byItself" : @(item.by_itself)}];
+                     @"state" : kStates[NSUInteger(item.state)], @"problem" : Str(item.problem), @"outcome" : Str(item.outcome), @"size" : @(item.size), @"game" : Str(item.game), @"to" : Str(item.to), @"here" : @(item.up() ? item.here : 0), @"byItself" : @(item.by_itself), @"packed" : @(item.packed)}];
   }
   [all writeToFile:Str((Work("queue.plist")).string()) atomically:YES];
 }
@@ -149,6 +155,11 @@ void Load() {
     item.game = Text(one[@"game"]);
     item.to = Text(one[@"to"]);
     item.by_itself = [one[@"byItself"] boolValue];
+    item.packed = [one[@"packed"] boolValue];
+    if (item.packed && item.state != DownloadState::Done && !item.id.empty()) {
+      std::error_code ec;
+      fs::remove_all(Finished(item.id), ec);  // unpacked again from the archive, which is still here
+    }
     if (item.id.empty() || (item.from.paths.empty() && !item.up())) {
       continue;
     }
@@ -187,11 +198,11 @@ void UpdateBackground() {
       return;
     }
     if (task) {
-      task.progress.totalUnitCount = std::max<int64_t>(1, int64_t(item->size));
-      task.progress.completedUnitCount = int64_t(std::min(item->here, item->size));
-      if (static std::string shown; shown != item->name) {
-        shown = item->name;
-        [task updateTitle:item->by_itself ? @"Backing up" : @"Copying games" subtitle:Str(item->name)];
+      task.progress.totalUnitCount = std::max<int64_t>(1, int64_t(item->size + item->unpacked_size));
+      task.progress.completedUnitCount = int64_t(std::min(item->here, item->size) + std::min(item->unpacked, item->unpacked_size));
+      if (static std::string shown; shown != item->name + (item->unpacking ? "/" : "")) {
+        shown = item->name + (item->unpacking ? "/" : "");
+        [task updateTitle:item->by_itself ? @"Backing up" : item->unpacking ? @"Unpacking" : @"Copying games" subtitle:Str(item->name)];
       }
       return;
     }
@@ -230,18 +241,103 @@ struct Result {
   DriveResult drive;
   std::vector<std::string> paths;  // with what a .cue named
   uint64_t size = 0;
+  bool packed = false;       // it was an archive
+  std::vector<fs::path> found;  // and these are its games, in Finished
   std::optional<SentMark> same;  // it was there already, from when the game had another name
 };
 
+// On the worker's thread, with the parts of an archive complete in Work: unpacks it, and has its games in Finished when all of
+// it went well. The archive stays until they are in the library.
+Result UnpackAll(const Download& item, Result result, const std::vector<fs::path>& parts, const std::function<void(uint64_t, uint64_t)>& tell) {
+  const fs::path staging = Work(item.id) / "unpacked", to = Finished(item.id);
+  std::error_code ec;
+  fs::remove_all(staging, ec);  // of a time it was not finished
+  fs::remove_all(to, ec);
+  result.packed = true;
+  auto told = std::chrono::steady_clock::time_point();
+  UnpackedGames games = UnpackGames(parts, staging, [&](uint64_t done, uint64_t whole) {
+    if (const auto now = std::chrono::steady_clock::now(); now - told > std::chrono::milliseconds(400)) {
+      told = now;
+      tell(done, whole);
+    }
+    while ((g_unpack_hold || Playing()) && !g_unpack_end) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    return !g_unpack_end;
+  });
+  if (!games.result) {
+    const bool stopped = games.result.problem == UnpackProblem::Stopped;
+    result.drive = {stopped ? DriveProblem::Stopped : DriveProblem::Local, games.result.text};
+    if (!stopped) {
+      result.drive.text += " The archive was kept.";
+    }
+    if (games.result.problem == UnpackProblem::Damaged) {
+      fs::remove(Work(item.id) / ".complete", ec);  // the next try looks whether the drive has a better one
+    }
+    return result;
+  }
+  fs::create_directories(to.parent_path(), ec);
+  fs::rename(staging, to, ec);
+  if (ec) {
+    fs::remove_all(staging, ec);
+    result.drive = {DriveProblem::Local, "This phone could not move the unpacked files. The archive was kept."};
+    return result;
+  }
+  for (const fs::path& file : games.files) {
+    result.found.push_back(to / file.lexically_relative(staging));
+  }
+  result.drive = {};
+  return result;
+}
+
 // On the worker's thread. Copies every file of one download into its folder.
-Result CopyAll(const Download& item, const DriveLogin& login, int stop, const std::function<void(uint64_t, uint64_t, double)>& tell) {
+Result CopyAll(const Download& item, const DriveLogin& login, int stop, const std::function<void(uint64_t, uint64_t, double)>& tell,
+               const std::function<void(uint64_t, uint64_t)>& tell_unpacking) {
   Result result{.paths = item.from.paths};
   const fs::path folder = Work(item.id);
   std::error_code ec;
   fs::create_directories(folder, ec);
+  if (std::ifstream complete(folder / ".complete"); complete) {  // an archive that is all here: the drive is not needed
+    std::vector<fs::path> parts;
+    for (std::string name; std::getline(complete, name);) {
+      parts.push_back(folder / name);
+      result.size += fs::file_size(parts.back(), ec);
+      ec ? parts.clear() : void();
+    }
+    complete.close();
+    if (!parts.empty()) {
+      return UnpackAll(item, std::move(result), parts, tell_unpacking);
+    }
+    result.size = 0;
+  }
   NetDrive drive;
   if (result.drive = drive.Open(login, item.from.share); !result.drive) {
     return result;
+  }
+  std::vector<std::string> paths = result.paths;  // also an archive's other parts, which the download itself does not keep
+  const std::string face = fs::path(paths.front()).filename().string();
+  const bool archive = paths.size() == 1 && IsArchiveName(face);
+  if (archive) {
+    const fs::path place = fs::path(paths.front()).parent_path();
+    std::vector<RemoteFile> beside;
+    if (result.drive = drive.List(place.string(), beside); !result.drive) {
+      return result;
+    }
+    std::vector<std::string> names;
+    for (const RemoteFile& file : beside) {
+      if (!file.folder) {
+        names.push_back(file.name);
+      }
+    }
+    const ArchiveSet set = PartsOf(face, names);
+    if (!set.missing.empty()) {
+      result.drive = {DriveProblem::Missing, "The archive has several parts, and " + set.missing + " is not on the drive."};
+      return result;
+    }
+    paths.clear();
+    for (const std::string& name : set.parts) {
+      paths.push_back((place / name).string());
+    }
   }
   // How large it is, and what belongs to it.
   std::vector<RemoteFile> files;
@@ -253,9 +349,54 @@ Result CopyAll(const Download& item, const DriveLogin& login, int stop, const st
     files.push_back(std::move(file));
     return bool(result.drive);
   };
-  for (const std::string& path : std::vector(result.paths)) {
+  for (const std::string& path : std::vector(paths)) {
     if (!look(path)) {
       return result;
+    }
+  }
+  const auto stamp_of = [](const RemoteFile& file) { return std::to_string(file.size) + " " + std::to_string(file.changed); };
+  // The stamp says which file of the drive this one is. An archive's stays, as it may have to be compared again.
+  const auto is_here = [&](const RemoteFile& file) {
+    std::error_code no;
+    if (!fs::exists(folder / file.name, no) || fs::file_size(folder / file.name, no) != file.size) {
+      return false;
+    }
+    std::string marked;
+    std::getline(std::ifstream(folder / (file.name + ".stamp")), marked);
+    return !archive || marked == stamp_of(file);
+  };
+  // What an archive will need, from its list on the drive: one that cannot be unpacked, or for which there is no room, is not
+  // copied at all. A list that cannot be read now is no reason against it.
+  const bool will_unpack = archive && (files.size() > 1 || WillBeUnpacked(face, whole));
+  if (will_unpack && !std::ranges::all_of(files, is_here)) {
+    DriveArchive there(drive, login, item.from.share, paths, files, [stop] { return g_stop.load() == stop && !Playing(); });
+    PackedList list;
+    const UnpackResult looked = ListArchive(there.Parts(), list);
+    if (g_stop.load() != stop) {
+      result.drive = {DriveProblem::Stopped, ""};
+      return result;
+    }
+    if (!looked && !there.Failed() && looked.problem != UnpackProblem::Source) {
+      result.drive = {DriveProblem::Local, looked.text + " It was not copied."};
+      return result;
+    }
+    if (there.Lost() && !(result.drive = drive.Open(login, item.from.share))) {
+      return result;
+    }
+    if (looked) {
+      uint64_t have = 0;
+      for (const RemoteFile& file : files) {
+        std::error_code no;
+        const uint64_t part = is_here(file) ? file.size : fs::file_size(folder / (file.name + ".part"), no);
+        have += no ? 0 : std::min(part, file.size);
+      }
+      const uint64_t need = whole - have + list.bytes + kRoomToKeep, free = fs::space(folder, ec).available;
+      if (!ec && free < need) {
+        result.drive = {DriveProblem::Local, std::string("This phone needs ") + ByteText(need - free).UTF8String + " more free space: the archive has " + ByteText(whole).UTF8String +
+                                                 ", and its games " + ByteText(list.bytes).UTF8String + "."};
+        return result;
+      }
+      tell_unpacking(0, list.bytes);
     }
   }
   uint64_t before = 0;
@@ -266,7 +407,7 @@ Result CopyAll(const Download& item, const DriveLogin& login, int stop, const st
   for (size_t i = 0; i < files.size(); ++i) {
     const std::string name = files[i].name;
     const fs::path part = folder / (name + ".part"), done = folder / name;
-    if (fs::exists(done, ec) && fs::file_size(done, ec) == files[i].size) {
+    if (is_here(files[i])) {
       before += files[i].size;
     } else {
       struct stat info {};
@@ -278,14 +419,14 @@ Result CopyAll(const Download& item, const DriveLogin& login, int stop, const st
       }
       // A file under the same name that is another one now begins again.
       const fs::path stamp = folder / (name + ".stamp");
-      const std::string mark = std::to_string(files[i].size) + " " + std::to_string(files[i].changed);
+      const std::string mark = stamp_of(files[i]);
       std::string marked;
       std::getline(std::ifstream(stamp), marked);
       if (marked != mark) {
         fs::remove(part, ec);
         std::ofstream(stamp) << mark;
       }
-      result.drive = drive.Copy(result.paths[i], files[i], part, [&](uint64_t here) {
+      result.drive = drive.Copy(paths[i], files[i], part, [&](uint64_t here) {
         const auto now = std::chrono::steady_clock::now();
         const double seconds = std::chrono::duration<double>(now - told).count();
         if (!begun || seconds >= 0.4) {
@@ -304,7 +445,9 @@ Result CopyAll(const Download& item, const DriveLogin& login, int stop, const st
         return result;
       }
       fs::rename(part, done, ec);
-      fs::remove(stamp, ec);
+      if (!archive) {
+        fs::remove(stamp, ec);
+      }
       before += files[i].size;
     }
     // The other files of a disc made of several.
@@ -315,8 +458,9 @@ Result CopyAll(const Download& item, const DriveLogin& login, int stop, const st
       std::stringstream text;
       text << in.rdbuf();
       for (const std::string& other : FilesNamedIn(text.str(), ending)) {
-        const std::string path = (fs::path(result.paths[i]).parent_path() / other).string();
-        if (std::ranges::find(result.paths, path) == result.paths.end()) {
+        const std::string path = (fs::path(paths[i]).parent_path() / other).string();
+        if (std::ranges::find(paths, path) == paths.end()) {
+          paths.push_back(path);
           result.paths.push_back(path);
           if (!look(path)) {
             result.drive.text = "The disc needs " + other + ", which is not on the drive.";
@@ -327,6 +471,16 @@ Result CopyAll(const Download& item, const DriveLogin& login, int stop, const st
     }
   }
   result.size = whole;
+  if (archive && (files.size() > 1 || HasToBeUnpacked(folder / files.front().name))) {
+    std::vector<fs::path> parts;
+    std::ofstream complete(folder / ".complete");
+    for (const RemoteFile& file : files) {
+      complete << file.name << "\n";
+      parts.push_back(folder / file.name);
+    }
+    complete.close();
+    return UnpackAll(item, std::move(result), parts, tell_unpacking);
+  }
   // Complete: to where the import finds it.
   const fs::path to = Finished(item.id);
   fs::create_directories(to, ec);
@@ -471,6 +625,12 @@ Result SendAll(const Download& item, const std::vector<fs::path>& game, const st
 
 NSArray<NSURL*>* FilesOf(const std::string& id) {
   NSMutableArray<NSURL*>* files = [NSMutableArray array];
+  if (const auto found = g_found.find(id); found != g_found.end()) {
+    for (const fs::path& file : found->second) {
+      [files addObject:[NSURL fileURLWithPath:Str(file.string())]];
+    }
+    return files;
+  }
   std::error_code ec;
   for (const auto& file : fs::directory_iterator(Finished(id), ec)) {
     if (file.is_regular_file(ec)) {
@@ -498,6 +658,9 @@ void Arrived(Download& item, const Result& result) {
   }
   KeepMark({.game = item.game, .title = game ? game->title : item.name, .drive = item.from.drive, .name = drive ? drive->name : "", .share = item.from.share,
             .to = to, .when = NSDate.date.timeIntervalSince1970, .found = Found::Fine, .checked = NSDate.date.timeIntervalSince1970});
+  if (game && !item.by_itself) {  // Automatic Backup sends them itself, and again after each game
+    SendShaders(*game, item.from.drive, item.from.share, to);
+  }
   if (!game || IsSwitch(*game)) {
     return;  // a native Switch game's folders come back through the Files page, not as a download
   }
@@ -512,6 +675,9 @@ void Arrived(Download& item, const Result& result) {
 
 bool Complete(const Download& item) {
   std::error_code ec;
+  if (item.packed) {
+    return g_found.contains(item.id);
+  }
   return !item.up() && !fs::exists(Work(item.id), ec) && FilesOf(item.id).count >= item.from.paths.size();
 }
 
@@ -520,15 +686,24 @@ void Import(const std::string id) {  // a copy, for the blocks
   if (!item) {
     return;
   }
+  // What was unpacked goes again when it did not all get into the library; the archive is then still here.
+  const auto drop_unpacked = [id] {
+    std::error_code ec;
+    fs::remove_all(Finished(id), ec);
+    g_found.erase(id);
+  };
   // A damaged copy, or one that was damaged on the drive already, is not worth an import.
   for (NSURL* file in FilesOf(id)) {
+    if (file.hasDirectoryPath) {
+      continue;
+    }
     const FileReport report = CheckFile(file.fileSystemRepresentation);
     if (report.state == FileState::Short || report.state == FileState::Broken || report.state == FileState::Empty) {
       item->state = DownloadState::Failed;
-      item->problem = std::string("The file on the drive is damaged") + (report.detail.empty() ? "." : ": " + report.detail + ".");
-      std::error_code ec;
-      fs::remove_all(Finished(id), ec);
-      item->here = 0;
+      item->problem = (item->packed ? std::string(file.lastPathComponent.UTF8String) + " in the archive is damaged" : std::string("The file on the drive is damaged")) +
+                      (report.detail.empty() ? "." : ": " + report.detail + ".") + (item->packed ? " The archive was kept." : "");
+      drop_unpacked();
+      item->here = item->packed ? item->here : 0;
       Changed();
       Next();
       return;
@@ -537,13 +712,26 @@ void Import(const std::string id) {  // a copy, for the blocks
   item->state = DownloadState::Importing;
   item->here = item->size;
   item->problem.clear();
+  g_import_problems = 0;
   const bool begun = !Playing() && g_import && g_import(FilesOf(id), ^(std::vector<std::string> games, NSString* text, bool worked) {
     Download* done = Find(id);
     if (!done) {
       return;
     }
-    done->state = worked ? DownloadState::Done : DownloadState::Failed;
-    (worked ? done->outcome : done->problem) = Text(text);
+    // An archive goes only when all that was in it is in the library.
+    const bool all = worked && !(done->packed && g_import_problems.load());
+    done->state = all ? DownloadState::Done : DownloadState::Failed;
+    (all ? done->outcome : done->problem) = Text(text);
+    if (done->packed) {
+      drop_unpacked();
+      if (all) {
+        std::error_code ec;
+        fs::remove_all(Work(id), ec);
+        done->unpacked = done->unpacked_size = 0;
+      } else {
+        done->problem += " The archive was kept.";
+      }
+    }
     if (worked) {
       std::error_code ec;
       fs::remove_all(Finished(id), ec);  // what the import has no more use for, such as an install disc
@@ -569,7 +757,15 @@ void Import(const std::string id) {  // a copy, for the blocks
         }
       }
     }
-    Log("download " + done->name + ": " + (worked ? "imported" : "not imported: " + done->problem));
+    for (const std::string& game : worked ? games : std::vector<std::string>()) {
+      FetchShaders(game, done->from.drive, done->from.share, done->from.paths, ^(bool any) {
+        if (Download* item = Find(id); any && item && item->state == DownloadState::Done && !item->outcome.ends_with("shaders are back too.")) {
+          item->outcome += " Its shaders are back too.";
+          Changed();
+        }
+      });
+    }
+    Log("download " + done->name + ": " + (all ? "imported" : "not imported: " + done->problem));
     Changed();
     Next();
   });
@@ -601,7 +797,9 @@ void Next() {
   const auto asked = std::ranges::find_if(g_items, [](const Download& item) { return item.state == DownloadState::Waiting && !item.by_itself; });
   const double now = CACurrentMediaTime();
   if (!g_working.empty()) {
-    if (const Download* working = Find(g_working); working && working->by_itself && asked != g_items.end() && g_retry_at <= now) {
+    if (const Download* working = Find(g_working); working && working->unpacking && working->state == DownloadState::Paused && asked != g_items.end()) {
+      g_unpack_end = true;  // the paused one makes room, and unpacks again later
+    } else if (working && working->by_itself && asked != g_items.end() && g_retry_at <= now) {
       ++g_stop;
     }
     return;
@@ -679,6 +877,7 @@ void Next() {
   at->problem.clear();
   at->speed = 0;
   g_working = at->id;
+  g_unpack_hold = g_unpack_end = false;
   const Download item = *at;
   const DriveLogin login = LoginFor(*drive);
   const int stop = g_stop.load();
@@ -712,7 +911,26 @@ void Next() {
         }
       });
     };
-    const Result result = item.up() ? SendAll(item, files, name, login, stop, others, tell) : CopyAll(item, login, stop, tell);
+    const auto tell_unpacking = [&item](uint64_t done, uint64_t whole) {
+      const std::string id = item.id;
+      dispatch_async(dispatch_get_main_queue(), ^{
+        if (Download* now = Find(id); now && g_working == id) {
+          const bool began = done && !now->unpacking;
+          now->unpacking = now->unpacking || done;
+          now->unpacked = done;
+          now->unpacked_size = whole;
+          if (now->unpacking) {
+            now->size = now->size ? now->size : SizeHere(id);
+            now->here = now->size;
+            now->speed = 0;
+            now->problem.clear();
+          }
+          UpdateBackground();
+          Changed(began);
+        }
+      });
+    };
+    const Result result = item.up() ? SendAll(item, files, name, login, stop, others, tell) : CopyAll(item, login, stop, tell, tell_unpacking);
     const std::string id = item.id;
     dispatch_async(dispatch_get_main_queue(), ^{
       g_working.clear();
@@ -730,8 +948,14 @@ void Next() {
       }
       if (!now->up()) {
         now->from.paths = result.paths;
+        now->packed = result.packed;
+      }
+      if (!result.found.empty()) {
+        g_found[id] = result.found;
       }
       now->speed = 0;
+      now->unpacking = false;
+      now->unpacked = 0;
       if (now->state != DownloadState::Copying) {  // paused meanwhile
         Changed();
         Next();
@@ -950,7 +1174,8 @@ static bool Add(const Source& from, uint64_t size) {
       return false;
     }
   }
-  Download item{.id = NSUUID.UUID.UUIDString.UTF8String, .name = fs::path(from.paths.front()).stem().string(), .from = from};
+  const std::string name = fs::path(from.paths.front()).filename().string();
+  Download item{.id = NSUUID.UUID.UUIDString.UTF8String, .name = IsArchiveName(name) ? ArchiveTitle(name) : fs::path(name).stem().string(), .from = from};
   item.size = size;
   g_items.push_back(std::move(item));
   Changed();
@@ -1059,7 +1284,9 @@ void PauseDownload(const std::string& id) {
   if (Download* item = Find(id); item && (item->state == DownloadState::Waiting || item->state == DownloadState::Copying)) {
     item->state = DownloadState::Paused;
     item->problem.clear();
-    if (g_working == id) {
+    if (g_working == id && item->unpacking) {
+      g_unpack_hold = true;
+    } else if (g_working == id) {
       LetGo();
     }
     Changed();
@@ -1068,6 +1295,12 @@ void PauseDownload(const std::string& id) {
 
 void ResumeDownload(const std::string& id) {
   if (Download* item = Find(id); item && (item->state == DownloadState::Paused || item->state == DownloadState::Failed)) {
+    if (g_working == id && item->unpacking && !g_unpack_end) {
+      item->state = DownloadState::Copying;  // it only waited
+      g_unpack_hold = false;
+      Changed();
+      return;
+    }
     item->state = DownloadState::Waiting;
     item->problem.clear();
     (item->by_itself ? g_auto_retry_at : g_retry_at) = 0;
@@ -1097,8 +1330,10 @@ void RemoveDownload(const std::string& id) {
     g_auto_ended(automatic, {DriveProblem::Stopped, ""});
   }
   if (g_working == id) {
+    g_unpack_end = true;
     LetGo();  // the worker removes the files when it has let go of them
   } else {
+    g_found.erase(id);
     std::error_code ec;
     fs::remove_all(Work(id), ec);
     fs::remove_all(Finished(id), ec);
@@ -1113,8 +1348,9 @@ void MoveDownloadUp(const std::string& id) {
     return;
   }
   std::rotate(g_items.begin(), at, at + 1);
-  if (!g_working.empty() && g_working != id && g_items.front().state == DownloadState::Waiting) {
-    LetGo();
+  const Download* working = Find(g_working);
+  if (working && !working->unpacking && g_working != id && g_items.front().state == DownloadState::Waiting) {
+    LetGo();  // (one that unpacks is finished first, as it would have to begin again)
   }
   Changed();
   Next();
@@ -1133,6 +1369,7 @@ size_t ActiveDownloads() {
 
 void SetDownloadImporter(bool (^importer)(NSArray<NSURL*>*, ImportFinished)) { g_import = [importer copy]; }
 
+void NoteImportProblem() { ++g_import_problems; }
 bool ImportNow(NSArray<NSURL*>* files, ImportFinished done) { return !Playing() && g_import && g_import(files, done); }
 
 bool CopyIsShownByTheSystem() { return CopyIsShown(); }
@@ -1175,6 +1412,12 @@ using xenith::DownloadState;
 
 static NSNotificationName const DownloadsSeen = @"XenithDownloadsSeen";
 
+// Of the step it is at: the copy, or the unpacking.
+static CGFloat ShareOf(const Download& item) {
+  const uint64_t done = item.unpacking ? item.unpacked : item.here, whole = item.unpacking ? item.unpacked_size : item.size;
+  return whole ? CGFloat(done) / CGFloat(whole) : 0;
+}
+
 @implementation DownloadsPage {
   TrophyRing* _ring;
   UILabel *_share, *_line;
@@ -1196,7 +1439,7 @@ static NSNotificationName const DownloadsSeen = @"XenithDownloadsSeen";
 - (std::string)shape {
   std::string shape;
   for (const Download& item : xenith::Downloads()) {
-    shape += item.id + char('0' + int(item.state)) + item.problem;
+    shape += item.id + char('0' + int(item.state)) + (item.unpacking ? "u" : "") + item.problem;
   }
   return shape;
 }
@@ -1204,6 +1447,9 @@ static NSNotificationName const DownloadsSeen = @"XenithDownloadsSeen";
 - (NSString*)lineOf:(const Download&)item {
   switch (item.state) {
     case DownloadState::Copying: {
+      if (item.unpacking) {
+        return [NSString stringWithFormat:@"Unpacking  ·  %@ of %@", ByteText(item.unpacked), ByteText(item.unpacked_size)];
+      }
       if (!item.size || item.speed <= 0) {
         return @"Connecting";
       }
@@ -1214,6 +1460,9 @@ static NSNotificationName const DownloadsSeen = @"XenithDownloadsSeen";
     case DownloadState::Done: return Str(item.outcome);
     case DownloadState::Failed: return Str(item.problem);
     case DownloadState::Paused:
+      if (item.unpacking) {
+        return [NSString stringWithFormat:@"Paused at unpacking %.0f%%", item.unpacked_size ? std::floor(100.0 * double(item.unpacked) / double(item.unpacked_size)) : 0];
+      }
       return item.here ? [NSString stringWithFormat:@"Paused at %@ of %@", ByteText(item.here), ByteText(item.size)] : @"Paused";
     case DownloadState::Waiting:
       return item.problem.empty() ? (item.size ? [item.up() ? @"To the drive  ·  " : @"Next  ·  " stringByAppendingString:ByteText(item.size)] : @"Next") : Str(item.problem);
@@ -1225,8 +1474,8 @@ static NSNotificationName const DownloadsSeen = @"XenithDownloadsSeen";
   double speed = 0;
   for (const Download& item : xenith::Downloads()) {
     if (item.state != DownloadState::Done && item.state != DownloadState::Failed) {
-      size += item.size;
-      here += std::min(item.here, item.size);
+      size += item.size + (item.unpacking ? item.unpacked_size : 0);
+      here += std::min(item.here, item.size) + (item.unpacking ? std::min(item.unpacked, item.unpacked_size) : 0);
       speed = std::max(speed, item.speed);
     }
   }
@@ -1248,7 +1497,7 @@ static NSNotificationName const DownloadsSeen = @"XenithDownloadsSeen";
   for (const Download& item : xenith::Downloads()) {  // only the numbers
     RoomCard* card = _cards[Str(item.id)];
     card.line.text = [self lineOf:item];
-    card.progress = card.progress < 0 ? -1 : item.size ? CGFloat(item.here) / CGFloat(item.size) : 0;
+    card.progress = card.progress < 0 ? -1 : ShareOf(item);
     [card setNeedsLayout];
   }
   [self showHead];
@@ -1343,11 +1592,11 @@ static NSNotificationName const DownloadsSeen = @"XenithDownloadsSeen";
       const std::string id = item.id;
       const bool failed = item.state == DownloadState::Failed, done = item.state == DownloadState::Done;
       RoomCard* card = [[RoomCard alloc]
-          initWithSymbol:failed ? @"exclamationmark.triangle.fill" : done ? @"checkmark" : item.state == DownloadState::Paused ? @"pause.fill" : item.up() ? @"arrow.up" : @"arrow.down"
+          initWithSymbol:failed ? @"exclamationmark.triangle.fill" : done ? @"checkmark" : item.state == DownloadState::Paused ? @"pause.fill" : item.unpacking ? @"doc.zipper" : item.up() ? @"arrow.up" : @"arrow.down"
                    color:Hex(failed ? 0xFF8A5B : done ? 0x8CFA1A : item.state == DownloadState::Paused ? 0x9AA59C : item.up() ? 0xFF8A5B : 0x5AB6FF)
                    title:Str(item.name) line:[self lineOf:item] value:nil action:^{ [page ask:id]; }];
       if (!done && !failed) {
-        card.progress = item.size ? CGFloat(item.here) / CGFloat(item.size) : 0;
+        card.progress = ShareOf(item);
       }
       self->_cards[Str(id)] = card;
       [cards addObject:card];
@@ -1477,6 +1726,11 @@ static NSNotificationName const DownloadsSeen = @"XenithDownloadsSeen";
     if (now->state == DownloadState::Importing) {
       title = [@"Adding " stringByAppendingString:name];
       line = [@"To your library" stringByAppendingString:more];
+    } else if (now->unpacking) {
+      share = ShareOf(*now);
+      symbol = @"doc.zipper";
+      title = [@"Unpacking " stringByAppendingString:name];
+      line = [NSString stringWithFormat:@"%.0f%%%@", std::floor(share * 100), more];
     } else if (now->state == DownloadState::Waiting) {
       title = [@"Waiting: " stringByAppendingString:name];
       line = now->problem.empty() ? [@"Starts by itself" stringByAppendingString:more] : Str(now->problem);

@@ -15,6 +15,8 @@ void KeepLastPicture(const std::string& game, UIImage* picture);
 void ForgetLastPicture(const std::string& game);
 // The picture when it is at hand. Else nil, and `later` gets it soon, or nil when the game has none. `later` may be nil.
 UIImage* LastPictureOf(const std::string& game, void (^later)(UIImage* picture));
+// The same as large as it was kept, for the whole screen; read each time. `done` gets nil when the game has none.
+void WholeLastPicture(const std::string& game, void (^done)(UIImage* ready));
 // Shrinks a picture to what fills that room and unpacks it, both away from the main thread; `done` comes on it.
 void FitPicture(UIImage* picture, CGSize room, void (^done)(UIImage* ready));
 void ForgetPicturesInMemory();  // the memory is a game's now

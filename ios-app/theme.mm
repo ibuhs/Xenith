@@ -210,7 +210,8 @@ void ShowThemeOf(const Game* game) {
 }
 
 Behind WhatIsBehind() {
-  const Behind what = Behind(std::clamp<NSInteger>([NSUserDefaults.standardUserDefaults integerForKey:kBehind], 0, 3));
+  NSNumber* const kept = [NSUserDefaults.standardUserDefaults objectForKey:kBehind];  // never chosen: the last picture
+  const Behind what = Behind(std::clamp<NSInteger>(kept ? kept.integerValue : NSInteger(Behind::Picture), 0, 4));
   return what == Behind::Photo && ![PhotoFile() checkResourceIsReachableAndReturnError:nil] ? Behind::Art : what;
 }
 void SetBehind(Behind what) {
@@ -442,8 +443,14 @@ static UIImage* Sample(const xenith::Theme* theme, CGSize size) {
   [self heading:@"Behind the Library"];
   __weak ThemePage* weakSelf = self;
   const auto behind = xenith::WhatIsBehind();
-  [self choices:@[ @"Game Art", @"Theme Light", @"Plain", @"Photo" ] symbols:@[ @"gamecontroller.fill", @"sun.haze.fill", @"moon.fill", @"photo.fill" ] chosen:NSInteger(behind)
-         action:^(NSInteger index) { [weakSelf behind:index]; }];
+  using xenith::Behind;
+  static constexpr std::array kOrder = {Behind::Picture, Behind::Art, Behind::Light, Behind::Plain, Behind::Photo};
+  [self choices:@[ @"Last Picture", @"Game Art", @"Theme Light", @"Plain", @"Photo" ]
+         symbols:@[ @"play.rectangle.fill", @"gamecontroller.fill", @"sun.haze.fill", @"moon.fill", @"photo.fill" ]
+          chosen:std::ranges::find(kOrder, behind) - kOrder.begin() action:^(NSInteger index) { [weakSelf behind:NSInteger(kOrder[size_t(index)])]; }];
+  if (behind == Behind::Picture) {
+    [self text:@"Where you stopped in the selected game. A game without a picture shows its art or its cover."];
+  }
   if (behind == xenith::Behind::Photo) {
     [self buttons:@[ style::Button(@"Another Photo", @"photo.on.rectangle", false, ^{ [weakSelf pick]; }) ]];
   }

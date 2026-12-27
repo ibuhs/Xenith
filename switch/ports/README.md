@@ -4,6 +4,8 @@ These tools build a Nintendo Switch game from your own files into a part that Xe
 
 A Switch game's ARM64 code runs as it is. The engine, [nxnative](https://github.com/seedds/nxnative) with [NX2Apple's](https://github.com/LNPANDY/NX2Apple) changes, rewrites the few instructions Apple's systems refuse, stands in for the console's system and draws the game with Metal.
 
+For Switch 2 games, and games of NX 18, there is [another guide](../nx18/README.md).
+
 > [!IMPORTANT]
 > There are no games, keys or finished builds here, and this guide does not explain how to dump them. You need a game you own and the keys of your own console. What you build contains the game's code and shaders, so keep it to yourself.
 

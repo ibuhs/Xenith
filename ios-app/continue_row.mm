@@ -22,7 +22,8 @@ NSNotificationName const LastPictureChanged = @"XenithLastPictureChanged";
 
 namespace {
 
-constexpr CGFloat kLongSide = 960;  // of a kept picture, in pixels
+constexpr CGFloat kLongSide = 1920;  // of a kept picture, in pixels: it may fill the screen behind the library
+constexpr CGFloat kCardSide = 960;   // of one in memory, for a card
 double g_taken = 0;  // when a picture of the running game was last taken
 constexpr double kFirstSeconds = 15;  // of a session: logos and loading, not a place to come back to
 constexpr size_t kMost = 10;
@@ -229,7 +230,9 @@ UIImage* LastPictureOf(const std::string& game, void (^later)(UIImage*)) {
   NSString* file = FileOf(game);
   dispatch_async(Files(), ^{
     UIImage* picture = [UIImage imageWithContentsOfFile:file];
-    picture = [picture imageByPreparingForDisplay] ?: picture;
+    const CGFloat by = kCardSide / std::max({picture.size.width, picture.size.height, 1.0});
+    picture = (by < 1 ? [picture imageByPreparingThumbnailOfSize:CGSizeMake(std::round(picture.size.width * by), std::round(picture.size.height * by))]
+                      : [picture imageByPreparingForDisplay]) ?: picture;
     dispatch_async(dispatch_get_main_queue(), ^{
       [Kept() setObject:picture ? (id)picture : (id)NSNull.null forKey:name];
       if (later) {
@@ -238,6 +241,15 @@ UIImage* LastPictureOf(const std::string& game, void (^later)(UIImage*)) {
     });
   });
   return nil;
+}
+
+void WholeLastPicture(const std::string& game, void (^done)(UIImage*)) {
+  NSString* file = FileOf(game);
+  dispatch_async(Files(), ^{
+    UIImage* picture = [UIImage imageWithContentsOfFile:file];
+    picture = [picture imageByPreparingForDisplay] ?: picture;
+    dispatch_async(dispatch_get_main_queue(), ^{ done(picture); });
+  });
 }
 
 void FitPicture(UIImage* picture, CGSize room, void (^done)(UIImage*)) {

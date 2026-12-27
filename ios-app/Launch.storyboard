@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What iOS shows while Xenith starts, and SDL after it until the library is up: the mark and the name on the library's black. -->
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="32700.99.1234" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="xen-vc-001">
+    <device id="retina6_12" orientation="portrait" appearance="dark"/>
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="22685"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="xen-sc-001">
+            <objects>
+                <viewController id="xen-vc-001" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="xen-vw-001">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="launch.png" translatesAutoresizingMaskIntoConstraints="NO" id="xen-im-001">
+                                <rect key="frame" x="106.5" y="316" width="180" height="180"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="180" id="xen-c-001"/>
+                                    <constraint firstAttribute="height" constant="180" id="xen-c-002"/>
+                                </constraints>
+                            </imageView>
+                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="Xenith" textAlignment="center" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="xen-lb-001">
+                                <rect key="frame" x="126" y="484" width="141" height="41"/>
+                                <fontDescription key="fontDescription" type="system" weight="heavy" width="expanded" pointSize="30"/>
+                                <color key="textColor" red="1" green="1" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                            </label>
+                        </subviews>
+                        <color key="backgroundColor" red="0" green="0" blue="0" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <constraints>
+                            <constraint firstItem="xen-im-001" firstAttribute="centerX" secondItem="xen-vw-001" secondAttribute="centerX" id="xen-c-003"/>
+                            <constraint firstItem="xen-im-001" firstAttribute="centerY" secondItem="xen-vw-001" secondAttribute="centerY" constant="-22" id="xen-c-004"/>
+                            <constraint firstItem="xen-lb-001" firstAttribute="centerX" secondItem="xen-vw-001" secondAttribute="centerX" id="xen-c-005"/>
+                            <constraint firstItem="xen-lb-001" firstAttribute="top" secondItem="xen-im-001" secondAttribute="bottom" constant="-14" id="xen-c-006"/>
+                        </constraints>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="xen-fr-001" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+        </scene>
+    </scenes>
+    <resources>
+        <image name="launch.png" width="180" height="180"/>
+    </resources>
+</document>

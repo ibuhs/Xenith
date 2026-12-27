@@ -610,6 +610,7 @@ void OpenEmulators() {
 const std::vector<Emulator>& Emulators() { return g_emulators; }
 
 fs::path EmulatorFolder(const Emulator& emulator) { return Root(emulator); }
+fs::path EmulatorLibrary(const Emulator& emulator) { return Library(emulator); }
 
 const std::vector<const Game*>& EmulatedGames() { return g_listed; }
 

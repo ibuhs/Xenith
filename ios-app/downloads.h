@@ -1,6 +1,6 @@
 // Games copied from a network drive, or to one, one after the other. The queue outlives the app: what is copied stays, and a copy
 // goes on where it stopped. It waits while a game runs and while the drive is away. A finished copy is imported like a
-// file the player picked.
+// file the player picked. An archive is unpacked first, and deleted here once its games are in the library.
 #pragma once
 
 #import <UIKit/UIKit.h>
@@ -60,6 +60,9 @@ struct Download {
   double speed = 0;     // bytes a second, now
   std::string game;     // set for one that goes to the drive: its ID in the library
   std::string to;       // and the folder there; `from` then has no paths
+  bool packed = false;     // an archive that is unpacked here; what is in `from` is its first part
+  bool unpacking = false;  // at the moment, as a part of Copying
+  uint64_t unpacked = 0, unpacked_size = 0;  // so far, and all of it as far as it is known
   bool by_itself = false;  // sent by Automatic Backup: after everything else, and only while that allows it
   bool up() const { return !game.empty(); }
 };
@@ -74,6 +77,7 @@ bool CopyIsShownByTheSystem();
 void OpenDownloads();  // once, when the library opens: goes on with what was not finished
 const std::vector<Download>& Downloads();
 // False when it is in the queue already.
+// Of an archive in several parts, `path` is the one that stands for them (FaceOf); the others come along.
 bool AddDownload(const Drive& drive, const std::string& share, const std::string& path, uint64_t size);
 // Sends a game's files to a folder of the drive; the game stays on the phone. False when it is on its way already.
 bool AddUpload(const Drive& drive, const std::string& share, const std::string& folder, const Game& game, uint64_t size);
@@ -108,6 +112,8 @@ std::string NameOnDrive(const Game& game);
 // The library imports the files and says how it went: the games that came of it, and a text for the player.
 using ImportFinished = void (^)(std::vector<std::string> games, NSString* text, bool worked);
 void SetDownloadImporter(bool (^importer)(NSArray<NSURL*>* files, ImportFinished done));  // false: busy, try later
+// The importer calls this, on any thread, when it could not add one of the files: an archive they came from is then kept.
+void NoteImportProblem();
 bool ImportNow(NSArray<NSURL*>* files, ImportFinished done);  // for what came another way (arrivals.h); false as above
 
 }  // namespace xenith

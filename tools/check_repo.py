@@ -36,6 +36,8 @@ TEXTS = {
     "a development team": rb"(?:DEVELOPMENT_TEAM|team-identifier)\W+(?:string\W+)?[A-Z0-9]{10}\b",
 }
 LARGEST = 2 << 20
+# Larger for a reason: the engine patch holds NX 18's shader translator, a finished program in its repository, built again
+LARGE = {"switch/nx18/patches/0001-games-inside-xenith.patch"}
 
 # The emulators' source, copied as its authors publish it (tools/vendor_emulators.py): prebuilt libraries, test keys,
 # large data and Python 2 scripts are theirs. Checked only for what would be ours: this machine's home folder, tokens
@@ -70,7 +72,7 @@ def problems(path: Path, name: str) -> list[str]:
     if path.is_symlink():
         return found + ["is a link"]
     data = path.read_bytes()
-    if len(data) > LARGEST:
+    if len(data) > LARGEST and path.as_posix() not in LARGE and not any(path.as_posix().endswith("/" + n) for n in LARGE):
         found.append(f"is larger than {LARGEST >> 20} MB")
     found += [f"starts like {what}" for start, what in STARTS.items() if data.startswith(start)]
     for what, pattern in TEXTS.items():

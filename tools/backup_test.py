@@ -184,6 +184,19 @@ try:
     data = bytearray((a.shared / newest["path"]).read_bytes()); data[len(data) // 2] ^= 1; (a.shared / newest["path"]).write_bytes(data)
     r = step(a, work / "phone2", "restore", newest["title"], 0, work / "back.zip"); check(r["problem"] == CHANGED and not (work / "back.zip").exists(), "a changed archive is not restored", r)
 
+    # Shaders: a folder of their own, found from the game's own path, by another phone too.
+    os.environ["TOP"] = "Shaders"; kept = zips(a); shaders = work / "shaders"; shaders.mkdir(); (shaders / "one.xsh").write_bytes(b"recorded")
+    r = save(a, phone, shaders, keep=2, unit="shaders:halo"); sent = [k for k in tree(a) if k.startswith("Xenith Backup/Shaders/Xbox 360/Halo Reach/")]
+    check(r["sent"] and len(sent) == 1 and zips(a) == kept, "shaders go to a folder of their own", (r, sent))
+    check(not save(a, phone, shaders, keep=2, unit="shaders:halo")["due"], "and are not sent twice")
+    del os.environ["TOP"]
+    check(not any("Shaders" in s["path"] for s in step(a, phone, "list")["saves"]), "they are not among the saves to restore")
+    find = lambda near, title="Halo: Reach": step(a, work / "phone3", "shaders", "Xbox 360", title, near, work / "shaders.zip")
+    for near in ("Xenith Backup/Games/Xbox 360/Halo Reach", "Xenith Backup/Games/Xbox 360", "Xenith Backup"):
+        (work / "shaders.zip").unlink(missing_ok=True); r = find(near); check(r["found"] == sent and (work / "shaders.zip").exists(), "found from " + near, r)
+    with zipfile.ZipFile(work / "shaders.zip") as z: check(z.read("one.xsh") == b"recorded", "and they are whole")
+    r = find("Xenith Backup/Games/Xbox 360", "Another"); check(r["problem"] == 0 and not r["found"], "a game without any: nothing, and no error", r)
+
     # Checking games of one file, several files and folders.
     games = a.shared / "Xenith Backup/Games"; here = work / "games"; here.mkdir()
     names = {"Twin Disc.cue": b"FILE x", "Twin Disc.bin": random.randbytes(5_000_000), "é.bin": random.randbytes(70_000)}

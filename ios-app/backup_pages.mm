@@ -18,7 +18,7 @@ using xenith::Found;
 
 namespace {
 
-constexpr unsigned kBlue = 0x5AB6FF, kGreen = 0x8CFA1A, kOrange = 0xFF8A5B, kGrey = 0x9AA59C, kRed = 0xFF6B6B;
+constexpr unsigned kBlue = 0x5AB6FF, kGreen = 0x8CFA1A, kOrange = 0xFF8A5B, kGrey = 0x9AA59C, kRed = 0xFF6B6B, kPurple = 0xC58BFF;
 
 NSString* PlaceName(const xenith::BackupPlace& place) {
   const xenith::Drive* drive = xenith::DriveNamed(place.drive);
@@ -103,7 +103,7 @@ RoomCard* Switch(NSString* symbol, unsigned color, NSString* title, NSString* li
   const BackupSettings settings = xenith::AutomaticBackup();
   const BackupState state = xenith::StateOfBackup();
   _shape = [self shapeOf:state];
-  [self text:@"Copies new games and changed saves to a folder on your network drive. It works while Xenith is open and you are not playing. In the background "
+  [self text:@"Copies new games, changed saves and recorded shaders to a folder on your network drive. It works while Xenith is open and you are not playing. In the background "
              @"iOS gives it time only now and then, often at night, so open Xenith once in a while."];
   NSString* place = PlaceName(settings.place);
   NSMutableArray<RoomCard*>* first = [NSMutableArray array];
@@ -146,6 +146,7 @@ RoomCard* Switch(NSString* symbol, unsigned color, NSString* title, NSString* li
   [self cards:@[
     Switch(@"opticaldisc.fill", kBlue, @"Games", @"Every game on this device that is not on the drive yet", settings.games, ^{ [weakSelf set:^(BackupSettings& all) { all.games = !all.games; }]; }),
     Switch(@"doc.on.doc.fill", kGreen, @"Saves", @"One file with a date for each game, made when its saves have changed", settings.saves, ^{ [weakSelf set:^(BackupSettings& all) { all.saves = !all.saves; }]; }),
+    Switch(@"sparkles", kPurple, @"Shaders", @"What each game has recorded, so that it runs smoothly from the start when you get it again", settings.shaders, ^{ [weakSelf set:^(BackupSettings& all) { all.shaders = !all.shaders; }]; }),
   ]];
   if (settings.saves) {
     static const int kKeep[] = {3, 5, 10, 20};
@@ -363,7 +364,7 @@ RoomCard* Switch(NSString* symbol, unsigned color, NSString* title, NSString* li
       static NSString* const kSymbols[] = {@"questionmark", @"checkmark", @"xmark", @"exclamationmark.triangle.fill", @"wifi.slash"};
       const unsigned colors[] = {kBlue, kGreen, kRed, kOrange, kGrey};
       const size_t is = size_t(one.found);
-      NSString* line = one.saves ? [NSString stringWithFormat:@"Saves from %@", DateText(one.when)] : one.place;
+      NSString* line = one.saves ? [NSString stringWithFormat:one.shaders ? @"Shaders from %@" : @"Saves from %@", DateText(one.when)] : one.place;
       if (is >= size_t(Found::Missing) && one.detail.length) {
         line = one.detail;
       }
@@ -388,7 +389,8 @@ RoomCard* Switch(NSString* symbol, unsigned color, NSString* title, NSString* li
   group(@"Not Reachable", [](const CheckedBackup& one) { return one.found == Found::Unreachable; });
   group(@"Not Checked Yet", [](const CheckedBackup& one) { return one.found == Found::Unknown; });
   group(@"Games", [](const CheckedBackup& one) { return one.found == Found::Fine && !one.saves; });
-  group(@"Saves", [](const CheckedBackup& one) { return one.found == Found::Fine && one.saves; });
+  group(@"Saves", [](const CheckedBackup& one) { return one.found == Found::Fine && one.saves && !one.shaders; });
+  group(@"Shaders", [](const CheckedBackup& one) { return one.found == Found::Fine && one.shaders; });
 }
 @end
 

@@ -145,7 +145,7 @@ void PlanFile(Plan& plan, const std::vector<Game>& games, const fs::path& folder
   }
   const std::string extension = Lower(path.extension().string());
   if (extension == ".7z" || extension == ".zip" || extension == ".rar") {
-    plan.notes.push_back(name + " is a compressed archive. Unpack it first, then import the .iso in it.");
+    plan.notes.push_back(name + " is a compressed archive.");
   } else {
     plan.notes.push_back(name + " is not an Xbox 360 disc image.");
   }

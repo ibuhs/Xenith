@@ -5,6 +5,7 @@
 //
 //   <folder>/Games/<Console>/...
 //   <folder>/Saves/<Console>/<Title>/2026-12-24 17.40.12.zip
+//   <folder>/Shaders/<Console>/<Title>/2026-12-24 17.40.12.zip
 //   <folder>/Xenith Lists/<device> <number>.json
 //
 // Nothing on a drive is ever written over, and only a file that is in this phone's own list, with the contents it was
@@ -114,7 +115,11 @@ struct SaveSource {
   std::string unit, title, console;
   std::function<std::string()> print;  // of the saves as they are now, empty when there are none
   std::function<std::string(const std::filesystem::path&)> pack;  // what went wrong, or empty
+  std::string top = "Saves";  // the folder: shaders have one of their own
 };
+// The archives with a game's shaders are kept as those with its saves are. Their unit: "shaders:<game>".
+inline constexpr const char* kShadersUnit = "shaders:";
+inline bool IsShaders(const KeptSave& save) { return save.unit.starts_with(kShadersUnit); }
 
 // Whether these saves are not on the drive yet, or an archive was left half done or is one too many. Asks no drive.
 bool SaveIsDue(const SaveBook& book, const BackupPlace& place, const SaveSource& source, const std::string& print, size_t keep);
@@ -163,6 +168,10 @@ struct SavedGame {
   std::vector<SavedVersion> versions;  // newest first
 };
 DriveResult ListSaves(const SaveBook& book, DriveLine& line, const BackupPlace& place, NSArray<NSDictionary*>* lists, std::vector<SavedGame>& games);
+// The newest shaders of a game, looked for in the Shaders folder beside or above each of `near` (paths of the game's own
+// files, or folders), as every device sent them, at most three.
+DriveResult ListShaders(const SaveBook& book, DriveLine& line, const std::vector<std::string>& near, const std::string& console, const std::string& title,
+                        std::vector<SavedVersion>& versions);
 // Copies one to `target` and checks it.
 DriveResult FetchSave(DriveLine& line, const SavedVersion& version, const std::filesystem::path& target);
 

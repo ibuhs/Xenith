@@ -29,6 +29,8 @@ void OpenEmulators();
 const std::vector<Emulator>& Emulators();
 // Where the emulator keeps what the player sees in Files, saves included.
 std::filesystem::path EmulatorFolder(const Emulator& emulator);
+// Where it keeps the rest, such as the shaders it recorded.
+std::filesystem::path EmulatorLibrary(const Emulator& emulator);
 
 inline bool IsEmulated(const Game& game) { return !game.emulator.empty(); }
 // The emulators' games that are not also a native port. The addresses stay valid.

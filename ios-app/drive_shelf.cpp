@@ -1,5 +1,7 @@
 #include "drive_shelf.h"
 
+#include "unpack/unpack.h"
+
 #include <algorithm>
 #include <map>
 #include <set>
@@ -40,15 +42,15 @@ std::string ConsoleOfEnding(const std::string& ending) {
 
 // Endings several consoles share: the folder decides.
 bool Shared(const std::string& ending) {
-  static const std::set<std::string, std::less<>> kShared = {"iso", "chd", "cue", "m3u", "ccd", "bin", "rvz", "gcz", "ciso", "wia", "zip", "7z"};
+  static const std::set<std::string, std::less<>> kShared = {"iso", "chd", "cue", "m3u", "ccd", "bin", "rvz", "gcz", "ciso", "wia", "zip"};
   return kShared.contains(ending);
 }
 
 // Which endings a console's folder is believed for: a .iso among NES games is not a NES game.
 bool Fits(const std::string& console, const std::string& ending) {
   static const std::set<std::string, std::less<>> kDiscs = {"ps1", "ps2", "psp", "saturn", "dc", "pce", "gamecube", "wii", "xbox", "xbox360", "md", "dos"};
-  if (ending == "zip" || ending == "7z") {
-    return !kDiscs.contains(console) || console == "md" || console == "pce" || console == "dos";
+  if (ending == "zip") {  // stands for all archives
+    return !console.empty();  // unpacked on the phone when its emulator does not take it packed
   }
   if (ending == "rvz" || ending == "gcz" || ending == "ciso" || ending == "wia") {
     return console == "gamecube" || console == "wii";
@@ -196,8 +198,13 @@ std::vector<ShelfItem> GamesInFolder(const std::string& folder, const std::vecto
   std::vector<ShelfItem> games;
   std::map<std::string, uint64_t> parts;  // a sheet's name to the size of what belongs to it
   std::map<std::string, size_t> heads;
+  std::vector<std::string> names;
   for (const ShelfFile& file : files) {
-    const std::string ending = Ending(file.name), stem = Small(Stem(file.name));
+    names.push_back(file.name);
+  }
+  for (const ShelfFile& file : files) {
+    const bool packed = !file.name.empty() && IsArchiveName(file.name);
+    const std::string ending = packed ? "zip" : Ending(file.name), stem = Small(Stem(file.name));
     if (file.name.empty() || file.name[0] == '.' || ending.empty()) {
       continue;
     }
@@ -225,8 +232,8 @@ std::vector<ShelfItem> GamesInFolder(const std::string& folder, const std::vecto
       if (!Shared(ending)) {
         continue;
       }
-      const bool archive = ending == "zip" || ending == "7z";
-      if (!console.empty() && Fits(console, ending) && !(archive && file.size > 300'000'000)) {
+      const bool archive = ending == "zip";
+      if (!console.empty() && Fits(console, ending)) {
         own = console;
       } else if (archive || ending == "bin" || !console.empty()) {
         continue;  // anything at all may be in there
@@ -234,10 +241,21 @@ std::vector<ShelfItem> GamesInFolder(const std::string& folder, const std::vecto
         own = file.size > 1'500'000'000 ? "wii" : "gamecube";  // a GameCube disc holds 1.46 GB
       }
     }
+    uint64_t size = file.size;
+    if (packed) {
+      const ArchiveSet set = PartsOf(file.name, names);
+      if (FaceOf(set) != file.name) {
+        continue;  // its first part stands for it
+      }
+      size = 0;
+      for (const ShelfFile& part : files) {
+        size += std::ranges::contains(set.parts, part.name) ? part.size : 0;
+      }
+    }
     if (list || sheet) {
       heads[(list ? "m3u " : "cue ") + stem] = games.size();
     }
-    games.push_back({folder.empty() ? file.name : folder + "/" + file.name, file.size, own, TitleOfFile(file.name)});
+    games.push_back({folder.empty() ? file.name : folder + "/" + file.name, size, own, TitleOfFile(packed ? ArchiveTitle(file.name) + ".zip" : file.name)});
   }
   for (const auto& [name, size] : parts) {
     if (const auto at = heads.find(name); at != heads.end()) {

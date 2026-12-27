@@ -123,10 +123,10 @@ list(APPEND bundled "${XENITH_NETWORK}/libsmb2.dylib")
 # The runtime has its own operator new and delete. The system's C++ library only uses them too when
 # the main program defines them; a port gets that from the game's code in it, this app has none.
 add_executable(xenith MACOSX_BUNDLE main.mm host.mm library.mm app_page.mm added_apps.mm play_time.mm page.mm settings.mm storage.mm dialogs.mm
-  linked_folder.mm save_backup.mm controller_input.mm catalog.mm switch_games.mm emulators.mm jit_room.cpp outside_jit.mm importer.cpp game_files.cpp save_archive.cpp save_sets.cpp save_history.mm sync_rules.cpp cloud_sync.mm
+  linked_folder.mm save_backup.mm controller_input.mm catalog.mm switch_games.mm switch_pad.mm emulators.mm jit_room.cpp outside_jit.mm importer.cpp game_files.cpp save_archive.cpp save_sets.cpp save_history.mm sync_rules.cpp shader_files.cpp cloud_sync.mm
   play_menu.mm controls_page.mm achievements.mm trophies.mm pads.cpp pad_rules.cpp
   statistics.mm performance.cpp collections.mm launch_requests.mm import_page.mm pad_skins.mm cover_search.mm
-  room.mm shelf_rules.cpp file_check.cpp net_drive.cpp remote_drive.cpp ftp_drive.cpp web_drive.mm game_status.mm game_facts.mm discover.mm store.mm free_games.mm drive_shelf.cpp health.mm downloads.mm drive_pages.mm continue_row.mm rows_view.mm consoles.mm welcome.mm backup_core.mm backup.mm backup_pages.mm sent_marks.mm
+  room.mm shelf_rules.cpp file_check.cpp unpack/unpack.cpp unpack/unpack_zip.cpp unpack/unpack_rar.cpp unpack/unpack_system.cpp unpack/rar_decoder.cpp unpack/rar_ppmd.cpp archives.mm net_drive.cpp remote_drive.cpp ftp_drive.cpp web_drive.mm game_status.mm game_facts.mm discover.mm store.mm free_games.mm drive_shelf.cpp health.mm downloads.mm drive_pages.mm continue_row.mm rows_view.mm consoles.mm welcome.mm backup_core.mm backup.mm backup_pages.mm sent_marks.mm
   tab_order.mm year_review.mm arrivals.mm web_door.mm phone_link.mm transfer_pages.mm theme.mm clip_editor.mm recap.mm jit_page.mm widget_feed.mm gallery.mm gallery_store.cpp capture.mm tv_mode.mm play_overlay.mm
   ../emulators/retro/skins.mm ../emulators/retro/cover_index.mm)
 if (XENITH_EMULATORS_ONLY)
@@ -149,7 +149,7 @@ endif ()
 target_link_libraries(xenith PRIVATE ${linked} "-framework Foundation" "-framework UIKit"
   "-framework CoreGraphics" "-framework QuartzCore" "-framework GameController" "-framework UniformTypeIdentifiers" "-framework PhotosUI" "-framework CoreSpotlight" "-framework Intents" "-framework CoreMotion" "-framework Network" "-framework Security"
   "-framework BackgroundTasks" "-framework ReplayKit" "-framework AVFoundation" "-framework AVKit" "-framework Photos"
-  "-framework ImageIO" "-framework CoreImage" "-framework CoreMedia" "-framework CoreVideo" "${XENITH_NETWORK}/libsmb2.dylib" z)
+  "-framework ImageIO" "-framework CoreImage" "-framework CoreMedia" "-framework CoreVideo" "${XENITH_NETWORK}/libsmb2.dylib" z archive)
 
 if (NOT XENITH_EMULATORS_ONLY)
 add_library(xenith_remoteio SHARED remoteio.mm)
@@ -221,6 +221,10 @@ add_custom_target(xenith_bundle ALL
   ${copy_switch}
   VERBATIM)
 add_dependencies(xenith_bundle xenith)
+add_custom_command(TARGET xenith_bundle POST_BUILD
+  COMMAND xcrun ibtool --target-device iphone --target-device ipad --minimum-deployment-target "${CMAKE_OSX_DEPLOYMENT_TARGET}"
+          --compile "$<TARGET_BUNDLE_DIR:xenith>/Launch.storyboardc" "${CMAKE_CURRENT_SOURCE_DIR}/Launch.storyboard"
+  VERBATIM)
 if (xenith_icon_info)
   add_custom_command(TARGET xenith_bundle POST_BUILD
     COMMAND xcrun actool --compile "$<TARGET_BUNDLE_DIR:xenith>"

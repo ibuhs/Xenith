@@ -1,9 +1,12 @@
 #import "drive_pages.h"
 
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <set>
 
+#include "unpack/unpack.h"
+#import "archives.h"
 #import "backup.h"
 #import "backup_pages.h"
 #import "controller_input.h"
@@ -30,14 +33,44 @@ bool Playable(const RemoteFile& file) {
   static const std::set<std::string> kEndings = {
       ".iso", ".zar", ".chd", ".cso", ".pbp", ".rvz", ".wbfs", ".gcm", ".gcz", ".ciso", ".wia", ".wad", ".nsp", ".xci", ".nca", ".wua", ".wud", ".wux",
       ".vpk", ".cue", ".m3u", ".ccd", ".gdi", ".nes", ".sfc", ".smc", ".gb", ".gbc", ".gba", ".nds", ".3ds", ".cci", ".cxi", ".3dsx", ".md", ".gen",
-      ".smd", ".sms", ".sg", ".gg", ".pce", ".sgx", ".bin", ".zip", ".7z"};
+      ".smd", ".sms", ".sg", ".gg", ".pce", ".sgx", ".bin"};
   std::string ending = fs::path(file.name).extension().string();
   std::ranges::transform(ending, ending.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-  return kEndings.contains(ending);
+  return kEndings.contains(ending) || xenith::IsArchiveName(file.name);
 }
-bool Archive(const RemoteFile& file) {
-  const std::string name = file.name;
-  return (name.ends_with(".7z") || name.ends_with(".zip") || name.ends_with(".rar")) && file.size > 300'000'000;
+
+// Of an archive in several parts only the one that stands for it stays in the list, with the size of all.
+void JoinParts(std::vector<RemoteFile>& files, std::map<std::string, size_t>& parts) {
+  std::vector<std::string> names;
+  std::map<std::string, uint64_t> sizes;
+  for (const RemoteFile& file : files) {
+    if (!file.folder) {
+      names.push_back(file.name);
+      sizes[file.name] = file.size;
+    }
+  }
+  parts.clear();
+  std::set<std::string> others;
+  for (RemoteFile& file : files) {
+    if (file.folder || !xenith::IsArchiveName(file.name) || others.contains(file.name)) {
+      continue;
+    }
+    const xenith::ArchiveSet set = xenith::PartsOf(file.name, names);
+    if (set.parts.size() < 2) {
+      continue;
+    }
+    const std::string face = xenith::FaceOf(set);
+    uint64_t size = 0;
+    for (const std::string& part : set.parts) {
+      size += sizes[part];
+      if (part != face) {
+        others.insert(part);
+      }
+    }
+    parts[face] = set.parts.size();
+    std::ranges::find(files, face, &RemoteFile::name)->size = size;
+  }
+  std::erase_if(files, [&](const RemoteFile& file) { return !file.folder && others.contains(file.name); });
 }
 
 NSString* DateText(uint64_t when) {
@@ -98,6 +131,7 @@ dispatch_queue_t Worker() {
   std::string _share, _folder;
   std::vector<std::string> _shares;  // while no share is chosen
   std::vector<RemoteFile> _files;
+  std::map<std::string, size_t> _parts;  // of the archives that have several
   NSString* _problem;
   BOOL _loading, _refused;
   UITableView* _list;
@@ -248,6 +282,7 @@ dispatch_queue_t Worker() {
         }
         page->_shares = shares;
         page->_files = files;
+        JoinParts(page->_files, page->_parts);
         std::erase_if(page->_files, [choosing = page->_chosen != nil](const RemoteFile& file) { return !file.folder && (choosing || !Playable(file)); });
         [page show];
       }
@@ -256,7 +291,7 @@ dispatch_queue_t Worker() {
 }
 
 - (NSInteger)playable {
-  return std::ranges::count_if(_files, [](const RemoteFile& file) { return !file.folder && !Archive(file); });
+  return std::ranges::count_if(_files, [](const RemoteFile& file) { return !file.folder; });
 }
 
 - (void)show {
@@ -346,10 +381,12 @@ dispatch_queue_t Worker() {
   std::vector<RemoteFile> wanted;
   const bool sheets = std::ranges::any_of(_files, [](const RemoteFile& file) { return file.name.ends_with(".cue") || file.name.ends_with(".gdi"); });
   uint64_t size = 0;
+  bool packed = false;
   for (const RemoteFile& file : _files) {
-    if (!file.folder && !Archive(file) && !(sheets && file.name.ends_with(".bin")) && ![self isQueued:file]) {
+    if (!file.folder && !(sheets && file.name.ends_with(".bin")) && ![self isQueued:file]) {
       wanted.push_back(file);
       size += file.size;
+      packed = packed || xenith::WillBeUnpacked(file.name, file.size);
     }
   }
   if (wanted.empty()) {
@@ -357,7 +394,7 @@ dispatch_queue_t Worker() {
     return;
   }
   Ask(self, wanted.size() == 1 ? @"Copy this game?" : [NSString stringWithFormat:@"Copy these %zu games?", wanted.size()],
-      [NSString stringWithFormat:@"They take %@ on this phone.", ByteText(size)], @"Copy", @"Cancel", false, ^{
+      [NSString stringWithFormat:packed ? @"They are %@ to copy. The archives among them are unpacked here and take more room then." : @"They take %@ on this phone.", ByteText(size)], @"Copy", @"Cancel", false, ^{
         for (const RemoteFile& file : wanted) {
           xenith::AddDownload(self->_drive, self->_share, [self pathOf:file], file.size);
         }
@@ -377,16 +414,15 @@ dispatch_queue_t Worker() {
     card = [[RoomCard alloc] initWithSymbol:@"externaldrive.fill" color:Hex(0xFF8A5B) title:Str(_shares[size_t(path.row)]) line:nil value:nil action:nothing];
   } else {
     const RemoteFile& file = _files[size_t(path.row)];
-    const bool queued = !file.folder && [self isQueued:file], archive = !file.folder && Archive(file);
+    const bool queued = !file.folder && [self isQueued:file], archive = !file.folder && (xenith::WillBeUnpacked(file.name, file.size) || _parts.contains(file.name));
+    NSString* size = _parts.contains(file.name) ? [NSString stringWithFormat:@"%zu parts  ·  %@", _parts[file.name], ByteText(file.size)] : ByteText(file.size);
     card = [[RoomCard alloc] initWithSymbol:file.folder ? @"folder.fill" : queued ? @"checkmark" : archive ? @"doc.zipper" : @"opticaldisc.fill"
-                                      color:Hex(file.folder ? 0xFFB937 : queued ? 0x8CFA1A : archive ? 0x7C877E : 0x5AB6FF) title:Str(file.name)
-                                       line:file.folder ? nil : archive ? [ByteText(file.size) stringByAppendingString:@"  ·  Unpack it on the drive first"]
-                                           : [NSString stringWithFormat:@"%@  ·  %@", ByteText(file.size), queued ? @"In your downloads" : DateText(file.changed)]
+                                      color:Hex(file.folder ? 0xFFB937 : queued ? 0x8CFA1A : 0x5AB6FF) title:Str(file.name)
+                                       line:file.folder ? nil : [NSString stringWithFormat:@"%@  ·  %@", size, queued ? @"In your downloads" : archive ? @"Unpacked on this phone" : DateText(file.changed)]
                                       value:nil action:nothing];
     card.plain = !file.folder;
     card.title.numberOfLines = 1;
     card.title.lineBreakMode = NSLineBreakByTruncatingMiddle;  // the region and disc are at the end of the name
-    card.alpha = archive ? 0.55 : 1;
   }
   card.chosen = ControllerInput.connected && path.row == _focus;
   [row show:card];
@@ -401,8 +437,6 @@ dispatch_queue_t Worker() {
   const RemoteFile file = _files[size_t(path.row)];
   if (file.folder) {
     [self presentViewController:[[[FolderPage alloc] initWithDrive:_drive share:_share folder:[self pathOf:file] chosen:_chosen] saying:self.hereText] animated:YES completion:nil];
-  } else if (Archive(file)) {
-    ShowText(self, @"Unpack it first", @"Games run from the disc image inside, for example an .iso file. Unpack the archive on the drive or a computer.");
   } else if ([self isQueued:file]) {
     [self presentViewController:[DownloadsPage new] animated:YES completion:nil];
   } else {

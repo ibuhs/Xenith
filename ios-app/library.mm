@@ -25,6 +25,7 @@
 #import "cover_search.h"
 #import "dialogs.h"
 #import "discover.h"
+#import "archives.h"
 #import "downloads.h"
 #import "drive_pages.h"
 #import "free_games.h"
@@ -38,6 +39,7 @@
 #import "play_time.h"
 #import "recap.h"
 #import "rows_view.h"
+#import "backup.h"
 #import "backup_pages.h"
 #import "gallery.h"
 #include "gallery_store.h"
@@ -630,7 +632,7 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
     _light = nil;
   }
   self.backgroundColor = what == xenith::Behind::Plain ? xenith::ThemeBase() : UIColor.blackColor;
-  if (what != xenith::Behind::Art) {  // the same for every game
+  if (what != xenith::Behind::Art && what != xenith::Behind::Picture) {  // the same for every game
     NSString* fixed = [NSString stringWithFormat:@"behind %d", int(what)];
     if (![_shown isEqualToString:fixed]) {
       _shown = fixed;
@@ -643,6 +645,27 @@ static NSArray* Shades(std::initializer_list<CGFloat> alphas) {
     return;
   }
   _shown = name;
+  if (what == xenith::Behind::Picture && game) {
+    __weak Backdrop* weakSelf = self;
+    const Game chosen = *game;  // its own: the list may be made again meanwhile
+    xenith::WholeLastPicture(game->id, ^(UIImage* picture) {
+      Backdrop* backdrop = weakSelf;
+      if (!backdrop || ![name isEqualToString:backdrop->_shown]) {
+        return;  // another game was selected meanwhile
+      }
+      if (picture) {
+        [backdrop fadeTo:picture focus:0.5];
+      } else {
+        [backdrop showArtOf:&chosen];
+      }
+    });
+    return;
+  }
+  [self showArtOf:game];
+}
+
+- (void)showArtOf:(const Game*)game {
+  NSString* name = _shown;
   bool wide = false;
   UIImage* image = game ? ArtOf(*game, wide) : nil;
   const CGFloat focus = game && wide ? game->art_focus : 0.5;
@@ -1170,6 +1193,10 @@ void AskToDeleteEmulated(UIViewController* from, const Game* game, void (^done)(
   NSInteger _focus;
   NSArray<NSLayoutConstraint*>* _beside;  // cover next to the text
   NSArray<NSLayoutConstraint*>* _above;   // cover over the text, on a narrow page
+  UIStackView* _backup;  // how the game's files and saves stand on the drive
+  std::optional<xenith::GameBackup> _savesBackup, _shadersBackup;
+  NSString* _backupShown;
+  BOOL _askingSaves, _askSavesAgain;
 }
 
 - (instancetype)initWithGame:(const Game&)game library:(LibraryController*)library {
@@ -1238,6 +1265,77 @@ void AskToDeleteEmulated(UIViewController* from, const Game* game, void (^done)(
     [close.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-14],
   ]];
   [self reload];
+  [self askSavesBackup];
+  NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
+  [center addObserver:self selector:@selector(showBackup) name:xenith::DownloadsChanged object:nil];
+  [center addObserver:self selector:@selector(askSavesBackup) name:xenith::BackupsChanged object:nil];
+}
+
+// The saves are read behind the page, one reading at a time.
+- (void)askSavesBackup {
+  if (!_game->app.empty() || !_game->setup.empty()) {
+    return;
+  }
+  if (_askingSaves) {
+    _askSavesAgain = YES;
+    return;
+  }
+  _askingSaves = YES;
+  _askSavesAgain = NO;
+  __weak DetailController* weakSelf = self;
+  xenith::SavesBackup(*_game, ^(std::optional<xenith::GameBackup> state) {
+    if (DetailController* page = weakSelf) {
+      page->_savesBackup = state;
+      xenith::ShadersBackup(*page->_game, ^(std::optional<xenith::GameBackup> shaders) {
+        if (DetailController* later = weakSelf) {
+          later->_askingSaves = NO;
+          later->_shadersBackup = shaders;
+          [later showBackup];
+          if (later->_askSavesAgain) {
+            [later askSavesBackup];
+          }
+        }
+      });
+    }
+  });
+}
+
+// Fills the section anew when what it says has changed; the rest of the page stays, and the controller's place in it.
+- (void)showBackup {
+  if (!_backup) {
+    return;
+  }
+  std::vector<xenith::GameBackup> states;
+  if (const auto files = xenith::FilesBackup(*_game)) {
+    states.push_back(*files);
+  }
+  if (_savesBackup) {
+    states.push_back(*_savesBackup);
+  }
+  if (_shadersBackup) {
+    states.push_back(*_shadersBackup);
+  }
+  NSMutableString* text = [NSMutableString string];
+  for (const xenith::GameBackup& one : states) {
+    [text appendFormat:@"%d|%@|%@\n", int(one.kind), one.title, one.line];
+  }
+  if (_backup.arrangedSubviews.count && [text isEqualToString:_backupShown]) {
+    return;
+  }
+  _backupShown = text;
+  for (UIView* view in _backup.arrangedSubviews) {
+    [view removeFromSuperview];
+  }
+  for (const xenith::GameBackup& one : states) {
+    using Kind = xenith::GameBackup::Kind;
+    UIView* row = [self rowWithSymbol:one.kind == Kind::Safe ? @"checkmark.icloud.fill" : one.kind == Kind::Busy ? @"arrow.clockwise.icloud"
+                                    : one.kind == Kind::Trouble ? @"exclamationmark.icloud.fill" : @"icloud.slash"
+                                color:one.kind == Kind::Safe ? style::Accent() : one.kind == Kind::Trouble ? UIColor.systemOrangeColor : style::Quiet()
+                                title:one.title line:one.line];
+    row.accessibilityIdentifier = @"GameBackup";
+    [_backup addArrangedSubview:row];
+  }
+  _backup.hidden = states.empty();
 }
 
 // The title wraps at the width it really has, which is only known now.
@@ -1274,6 +1372,7 @@ void AskToDeleteEmulated(UIViewController* from, const Game* game, void (^done)(
 
 - (void)reload {
   _actions = [NSMutableArray array];
+  _backup = nil;
   for (UIView* view in _rows.arrangedSubviews) {
     [view removeFromSuperview];
   }
@@ -1374,6 +1473,18 @@ void AskToDeleteEmulated(UIViewController* from, const Game* game, void (^done)(
     if (journal.note) {
       [_rows addArrangedSubview:[self rowWithSymbol:@"note.text" color:style::Accent() title:@"Your Note" line:journal.note]];
     }
+    [self gap];
+  }
+  if (game.app.empty()) {
+    _backup = [UIStackView new];
+    _backup.axis = UILayoutConstraintAxisVertical;
+    _backup.spacing = 8;
+    [_rows addArrangedSubview:_backup];
+    [self showBackup];
+    [_rows setCustomSpacing:10 afterView:_backup];
+    [self addButtons:@[ style::Button(@"Backups", @"externaldrive", false, ^{
+      [weakSelf presentViewController:[BackupPage new] animated:YES completion:nil];
+    }) ]];
     [self gap];
   }
   if (ofSwitch || emulated) {
@@ -2026,6 +2137,10 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
     if (library && !library->_next) {
       [library->_rows refreshCards];
       [library showAgain];
+      if (xenith::WhatIsBehind() == xenith::Behind::Picture) {
+        [library->_backdrop forget];
+        [library->_backdrop showGame:[library selectedGame]];
+      }
     }
   }];
   [center addObserverForName:xenith::EmulatorGamesChanged object:nil queue:nil usingBlock:^(NSNotification*) {
@@ -3742,8 +3857,72 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
 
 - (void)importURLs:(NSArray<NSURL*>*)urls { [self importURLs:urls quietly:nil]; }
 
+// Archives among what is imported are unpacked into `folder`, and what is in them takes their place. What was picked stays.
+- (NSArray<NSURL*>*)unpacked:(NSArray<NSURL*>*)urls into:(NSURL*)folder stop:(std::shared_ptr<std::atomic<bool>>)stop notes:(NSMutableArray<NSString*>*)notes {
+  NSMutableArray<NSURL*>* files = [NSMutableArray array];
+  NSMutableSet<NSString*>* done = [NSMutableSet set];
+  int number = 0;
+  for (NSURL* url in urls) {
+    const fs::path file = url.fileSystemRepresentation;
+    if ([done containsObject:url.path] || url.hasDirectoryPath || !xenith::IsArchiveName(file.filename().string())) {
+      if (![done containsObject:url.path]) {
+        [files addObject:url];
+      }
+      continue;
+    }
+    std::vector<std::string> names;  // of what was picked in the same folder
+    for (NSURL* other in urls) {
+      if (fs::path(other.fileSystemRepresentation).parent_path() == file.parent_path()) {
+        names.push_back(other.lastPathComponent.precomposedStringWithCanonicalMapping.UTF8String);
+      }
+    }
+    const xenith::ArchiveSet set = xenith::PartsOf(url.lastPathComponent.precomposedStringWithCanonicalMapping.UTF8String, names);
+    std::vector<fs::path> parts;
+    for (const std::string& name : set.parts) {
+      for (NSURL* other in urls) {
+        if (fs::path(other.fileSystemRepresentation).parent_path() == file.parent_path() &&
+            [other.lastPathComponent.precomposedStringWithCanonicalMapping isEqualToString:Str(name)]) {
+          [done addObject:other.path];
+          // Fetched first when it is in iCloud or another provider's storage.
+          [[NSFileCoordinator new] coordinateReadingItemAtURL:other options:0 error:nil byAccessor:^(NSURL*) {}];
+          parts.push_back(other.fileSystemRepresentation);
+          break;
+        }
+      }
+    }
+    if (!set.missing.empty()) {
+      [notes addObject:[NSString stringWithFormat:@"%@: %@ is missing. Pick all parts of the archive together.", url.lastPathComponent, Str(set.missing)]];
+      xenith::NoteImportProblem();
+      continue;
+    }
+    if (parts.size() == 1 && !xenith::HasToBeUnpacked(parts.front())) {
+      [files addObject:url];
+      continue;
+    }
+    NSString* title = [@"Unpacking " stringByAppendingString:Str(xenith::ArchiveTitle(url.lastPathComponent.UTF8String))];
+    LibraryController* library = self;
+    CFTimeInterval shown = 0;
+    const xenith::UnpackedGames games = xenith::UnpackGames(parts, fs::path(folder.fileSystemRepresentation) / std::to_string(++number), [&, library, title](uint64_t now, uint64_t whole) {
+      if (const CFTimeInterval time = CACurrentMediaTime(); time - shown > 0.1) {
+        shown = time;
+        NSString* its = title;
+        dispatch_async(dispatch_get_main_queue(), ^{ [library->_card showTitle:its done:now total:whole]; });
+      }
+      return !stop->load();
+    });
+    for (const fs::path& one : games.files) {
+      [files addObject:[NSURL fileURLWithPath:Str(one.string())]];
+    }
+    if (!games.result && games.result.problem != xenith::UnpackProblem::Stopped) {
+      [notes addObject:[NSString stringWithFormat:@"%@: %@", url.lastPathComponent, Str(games.result.text)]];
+      xenith::NoteImportProblem();
+    }
+  }
+  return files;
+}
+
 // `quietly`: a finished download. It tells its own page how it went, and the library stays where the player has it.
-- (void)importURLs:(NSArray<NSURL*>*)urls quietly:(xenith::ImportFinished)quietly {
+- (void)importURLs:(NSArray<NSURL*>*)picked quietly:(xenith::ImportFinished)quietly {
   if (_importing) {
     ShowText(self, @"Still importing", @"Wait until the current import has finished.");
     return;
@@ -3751,7 +3930,7 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
   _importing = YES;
   _stop = std::make_shared<std::atomic<bool>>(false);
   const auto stop = _stop;
-  [_card showTitle:urls.count == 1 ? [@"Importing " stringByAppendingString:urls.firstObject.lastPathComponent] : @"Importing" done:0 total:0];
+  [_card showTitle:picked.count == 1 ? [@"Importing " stringByAppendingString:picked.firstObject.lastPathComponent] : @"Importing" done:0 total:0];
   _card.hidden = NO;
   UIApplication* app = UIApplication.sharedApplication;
   app.idleTimerDisabled = YES;
@@ -3766,11 +3945,14 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
     __block BOOL taken = NO;                                       // an emulator took one
     // A disc can be several files: all may be read from the start, and those that name the others come first.
     NSMutableArray<NSURL*>* opened = [NSMutableArray array];
-    for (NSURL* url in urls) {
+    for (NSURL* url in picked) {
       if ([url startAccessingSecurityScopedResource]) {
         [opened addObject:url];
       }
     }
+    // Inside Documents, so that the importer moves what was unpacked; OpenDownloads clears one that was left behind.
+    NSURL* const unpacking = [NSURL fileURLWithPath:Str((own / "Downloads" / NSUUID.UUID.UUIDString.UTF8String).string()) isDirectory:YES];
+    NSArray<NSURL*>* const urls = [self unpacked:picked into:unpacking stop:stop notes:notes];
     NSArray<NSString*>* const naming = @[ @"m3u", @"cue", @"ccd" ];
     NSArray<NSURL*>* const ordered = [urls sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(NSURL* a, NSURL* b) {
       return [@([naming indexOfObject:a.pathExtension.lowercaseString]) compare:@([naming indexOfObject:b.pathExtension.lowercaseString])];
@@ -3781,7 +3963,7 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
       }
       std::error_code gone;
       if (urls.count > 1 && !url.hasDirectoryPath && !fs::exists(url.fileSystemRepresentation, gone) &&
-          (quietly || fs::path(url.fileSystemRepresentation).parent_path() == own)) {
+          (quietly || fs::path(url.fileSystemRepresentation).parent_path() == own || [url.path hasPrefix:unpacking.path])) {
         continue;  // it came in with the disc it belongs to
       }
       NSError* problem = nil;
@@ -3814,6 +3996,9 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
               });
             });
             taken = taken || error.empty();
+            if (!error.empty()) {
+              xenith::NoteImportProblem();
+            }
             [emulated addObject:error.empty()
                 ? [NSString stringWithFormat:@"%@ was added to the %@ games, played by %@.", name, emulator->name, emulator->maker]
                 : [NSString stringWithFormat:@"%@: %@", name, Str(error)]];
@@ -3848,16 +4033,19 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
             [imported addObject:Str(step.game->title)];
           } else {
             [notes addObject:[NSString stringWithFormat:@"%@: %@", Str(step.game->title), Str(error)]];
+            xenith::NoteImportProblem();
           }
         }
       }];
       if (problem) {
         [notes addObject:[NSString stringWithFormat:@"%@ could not be read: %@", url.lastPathComponent, problem.localizedDescription]];
+        xenith::NoteImportProblem();
       }
     }
     for (NSURL* url in opened) {
       [url stopAccessingSecurityScopedResource];
     }
+    [NSFileManager.defaultManager removeItemAtURL:unpacking error:nil];  // what nothing had a use for
     dispatch_async(dispatch_get_main_queue(), ^{
       self->_importing = NO;
       self->_card.hidden = YES;
@@ -3913,6 +4101,12 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
         // The emulator reads its folder again in its own time; the new game is the one that was not there before.
         [self findNewSince:before files:[urls valueForKey:@"lastPathComponent"] games:games tries:12 then:^(std::vector<std::string> all) { quietly(all, text, worked); }];
         return;
+      }
+      // What came through the Files page: its shaders may be on a drive that Xenith knows.
+      for (const Game& game : xenith::Games()) {
+        if ([imported containsObject:Str(game.title)] || (fromSwitch && IsSwitch(game) && xenith::HasSwitchData(game))) {
+          xenith::FetchShaders(game.id, "", "", {}, ^(bool) {});
+        }
       }
       if (stop->load()) {
         [lines insertObject:@"The import was stopped. What had finished is kept." atIndex:0];
@@ -3981,6 +4175,12 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
     }
     [self refresh];
   }
+#if XENITH_PREVIEW
+  if (const NSUInteger fetch = [arguments indexOfObject:@"--fetchagain"]; fetch != NSNotFound && fetch + 1 < arguments.count) {  // a game from its drive
+    const std::string id = arguments[fetch + 1].UTF8String;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ xenith::Log(std::format("fetch again {}: {}", id, xenith::GetAgain(id))); });
+  }
+#endif
   if ([arguments containsObject:@"--bar"]) {  // the bar of a download, without one
     [_transfers setValue:@YES forKey:@"needed"];
     _transfers.alpha = 1;
@@ -4038,6 +4238,7 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
           : [name isEqualToString:@"downloads"] ? [DownloadsPage new]
           : [name isEqualToString:@"send"] ? [[SendPage alloc] initWithPlace:nil]
           : [name hasPrefix:@"smart:"] ? [[SmartPage alloc] initWithShelf:*SmartOf(name.UTF8String)]
+          : [name hasPrefix:@"game:"] ? [[DetailController alloc] initWithGame:*xenith::LibraryGame([name substringFromIndex:5].UTF8String) library:self]
           : [name hasPrefix:@"journal:"] ? [[JournalPage alloc] initWithGame:*EntryNamed([name substringFromIndex:8]) changed:^{ [self refresh]; }]
           : [name isEqualToString:@"statistics"] ? [StatisticsPage new]
           : [name hasPrefix:@"recap:"] ? [[RecapPage alloc] initWithGame:*xenith::LibraryGame([name substringFromIndex:6].UTF8String) play:nil]

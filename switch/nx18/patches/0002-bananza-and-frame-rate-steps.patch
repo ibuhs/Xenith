@@ -1,0 +1,344 @@
+diff --git a/dm/games/040074A01BF12000/README.md b/dm/games/040074A01BF12000/README.md
+index 04783a20..ce79bfeb 100644
+--- a/dm/games/040074A01BF12000/README.md
++++ b/dm/games/040074A01BF12000/README.md
+@@ -20,6 +20,7 @@ A Switch 2 game: update v458752 over the base game, SDK 20.5.19 built for the Sw
+   - Then one line of the probe's numbers: `probe of frame N held 8 s | failed | dropped | cut short (frame M): F frames; grace 30: A ms mean, B max; after it K: C ms mean; late L, D ms over; GPU probe R0x → R1x`. F counts every frame from its start (the countdown at 30, the grace, the rest); A and B are the game's own measure in the 30 grace frames (what the controller would have seen while the clocks rose), C its mean after the grace until the end; L the frames at interval 1 that missed their vsync and D the time they took over it (the game runs slow by that; a frame of 15 vsyncs or more spans what the gate did not see, a load, a stay in the background or frames the controller did not judge, and is not one, as it is at no interval in the summary's time); R0 and R1 the host's GPU probe at the start and the end against the session's fastest (the clock; `no newer` when no probe ran in between, every 2 s; absent with `DM_GPU_PROBE=0` or `DM_POWER_DETAIL=0`). `cut short`: the game stepped up during the countdown or fixed its own interval (a cutscene). A probe that ends on the frame that starts the next (the game steps up on a frame of 1 s or more, 2 s when the probe failed, across a stay in the background: the hold-off is over at once) has this line before the next probe's start; a failed one has no `the probe failed` line then.
+   - Every 3,600 frames a summary line: the probes' counts, then `time at interval 1 X s, 2 Y s, 3+ Z s` (frames across a load or a stay in the background are at neither) and `failed probes: N late frames, D ms over`. With `DM_FPS_CTL=game` it is `up to frame N (DM_FPS_CTL=game): time at interval 1 …` alone. `scripts/devlog.py` sums them on its frame rate row (time at 60 against 30, what failed probes cost, the probes' numbers by how they ended).
+ - **The probes' gate and early end (current, not yet run on a device; `DM_FPS_CTL_PROBE=0` turns them off for the A/B):** from the long run's analysis (NX18-X2.0 bananza-alldata-analysis.md, ranked fix 5): after a failed probe the next timed one waits while the measure at 30 is over 20.8 ms, and a probe whose frames after its grace run 4 of 8 over 18.3 ms (CPU-capped 19 ms frames, under the controller's own 20 ms step) is ended at once. The clock kick's and rescue's tries at 60 and the pause menu's light probe are as before. Lines `the probe waits (DM_FPS_CTL_PROBE …)` and `the probe is ended early (DM_FPS_CTL_PROBE …)`; the summary line ends with `probes ended early N, waits the gate held M`. Look for: fewer `failed probes: N late frames` in the summary lines, and whether the time at interval 1 drops in scenes that did hold 60 ([the rules](../../../docs/reference/frame-rate.md#a-frame-rate-controller-timed-by-clocks-that-follow-its-interval)).
++- **The warm step (2026-12-26):** the timed probes back to interval 1 are blocked while the governor counts the phone as pre-cooling, and it does so at every thermal state of 1 or more. The host's hold at a longer interval also stops the controller's own return from 3 to 2, so one heavy moment (the first island's load) left the game at 20.0 fps in play for as long as the phone was warm. At interval 3 with the probes blocked the host now hands interval 2's band after 1 s (2, 4, up to 32 s after steps that did not hold); it never asks for 60. `DM_FPS_CTL_WARM=0` turns it off. The log says who holds 20 fps: `interval 3 chosen by the controller … timed probes blocked: heat / Low Power Mode / pre-cooling / compile storm`, `interval 3 fixed by the game` (a cutscene) or `switched off by the game`. On the Mac: `DM_TEST_THERMAL=<0-3>` simulates the thermal state.
+ - **The GPU clock rescue (current, not yet run on a device):** stuck at 30 with the host's GPU probe at 2.3x or more of the session's fastest for 2 s (thermal state below 2, no Low Power Mode hold), the host reads the GPU time its dynamic resolution steers by 1.78 times as long for 3 s (`heat_gpu_stretch on`: the frames drawn smaller, about 0.75 a side if the cost follows the pixels), and lets the controller probe back to interval 1 at once (`hle_fctl.c` `dm_fctl_rescue`: its hold-off counted as spent), so the try back to 60 runs on lighter frames at the lowered clock, as the pause menu's did. The rescue's target is the controller's top rate (60 over its lowest interval), so a cutscene's fixed 20 fps is left alone. The same stretch is the heat ladder's 85% / 70% here ([the reference entry](../../../docs/reference/frame-rate.md#the-heat-ladders-resolution-rungs-and-the-clock-rescue-share-one-render-scale)). Lines: `[nvn] GPU clock rescue #N …: the GPU time its dynamic resolution reads ×1.78 for 3 s` and `probe back to interval 1 at frame … for the GPU clock rescue`.
+ - **GPU report times before 2026-11-17 (upstream `d6bb5894c`, [NVN2 timestamps are nanoseconds](../../../docs/reference/frame-rate.md#nvn2-timestamps-are-nanoseconds)):** until this port the host wrote this game's counter reports in the Switch's 614.4 MHz ticks, while NVN2 games read the raw field as nanoseconds, so any reader of the raw value (its dynamic resolution's GPU time, if read through `nn::gfx`'s NVN2 `GetDuration`) saw 0.6144 of the GPU time: earlier round logs' readings of its own dynamic resolution were made under that. The frame-rate controller reads its report through `nvnDeviceGetTimestampInNanoseconds`, which converted back, so its measure (and `hle_fctl.c`'s) is unchanged. The GPU time stretch's k values (85% ×1.38, 70% ×2.04, the rescue's ×1.78) were set under the old unit; the stretch itself is unit-independent, but whether those k values still move the resolution as far needs a recheck on the device.
+ - **The GPU time scale (current, not yet run on a device):** the profile's `gpu_time_scale 0.6144` has the host read every span inside a submission at 0.6144 of its length again, as before the port (the owner's choice after the round-3 run with true times: 60 fps 59% of the time against 83-93% before), with each submission's end where it was. The heat ladder's and the clock rescue's stretch multiply it (85% ×0.85 of the GPU time, 70% ×1.25, the rescue ×1.09). It reaches what reads report spans (its dynamic resolution); its frame-rate controller reads the frame's end time, which does not move, so the controller and the host's gate read the same either way. `DM_GPU_TIME_SCALE=1` in `Documents/env.txt` gives the true times (the A/B switch). Line: `[nvn] GPU time scale ×0.6144: …` once ([A GPU time scale for one game](../../../docs/reference/frame-rate.md#a-gpu-time-scale-for-one-game)).
+diff --git a/dm/games/040074A01BF12000/game.tsv b/dm/games/040074A01BF12000/game.tsv
+index d4b4fb33..28063387 100644
+--- a/dm/games/040074A01BF12000/game.tsv
++++ b/dm/games/040074A01BF12000/game.tsv
+@@ -97,6 +97,7 @@ preset	quality	DM_NVN_CUBE_ALT=0
+ # to its output rectangle instead (nvn_mtl.m up_bil_on): MetalFX took 0.6-1.4 ms a frame of GPU time on the iPhone 18 Pro Max, its RGBA16F output then drawn back into the game's R11G11B10F
+ # image; the stretch is that one draw (NX18-X2.0 bananza-alldata-analysis.md, ranked fix 2). A picture trade (owner: on the 6.9" screen resolution trades barely show): the 3D picture is
+ # softer, edges blurrier, no MetalFX sharpening; the UI is drawn after it at full size and stays sharp. Balanced and Battery Saver take it; Quality keeps MetalFX (its preset line below)
++display_cap	off
+ upscaler_bilinear	on
+ preset	quality	DM_NVN_UP_BILINEAR=0
+ # The GPU clock kick (hle_nvn.c clock_kick_tick): iOS holds the GPU near a third of its clock after a few minutes even at thermal 0-2, and only a moment of idle GPU (as the pause menu gives) lifts it. Once stuck, a present holds the game 120 ms. Run 13 (NX18-X2.0 gpu-clock-collapse.md): four kicks, then 59-60 fps to 13 min where earlier runs sat near 40. DM_CLOCK_KICK=0 turns it off for an A/B
+diff --git a/dm/games/README.md b/dm/games/README.md
+index 6ad061c5..61894737 100644
+--- a/dm/games/README.md
++++ b/dm/games/README.md
+@@ -720,6 +720,7 @@ One row per profile; the notes are each profile's `README.md`. A game marked **u
+ | `pass_lr_skip` | `off` (the default) or `<main build ID>:<start>-<end>,…` (up to 8 ranges of main offsets, start below end, both aligned, none overlapping; the main of one of the profile's `build` rows): the engine's bind wrappers. A render pass whose `nvnCommandBufferSetRenderTargets` call lies in one is named, on `DM_NVN_PASS_LR`'s ` site … from …`, by the first return address up the guest's frame chain outside them (at most 8 frames) and its caller, on that main build only; a diagnostic, no picture change (`hle_nvn.c` `site_pick`, [rendering.md](../../docs/reference/rendering.md#which-game-function-sets-each-passs-targets)). Pokémon Pokopia (its two KTGL layers), Fortune's Weave (its gxc wrappers) and Fast Fusion (its FrameBuffer and gfx binds) |
+ | `alloc_retry_lr`, `alloc_wait_lr` | `off` (the default) or `<main build ID>:<offset>,…` (up to 32 aligned main offsets, none twice and none in both keys; the main of one of the profile's `build` rows, the same for both): the return addresses of a game's allocator's retry sleeps, as the first return address up the guest's frame chain outside the SDK (a call through a wrapper that tail-branches to `SleepThread` is named by the wrapper's caller). `alloc_retry_lr`: such a sleep (100 µs to 10 ms) is a red line at most once a second, `[RED] heap full: …` with the retries, the site, the heap and the application pool; `alloc_wait_lr`: an allocator's sleeps on its own lock word, counted on the threads line only. A diagnostic, on unless `DM_ALLOC_RETRY_LOG=0`; on another main build, nothing and one red line (`hle_thread.c` `alloc_retry_note`, [memory.md](../../docs/reference/memory.md#a-full-heap-retried-in-silence)). Monster Hunter Rise, Xenoblade Chronicles 3, Pokémon Pokopia |
+ | `pass_alternate_sites` | `off` (the default) or `<main build ID>:<offset>,<offset>…` (up to 32, none twice; the main of one of the profile's `build` rows): passes whose `nvnCommandBufferSetRenderTargets` call site, or that call's caller, is one of these return addresses in `main` (as `DM_NVN_PASSDUMP` and `DM_NVN_GPUPROF` print a pass's ` site` and ` from`) are drawn every other frame as `pass_alternate`'s are, on that main build only, and only while `DM_NVN_PASS_ALT_LR=1`, which a preset sets (`preset battery DM_NVN_PASS_ALT_LR=1`; off in Balanced and Quality) (`hle_nvn.c` `nvn_pass_site_alt`, `nvn_mtl.m` `pa_site_drop`, [rendering.md](../../docs/reference/rendering.md#a-pass-drawn-every-other-frame)). Ocarina of Time names 25 call sites (bloom, depth of field, skin blur, blur pyramid, SSAO; its `game.tsv`), and no preset turns them on yet. Breath of the Wild has none yet: it binds through agl / sead wrappers its groups never call directly, so a pass dump (`DM_NVN_PASS_LR`) must first show which frame names them |
++| `display_cap` | `on` (the default) / `off`: whether a render target larger than the display is made at the display's size (`nvn_mtl.m` `nvn_display_cap_on`; `DM_NVN_DISPLAY_CAP=0` / `=1` overrides). `off` where a pass joins a target the cap takes and one it must leave alone (written as a storage image): the pass then draws into a corner of the larger one. Donkey Kong Bananza's title: the 2880x1620 colour stayed, its depth became 2560x1440, and the scene filled 89% of the picture |
+ | `upscaler_bilinear` | `on` / `off` (the default): where MetalFX would draw the game's own upscaler (`DM_UPSCALER=metalfx`, the iPhone's default), a bilinear stretch from its input rectangle to its output rectangle draws it instead, one render pass (`nvn_mtl.m` `up_bil_on`, `up_mfx_encode`); linear and square-rooted colour only, sRGB-encoded input keeps MetalFX. A picture trade: softer 3D picture, the UI drawn after it unchanged. `DM_NVN_UP_BILINEAR=0` turns it off (the Quality preset), `=1` on in any game. Donkey Kong Bananza: on |
+ | `upscaler_rcas` | `on` / `off` (the default): where MetalFX would draw the game's own upscaler (`DM_UPSCALER=metalfx`), a single bilinear + FSR1 RCAS sharpening pass draws it instead (`nvn_mtl.m` `up_rcas_on`, `up_mfx_encode`), saving MetalFX spatial-scaler GPU time while preserving edge sharpness. `DM_NVN_UP_RCAS=0` turns it off (the Quality preset), `=1` on in any game. Ocarina of Time, Mario Kart World and Star Fox: on |
+ | `clock_kick` | `off` (the default) or a hold in ms, 20 to 300: once the GPU clock is stuck low (the last two GPU probe readings 2.3x or more its fastest, the GPU at least 45% busy, the frame rate under 90% of the game's top rate for 2 s; no movie, critical heat, Low Power Mode or Battery Saver hold), the next present holds the game that long so the GPU idles and iOS raises its clock, as the pause menu does; then no sooner than 10 s after, doubling to 160 s while kicks fail (`hle_nvn.c` `clock_kick_tick`). `DM_CLOCK_KICK=<ms>` or `=0` overrides it. Donkey Kong Bananza: 120 |
+diff --git a/dm/games/game.py b/dm/games/game.py
+index 7d83b211..20734939 100644
+--- a/dm/games/game.py
++++ b/dm/games/game.py
+@@ -366,6 +366,8 @@ def header_one(g):
+         sys.exit(f'{g.id}: interval_floor must be off or <main build ID>:0x<offset>:<original word> of an ldp w, w, [xN, #imm]: {ifl}')
+     if ifm and ifm[1] not in {b['main'] for b in g.builds().values() if 'main' in b}:
+         sys.exit(f'{g.id}: interval_floor names main build {ifm[1]}, which no build row of the profile has')
++    dcp = g.get('display_cap', 'on')   # render targets larger than the display drawn at the display's size (nvn_mtl.m nvn_display_cap_on; DM_NVN_DISPLAY_CAP=0 / =1 overrides): on / off
++    if dcp not in ('on', 'off'): sys.exit(f'{g.id}: display_cap must be on or off: {dcp}')
+     ubl = g.get('upscaler_bilinear', 'off')   # the game's upscaler, where MetalFX would draw it, a bilinear stretch instead (nvn_mtl.m up_bil_on; DM_NVN_UP_BILINEAR=0 / =1 overrides): on / off
+     if ubl not in ('on', 'off'): sys.exit(f'{g.id}: upscaler_bilinear must be on or off: {ubl}')
+     urc = g.get('upscaler_rcas', 'off')   # the game's upscaler, where MetalFX would draw it, a bilinear + FSR1 RCAS sharpen pass instead (nvn_mtl.m up_rcas_on; DM_NVN_UP_RCAS=0 / =1 overrides): on / off
+@@ -525,6 +527,7 @@ def header_one(g):
+          f'#define DM_GAME_ALLOC_WAIT_N {len(alr["alloc_wait_lr"][1])}',   # 0: no allocator lock-word sleeps named
+          f'#define DM_GAME_ALLOC_WAIT {{{", ".join("%#x" % o for o in alr["alloc_wait_lr"][1]) or "0"}}}',
+          f'#define DM_GAME_ALLOC_LR_BUILD "{alr["alloc_retry_lr"][0] or alr["alloc_wait_lr"][0]}"',   # the main build they were found in
++         f'#define DM_GAME_DISPLAY_CAP {int(dcp == "on")}',
+          f'#define DM_GAME_UP_BILINEAR {int(ubl == "on")}',
+          f'#define DM_GAME_UP_RCAS {int(urc == "on")}',
+          f'#define DM_GAME_CLOCK_KICK {ckm}',   # 0: no GPU clock kick
+diff --git a/dm/gfx/nvn/hle_nvn.c b/dm/gfx/nvn/hle_nvn.c
+index ef64eadf..b47fde8d 100644
+--- a/dm/gfx/nvn/hle_nvn.c
++++ b/dm/gfx/nvn/hle_nvn.c
+@@ -3978,7 +3978,13 @@ double pres_shifted_ms(uint64_t n, double a, double b) { return ((a - mtl_presen
+ __attribute__((weak)) double dm_brightness_now(void) { return -1; }
+ __attribute__((weak)) void dm_perf_present(double iv_ms) { (void)iv_ms; }   // Default (unit tests); strong definition in the host's diag.c: always-on performance record perf.txt
+ uint64_t dm_nvn_sub_cpu_ns(void) { return atomic_load(&g_cum_sub_cpu_ns); }   // Cumulative CPU nanoseconds of submit (excluding present)
+-__attribute__((weak)) int dm_thermal_now(void) { return -1; }   // Default (Mac); overridden by iOS front_ios.m   // default (Mac); the strong definition in the iOS front end front_ios.m overrides it
++// Default (Mac): no thermal state (-1), or DM_TEST_THERMAL=<0-3>, the phone's state for a test of the rules that read it (hle_fctl.c); overridden by iOS front_ios.m
++__attribute__((weak)) int dm_thermal_now(void) {
++    static int v = -2;
++    if (v == -2) { const char *e = getenv("DM_TEST_THERMAL"); v = e && e[0] >= '0' && e[0] <= '3' && !e[1] ? e[0] - '0' : -1; if (v >= 0) LOG("[nvn] DM_TEST_THERMAL=%d: a thermal state for a test on the Mac", v); }
++    if (v >= 0 && &dm_thermal_level_line_) atomic_store_explicit(&dm_thermal_level_line_.v, v, memory_order_relaxed);
++    return v;
++}   // default (Mac); the strong definition in the iOS front end front_ios.m overrides it
+ __attribute__((weak)) int dm_low_power_now(void) { return 0; }
+ __attribute__((weak)) void dm_state_report(int domain, const char *label) { (void)domain; (void)label; }   // the host's state_report.m (StateReporting); nothing in the graphics tests   // Low Power Mode (iOS front_ios.m); off on the Mac
+ // The power state for the power detail line (nvn_power.h nvn_pd_power_text): battery level and charging state, Low Power Mode; → bit 1 when the battery is known, bit 2 Low Power Mode.
+diff --git a/dm/gfx/nvn/nvn_fctl.h b/dm/gfx/nvn/nvn_fctl.h
+index 8ef06abf..d50e9d3d 100644
+--- a/dm/gfx/nvn/nvn_fctl.h
++++ b/dm/gfx/nvn/nvn_fctl.h
+@@ -33,6 +33,11 @@
+ //  - the early end: in an ordinary timed probe after its grace (not a light one, not a rescue's, not under the pin), FCTL_CUT_N of the last FCTL_CUT_W frames whose own measure is
+ //    over 1 + FSTEP_LATE vsyncs (18.3 ms: late at 60) end it: every frame is handed interval 2's band until the controller steps up (FCTL_UP_N frames), a failed probe as any
+ //    other (its hold-off doubled, its start's measure kept for the gate and the light rule). cuts counts them, gated the hold-offs the gate kept waiting
++// The warm step (nvn_fctl.warm_ok, the caller's; DM_FPS_CTL_WARM=0 turns it off). may_probe is 0 on any phone at thermal state 1 or more (the governor calls that pre-cooling), and the band
++// this rule hands at interval 3 also stops the game's own return to 2, which it would take by itself. So a load that stepped the game to 3 left it at 20 fps for as long as the phone was
++// warm (Donkey Kong Bananza on an iPhone, 2026-12-26: 20.0 fps for 55 s at thermal state 1, GPU 28% busy; it had held 30.0 at state 2 before). At interval 3 with the timed probes
++// blocked, interval 2's band is handed after a wait (1 s, doubled after each step that did not hold 8 s, 32 s at most) until the controller comes down to 2; its first
++// FSTEP_GRACE frames there are judged at most at 2's band. It never brings interval 1: 30 fps is the most it asks of a warm phone.
+ #pragma once
+ #include "nvn_fstep.h"
+ 
+@@ -44,7 +49,7 @@
+ #define FCTL_CUT_N 4        // late frames (over 1 + FSTEP_LATE by the game's own measure) among the last FCTL_CUT_W after a probe's grace that end it early
+ #define FCTL_CUT_W 8
+ 
+-enum { FCTL_EV_NONE, FCTL_EV_PROBE, FCTL_EV_DOWN, FCTL_EV_HELD, FCTL_EV_FAILED, FCTL_EV_ABORTED, FCTL_EV_UP, FCTL_EV_GATED, FCTL_EV_CUT };   // what a call did (nvn_fctl.ev), for the log;
++enum { FCTL_EV_NONE, FCTL_EV_PROBE, FCTL_EV_DOWN, FCTL_EV_HELD, FCTL_EV_FAILED, FCTL_EV_ABORTED, FCTL_EV_UP, FCTL_EV_GATED, FCTL_EV_CUT, FCTL_EV_WARM, FCTL_EV_WARM_DOWN, FCTL_EV_WARM_FAILED };   // what a call did (nvn_fctl.ev), for the log;
+ // a probe ends HELD, FAILED, ABORTED or UP (nvn_fctl_obs); GATED (the gate kept a timed probe waiting) and CUT (the early end began) are events within a wait or a probe
+ 
+ typedef struct {
+@@ -61,6 +66,9 @@ typedef struct {
+     double gate; int rescue;      // the caller's: DM_FPS_CTL_PROBE's gate in vsyncs (0: its two rules off); 1 at a call whose probe is a GPU clock rescue's or kick's
+     int presc, cut, cbits, gwait; // the probe in progress (or its run at interval 1) is a rescue's; frames the early end has handed interval 2's band (0: none); the late frames
+                                   // after the grace, a bit a frame (the last FCTL_CUT_W); the gate keeps the hold-off that ended waiting
++    int warm_ok, warm, wgrace, wprobed;   // the warm step: the caller's (1 = allowed); frames it has run at interval 3 (0 = none); frames left of its grace at 2; 1 = at 2 by it, not held 8 s yet
++    double whold, wsince, wrun;   // vsyncs it waits for; at interval 3 since the step up (or since a step the game did not follow); at interval 2 since it came down
++    uint64_t warms, wfailed;      // warm steps that brought interval 2; those that did not hold
+     uint64_t cuts, gated;         // probes the early end stepped back; hold-offs the gate kept waiting
+ } nvn_fctl;
+ 
+@@ -72,9 +80,11 @@ static inline double nvn_fctl_at(int n, double margin) { return n - 0.5 - margin
+ static inline double nvn_fctl_next(nvn_fctl *s, int itv, int imin, int imax, double margin, double m, double shown, int may_probe) {
+     s->ev = FCTL_EV_NONE;
+     if (!s->hold) s->hold = FSTEP_HOLD0;
+-    if (shown >= FSTEP_DEBT_MAX) { s->hold = FSTEP_HOLD0; s->pfail = 0; }   // a load or a stay in the background: another scene
++    if (!s->whold) s->whold = FSTEP_HOLD0;
++    if (shown >= FSTEP_DEBT_MAX) { s->hold = s->whold = FSTEP_HOLD0; s->pfail = 0; }   // a load or a stay in the background: another scene
+     if (imin != 1 || imax < 2 || itv < imin || itv > imax) {   // the game holds an interval itself (a cutscene's 3): no choice of the controller's to judge
+         s->itv = itv; s->probe = s->grace = s->light = s->probed = 0; s->since = s->run = 0; s->n = 0; s->cut = s->cbits = s->gwait = 0;
++        s->warm = s->wgrace = s->wprobed = 0; s->wsince = 0;
+         return m;
+     }
+     if (s->itv && itv > s->itv) {   // the controller stepped up at its last call, by its own rule
+@@ -84,12 +94,19 @@ static inline double nvn_fctl_next(nvn_fctl *s, int itv, int imin, int imax, dou
+             if (!s->plight) s->pfail = s->pmean;
+         }
+         s->probed = s->probe = s->grace = s->light = 0; s->since = 0; s->n = 0; s->cut = s->cbits = s->gwait = 0;
++        if (itv > 2) {
++            if (s->wprobed) { s->wfailed++; s->whold = 2 * s->whold < FSTEP_PHOLD_MAX ? 2 * s->whold : FSTEP_PHOLD_MAX; s->ev = FCTL_EV_WARM_FAILED; }
++            s->warm = s->wgrace = s->wprobed = 0; s->wsince = 0;
++        }
++    } else if (itv == 2 && s->itv > 2 && s->warm) {   // the warm step brought interval 2
++        s->warm = 0; s->wgrace = FSTEP_GRACE; s->wprobed = 1; s->wrun = 0; s->warms++; s->ev = FCTL_EV_WARM_DOWN; s->since = 0; s->n = 0;
+     } else if (itv == 1 && s->itv > 1) {   // it came down
+         s->run = 0;
+         if (s->probe) { s->probe = 0; s->grace = FSTEP_GRACE; s->probed = 1; s->downs++; s->ev = FCTL_EV_DOWN; s->cut = s->cbits = 0; }
+     }
+     s->itv = itv;
+     if (itv == 1) {
++        s->warm = s->wgrace = s->wprobed = 0; s->wsince = 0;
+         s->run += shown;
+         if (s->run >= FSTEP_HOLD_MAX && (s->probed || s->hold > FSTEP_HOLD0 || s->pfail)) {   // interval 1 held: what failed is forgotten
+             if (s->probed) { s->held++; s->ev = FCTL_EV_HELD; }
+@@ -135,6 +152,15 @@ static inline double nvn_fctl_next(nvn_fctl *s, int itv, int imin, int imax, dou
+         return nvn_fctl_at(1, margin);
+     }
+     const double vh = nvn_fctl_at(itv, margin);
++    if (itv > 2) {
++        s->wsince += shown;
++        if (s->warm && ++s->warm > FCTL_PROBE_MAX) { s->warm = 0; s->wsince = 0; }   // held by the game: wait again
++        if (!s->warm && s->warm_ok && !may_probe && s->wsince >= s->whold) { s->warm = 1; s->ev = FCTL_EV_WARM; }
++        if (s->warm) return nvn_fctl_at(2, margin);
++    } else {
++        if (s->wprobed && (s->wrun += shown) >= FSTEP_HOLD_MAX) { s->wprobed = 0; s->whold = FSTEP_HOLD0; }
++        if (s->wgrace > 0) { s->wgrace--; if (m > vh) return vh; }
++    }
+     if (m >= vh) return m;   // in its own band, or a step up the game's rule takes
+     s->kept += m + margin < itv - 1;   // a frame that would have moved the controller's countdown
+     return vh;
+@@ -146,7 +172,8 @@ static inline int nvn_fctl_same(const nvn_fctl *a, const nvn_fctl *b) {
+         && a->probed == b->probed && a->plight == b->plight && a->mean == b->mean && a->pmean == b->pmean && a->pfail == b->pfail && a->n == b->n && a->ev == b->ev
+         && a->probes == b->probes && a->lights == b->lights && a->downs == b->downs && a->held == b->held && a->failed == b->failed && a->aborted == b->aborted
+         && a->kept == b->kept && a->graced == b->graced && a->pin == b->pin && a->pin_run == b->pin_run && a->pinned == b->pinned && a->pin_steps == b->pin_steps
+-        && a->gate == b->gate && a->rescue == b->rescue && a->presc == b->presc && a->cut == b->cut && a->cbits == b->cbits && a->gwait == b->gwait && a->cuts == b->cuts && a->gated == b->gated;
++        && a->gate == b->gate && a->rescue == b->rescue && a->presc == b->presc && a->cut == b->cut && a->cbits == b->cbits && a->gwait == b->gwait && a->cuts == b->cuts && a->gated == b->gated
++        && a->warm == b->warm && a->wgrace == b->wgrace && a->wprobed == b->wprobed && a->whold == b->whold && a->wsince == b->wsince && a->wrun == b->wrun && a->warms == b->warms && a->wfailed == b->wfailed;
+ }
+ 
+ // What the log says of the probes and of the time at each interval (hle_fctl.c), so that a later change of the rules above can rest on measured numbers. Logging only:
+diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
+index 336def97..3642f70b 100644
+--- a/dm/gfx/nvn/nvn_mtl.m
++++ b/dm/gfx/nvn/nvn_mtl.m
+@@ -10573,11 +10573,11 @@ static void ns_img_1x_add(uint32_t w, uint32_t h, uint32_t fmt, const char *sh_k
+ __attribute__((weak)) int dm_sdk_ounce(void);
+ static _Atomic int g_display_cap_active;
+ static inline int nvn_display_cap_on(void) {
+-    static int init = 0, on = 1;
++    static int init = 0, on = DM_GAME_DISPLAY_CAP;   // the profile's display_cap (off: Donkey Kong Bananza)
+     if (__builtin_expect(init, 1)) return on;
+     init = 1;
+     const char *e = getenv("DM_NVN_DISPLAY_CAP");
+-    if (e && (!strcmp(e, "0") || !strcmp(e, "off"))) on = 0;
++    if (e && *e) on = strcmp(e, "0") && strcmp(e, "off");
+     return on;
+ }
+ static inline void ns_img_1x_load_once(void) {
+diff --git a/dm/gfx/tests/t_fctl.c b/dm/gfx/tests/t_fctl.c
+index c0271351..affe538b 100644
+--- a/dm/gfx/tests/t_fctl.c
++++ b/dm/gfx/tests/t_fctl.c
+@@ -348,6 +348,25 @@ int main(void) {
+             check(same && c.s.held == 1 && c.s.cuts == 0 && c.s.gated == 0 && c.c.cur == 1, b);
+         }
+     }
++    // The warm step: a load steps the controller to 3 on a warm phone (timed probes blocked), then a scene that fits 30. Without it the host's own hold keeps 20 fps; the game's rule
++    // alone returns; with it interval 2 comes after 1 s and interval 1 never. A scene too heavy for 30 is tried ever more rarely; a fixed interval 3 is left alone
++    {
++        int at[3]; uint64_t warms = 0; int one = 0;
++        for (int g = 0; g < 3; g++) {   // 0 without the step, 1 with it, 2 the game's own rule
++            sim h = sim_new(g < 2, 1.84); h.may = 0; h.s.warm_ok = g == 1;
++            for (int i = 0; i < 20; i++) frame(&h, 2.6, 0.25);
++            const int was3 = h.c.cur == 3; double r0 = h.real; while (h.real - r0 < 1800) { frame(&h, 1.0, 0.25); one |= g == 1 && h.c.cur == 1; }
++            at[g] = was3 ? h.c.cur : -1; if (g == 1) warms = h.s.warms;
++        }
++        snprintf(b, sizeof b, "warm phone, 30 s after a load's step to 3: interval %d without the warm step, %d with it (%llu step), %d by the game's own rule", at[0], at[1], (unsigned long long)warms, at[2]);
++        check(at[0] == 3 && at[1] == 2 && warms == 1 && !one && at[2] > 0 && at[2] < 3, b);
++        sim h = sim_new(1, 1.84); h.may = 0; h.s.warm_ok = 1; double r0 = h.real, at3 = 0;
++        while (h.real - r0 < 7200) { double a = h.real; const int k = h.c.cur; frame(&h, 2.6, 0.25); if (k == 3) at3 += h.real - a; }
++        snprintf(b, sizeof b, "  a scene too heavy for 30, 2 min: %llu steps, %llu failed, %.0f%% of the time at 3, wait now %.0f s", (unsigned long long)h.s.warms, (unsigned long long)h.s.wfailed, 100 * at3 / (h.real - r0), h.s.whold / 60);
++        check(h.s.wfailed >= 3 && h.s.wfailed <= 7 && at3 / (h.real - r0) > 0.85 && h.s.whold > 900, b);
++        nvn_fctl s; memset(&s, 0, sizeof s); s.warm_ok = 1; int own = 1; for (int i = 0; i < 600; i++) own &= nvn_fctl_next(&s, 3, 3, 3, -0.2, 0.9, 3, 0) == 0.9;
++        check(own && !s.warms && !s.warm, "  a cutscene's fixed interval 3 (lowest interval 3): left alone for 30 s");
++    }
+     printf("%d checks, %d failed\n", checks, fail);
+     return fail != 0;
+ }
+diff --git a/dm/host/hle_fctl.c b/dm/host/hle_fctl.c
+index ef241746..5fd68211 100644
+--- a/dm/host/hle_fctl.c
++++ b/dm/host/hle_fctl.c
+@@ -176,6 +176,16 @@ static void fctl_event(uint64_t frame, double m, double margin, int th, uint64_t
+         LOG("[nvn] frame-rate controller: the probe is ended early (DM_FPS_CTL_PROBE, frame %llu): %d of the last %d frames after its grace over %.1f ms (this one %.1f ms); the controller is handed interval 2's band until it steps up",
+             (unsigned long long)frame, __builtin_popcount((unsigned)s->cbits), FCTL_CUT_W, ms(1 + FSTEP_LATE), ms(m));
+         break;
++    case FCTL_EV_WARM:
++        LOG("[nvn] frame-rate controller: warm step to interval 2 at frame %llu: interval %d for %.1f s with the timed probes blocked, measure %.1f ms a frame, thermal state %d (DM_FPS_CTL_WARM=0 turns it off)",
++            (unsigned long long)frame, s->itv, s->wsince / 60, ms(s->mean), th);
++        break;
++    case FCTL_EV_WARM_DOWN:
++        LOG("[nvn] frame-rate controller: interval 3 → 2 at frame %llu by the warm step", (unsigned long long)frame);
++        break;
++    case FCTL_EV_WARM_FAILED:
++        LOG("[nvn] frame-rate controller: the warm step did not hold: interval %d again %.1f s after it (frame %llu, measure %.1f ms); the next one after %.0f s", s->itv, s->wrun / 60, (unsigned long long)frame, ms(m), s->whold / 60);
++        break;
+     case FCTL_EV_ABORTED:
+         LOG("[nvn] frame-rate controller: no return within %d frames (the game holds interval %d, frame %llu): the probe is dropped, the next one waits %.0f s", FCTL_PROBE_MAX, s->itv, (unsigned long long)frame, s->hold / 60);
+         break;
+@@ -193,6 +203,21 @@ static void fctl_probe_end(uint64_t frame) {
+     LOG("[nvn] frame-rate controller: probe of frame %llu %s (frame %llu): %d frames%s%s; late %d, %.0f ms over%s", (unsigned long long)g_fo_at,
+         p->why >= 0 && p->why < (int)(sizeof why / sizeof *why) && why[p->why] ? why[p->why] : "ended", (unsigned long long)frame, p->n, g, a, p->late, ms(p->over), gp);
+ }
++// Who holds the game's longest interval (or any it fixed itself), said once per change: the game itself (its off switch, or a lowest interval above 1: a cutscene's 20 fps) or its controller, and then what blocks the
++// timed probes. Without it a phone's log cannot tell a cutscene from a game held at 20 fps
++enum { FC_WHO_NONE, FC_WHO_OFF, FC_WHO_FIXED, FC_WHO_CTL };
++static void fctl_who(int who, int itv, int imin, int imax, double m, int th, unsigned block) {
++    static int pwho = -1, pitv; static unsigned pblock;
++    const int same = who == pwho && itv == pitv && block == pblock;
++    if (same || (who == FC_WHO_OFF && pwho == FC_WHO_OFF)) return;
++    pwho = who; pitv = itv; pblock = block;
++    if (who == FC_WHO_NONE || !fctl_line()) return;
++    if (who == FC_WHO_OFF) LOG("[nvn] frame-rate controller: switched off by the game at frame %llu: the interval is the game's own (interval %d in the controller)", (unsigned long long)dm_nvn_frame_count(), itv);
++    else if (who == FC_WHO_FIXED) LOG("[nvn] frame-rate controller: interval %d fixed by the game at frame %llu (its range %d-%d): left alone", itv, (unsigned long long)dm_nvn_frame_count(), imin, imax);
++    else LOG("[nvn] frame-rate controller: interval %d chosen by the controller at frame %llu (range %d-%d, measure %.1f ms), thermal state %d; timed probes %s%s%s%s%s", itv, (unsigned long long)dm_nvn_frame_count(), imin, imax, m, th,
++             block ? "blocked:" : "allowed", block & 1 ? " heat" : "", block & 2 ? " Low Power Mode" : "", block & 4 ? " pre-cooling" : "", block & 8 ? " compile storm" : "");
++}
++static int fctl_warm_on(void) { static int on = -1; if (on < 0) { const char *e = getenv("DM_FPS_CTL_WARM"); on = !(e && !strcmp(e, "0")); } return on; }
+ static void fctl_gate(uint64_t *r, int param) {
+     (void)param;
+     const uint64_t now = now_ns();
+@@ -202,6 +227,7 @@ static void fctl_gate(uint64_t *r, int param) {
+     if (mode == FCTL_MODE_GAME) { static int said; if (!said++) LOG("[nvn] frame-rate controller: DM_FPS_CTL=game, the game's own measure (its rule alone decides 30 or 60; the summary lines still give the time at each interval)"); }
+     if (hold && !cool) { static int said; if (!said++) LOG("[nvn] frame-rate controller: %s (the summary lines give the time at each interval)", fctl_mode_words(mode)); }
+     const int64_t raw = (int64_t)r[8];
++    if (r[9] & 0xff) { int32_t i = 0; memcpy(&i, (const uint8_t *)(uintptr_t)r[20] + 0x40, 4); fctl_who(FC_WHO_OFF, i, 0, 0, 0, 0, 0); }
+     if ((r[9] & 0xff) || raw <= 0) return;   // the controller does not judge this frame (switched off, or no measure): neither does the host
+     const uint8_t *c = (const uint8_t *)(uintptr_t)r[20];
+     int32_t imin, imax, itv; float margin;
+@@ -232,6 +258,10 @@ static void fctl_gate(uint64_t *r, int param) {
+             (dm_gov_is_precooling() || (dm_gov_shield_flags() & NX_GOV_SHIELD_COMPILE_STORM) != 0u)) {
+             may = 0;
+         }
++        const unsigned storm = (dm_gov_shield_flags() & NX_GOV_SHIELD_COMPILE_STORM) != 0u;
++        const unsigned block = (th > 1 ? 1u : 0) | (dm_low_power_now() ? 2u : 0) | (dm_gov_is_precooling() ? 4u : 0) | (!may && storm ? 8u : 0);
++        if (!g_fc.probe) fctl_who(imin != 1 ? FC_WHO_FIXED : itv > 2 ? FC_WHO_CTL : FC_WHO_NONE, itv, imin, imax, ms(raw / tpv), th, itv > 1 && imin == 1 && !may ? block & ~8u : 0);
++        g_fc.warm_ok = fctl_warm_on() && !storm;
+         static uint64_t fc_reset_seen;
+         uint64_t rgen = atomic_load_explicit(&g_fc_cadence_reset, memory_order_acquire);
+         int cad_reset = (rgen != fc_reset_seen);
+diff --git a/dm/host/tests/t_fctl.c b/dm/host/tests/t_fctl.c
+index 6471679f..c5e2c83d 100644
+--- a/dm/host/tests/t_fctl.c
++++ b/dm/host/tests/t_fctl.c
+@@ -19,7 +19,7 @@ static uint64_t t_now = 1000000000ull, t_frame;
+ uint64_t now_ns(void) { return t_now; }
+ uint64_t guest_tick_hz(void) { return 31250000; }
+ uint64_t dm_nvn_frame_count(void) { return t_frame; }
+-int dm_thermal_now(void) { return 0; }
++static int t_therm; int dm_thermal_now(void) { return t_therm; }
+ int dm_low_power_now(void) { return 0; }
+ static void (*g_cb)(uint64_t *, int); static int g_cb_id;
+ void gate_obs_set(int id, void (*fn)(uint64_t *regs, int param)) { g_cb_id = id; g_cb = fn; }
+@@ -247,6 +247,23 @@ int main(void) {
+         CHECK(ok, "DM_FPS_CTL_PROBE: 0 off, 1 the 20.8 ms gate, 22 a 22 ms gate; anything else a red line and the default");
+         unsetenv("DM_FPS_CTL_PROBE"); g_fc_gate = -1;
+     }
++    // Interval 3 on a warm phone: the line that says who holds it, the warm step's lines; the game's own 3 and its off switch each say so once and stay as they are
++    {
++        memset(&g_fc, 0, sizeof g_fc); memset(&g_fc_last, 0, sizeof g_fc_last); memset(&g_fo, 0, sizeof g_fo); memset(&g_fo_last, 0, sizeof g_fo_last);
++        g_fc_prev = 0; g_fc_lines = 0; const int from = g_nlog; t_therm = 2;
++        ctl_block d = {.imin = 1, .imax = 3, .margin = -0.2f, .cur = 1};
++        hit(&d, 1.0, 0); d.cur = 3; double v = 0; int n = 0;
++        while (n < 60 && g_fc.ev != FCTL_EV_WARM) { v = hit(&d, 1.4, 0); n++; }
++        const char *who = logged("interval 3 chosen by the controller", "thermal state 2; timed probes blocked: heat", from);
++        CHECK(who && n >= 18 && n <= 23 && fabs(v - nvn_fctl_at(2, -0.2)) < 1e-6 && logged("warm step to interval 2", "thermal state 2", from), "interval 3 at thermal state 2: who holds it is said; after 1 s interval 2's band is handed");
++        if (who) printf("  %s\n", who);
++        d.cur = 2; hit(&d, 1.4, 0); CHECK(g_fc.warms == 1 && logged("interval 3 → 2 at frame", "by the warm step", from), "  the return's line");
++        d.imin = 3; d.cur = 3; int own = 1; for (int i = 0; i < 100; i++) own &= fabs(hit(&d, 1.4, 0) - 1.4) < 1e-6;
++        CHECK(own && logged("interval 3 fixed by the game", "its range 3-3", from), "  a fixed interval 3: said, left alone");
++        const int f2 = g_nlog; for (int i = 0; i < 50; i++) own &= fabs(hit(&d, 1.4, 1) - 1.4) < 1e-6;
++        CHECK(own && logged("switched off by the game", NULL, f2) && g_nlog == f2 + 1, "  switched off: said once, left alone");
++        t_therm = 0;
++    }
+     printf("%d checks, %d failed\n", checks, fails);
+     return fails != 0;
+ }
+diff --git a/dm/tools/docs_patches.py b/dm/tools/docs_patches.py
+index 5c1f0ab6..c38a146a 100644
+--- a/dm/tools/docs_patches.py
++++ b/dm/tools/docs_patches.py
+@@ -135,6 +135,9 @@ SWITCH_BINDING = [
+     ('pass_alternate', '', {'what': "passes by shape (a size and formats, or any cube target of a format), drawn every other frame, keeping the previous frame's picture in between (Donkey Kong Bananza's 128x128 view and environment cube)",
+      'now': 'game', 'goal': 'game', 'purpose': 'frame rate',
+      'why': "a picture trade the owner chose for Balanced and Battery Saver (Quality turns it off with DM_NVN_PASS_ALT=0 and DM_NVN_CUBE_ALT=0); which pass can wait a frame is the game's own (NX18-X2.0 gpu-clock-collapse.md, bananza-alldata-analysis.md)"}),
++    ('display_cap', '', {'what': "render targets larger than the display keep their own size (Donkey Kong Bananza)",
++     'now': 'game', 'goal': 'engine', 'purpose': 'rendering',
++     'why': "the cap took a pass's depth and not its colour, a storage image, so the title's scene filled only a corner; a rule that takes both or neither would make the key unnecessary"}),
+     ('upscaler_bilinear', '', {'what': "the game's own upscaler, where MetalFX would draw it, drawn as a bilinear stretch instead (Donkey Kong Bananza)",
+      'now': 'game', 'goal': 'game', 'purpose': 'frame rate',
+      'why': "a picture trade the owner chose for Balanced and Battery Saver (Quality turns it off with DM_NVN_UP_BILINEAR=0); a softer picture is the game's own call (NX18-X2.0 bananza-alldata-analysis.md)"}),
+diff --git a/docs/env_switches.tsv b/docs/env_switches.tsv
+index 65e54cb4..36db8d09 100644
+--- a/docs/env_switches.tsv
++++ b/docs/env_switches.tsv
+@@ -306,7 +306,7 @@ DM_NVN_DIRTYCHECK	diagnostic	`=1` fully hashes pool content on every use to find
+ DM_NVN_DIRTY_INDEX	switch	`0` makes the dirty-page tracker's page-fault hook, host pre-write hook and containing-range lookup (`find_span`) scan every registered memory pool for the ones holding an address, as before; by default (`1`) they find them through an address index (sorted by start, binary search, rewritten off the signal path at each pool registration or retirement and read lock-free), the same pools and the same claims. Read at the first pool registration; kept in player builds for its A/B. The packaged textures line's `fault hook N/s, M ms/s, T us each (index|scan)` gives the hook's cost either way ([the fault hook found its pools by scanning them all](reference/frame-rate.md#the-write-fault-hook-scanned-every-memory-pool); `nvn_dirty.c` `idx_find`, `idx_edit`)
+ DM_NVN_DISPATCH_OWN	switch	`=1` gives every compute dispatch a compute encoder of its own with full barriers, as before (by default dispatches share the copy encoder)
+ DM_NVN_DISPATCH_RANGE	switch	How a game's compute dispatch in the copy encoder is ordered. By default (`2`, ported from S2Arm a51b43f7, after NXNative 547c5db6) a dispatch whose ranges are known gets a barrier only when the game called `nvnCommandBufferBarrier` since the dispatch before it, when it touches a range a copy wrote or read since the encoder's last barrier, or when the dispatch tables are full; copies are checked against what dispatches wrote and read. `1` (or `range`): dispatches are checked against each other's ranges too, the rule of S2Arm 116fe90e: a barrier comes before one only when its storage buffers, uniform buffers or sampled textures' storage overlap memory written (or, for its storage buffers, read) since the last barrier. Either way a shader with images, global memory, buffer textures or handles it reads from memory, and every indirect dispatch, keeps the barrier and counts as writing everything (`dispatch_ranges`). `0` puts a barrier before every dispatch, as before both; `ab` alternates `1` and `2` with the `DM_AB` phases. Kept in player builds, for the iPhone A/B ([rendering.md](reference/rendering.md#compute-dispatches-ordered-by-the-games-barriers)). Not a player setting
+-DM_NVN_DISPLAY_CAP	switch	`0` / `off` disables automatic downscaling of render targets larger than the host display; unset / `1` caps oversized render targets to the host display's pixel dimensions (`nvn_mtl.m`)
++DM_NVN_DISPLAY_CAP	switch	`0` / `off` disables automatic downscaling of render targets larger than the host display; unset, the profile's `display_cap` decides (on by default, off in Donkey Kong Bananza); `1` caps oversized render targets to the host display's pixel dimensions (`nvn_mtl.m`)
+ DM_NVN_DLSS_BILINEAR	diagnostic	`=1` draws every DLSS evaluation with the bilinear stand-in, to tell MetalFX's part in a GPU fault or stall
+ DM_NVN_DRAW_SKIP_LR	diagnostic	`1` logs each draw skipped because a vertex stream's or index buffer is in no memory pool (at most 16 lines): its pass's guest call site (the switch turns the pass tags on), the pass and frame and the pools around the address (`nvn_mtl.m` `ds_note`, `pool_near_text`); off by default, read once. A player build keeps it (`player_env.h`) ([rendering](reference/rendering.md#a-vertex-stream-in-no-memory-pool))
+ DM_NVN_DS_DEAD_STORE	switch	`0` stores every depth / stencil plane a pass wrote, as before; by default a pass's depth or stencil plane is not stored (DontCare) when the rest of the submission's recorded stream, from the op that ended the pass, reaches a clear of that plane of the same texture through the same view over the whole level with only state, target and buffer-update operations before it (no draw, dispatch, copy, texture clear, event, query or conditional rendering; no other texture object over its memory; `nvn_mtl.m` `ls_dead_scan`, `sd_finish`). Only GPU-only pools' textures (not over a buffer, not sparse or lazily backed), not in clear-only, layered, slice-merged, face-split or window-area passes, and not while the profile's `pass_alternate` `<W>x<H>` shapes are on. Kept in player builds; [Attachment loads and stores the next operations make unneeded](reference/frame-rate.md#attachment-loads-and-stores-the-next-operations-make-unneeded)

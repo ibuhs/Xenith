@@ -6,6 +6,7 @@
 #import <UIKit/UIKit.h>
 
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -16,7 +17,7 @@
 namespace xenith {
 
 struct BackupSettings {
-  bool on = false, games = true, saves = true, charging = true, wifi = true;
+  bool on = false, games = true, saves = true, shaders = true, charging = true, wifi = true;
   int keep = 5;  // archives of each game's saves
   BackupPlace place;
   std::set<std::string> off;  // consoles that are left out
@@ -43,6 +44,31 @@ BackupState StateOfBackup();
 // The consoles that have something to back up: id and name.
 std::vector<std::pair<std::string, NSString*>> BackupConsoles();
 
+// ---- On a game's own page ---
+
+// How one game stands. `kind` chooses the color: in order, under way, not there yet, or something to look at.
+struct GameBackup {
+  enum Kind { Safe, Busy, Open, Trouble } kind = Open;
+  NSString *title, *line;
+};
+// The game's files. Nothing when it has none here and none were sent. Asks no drive: what is known from the last look.
+std::optional<GameBackup> FilesBackup(const Game& game);
+// Its saves, compared with the newest archive on the drive. Reads them all, so the answer comes later, on the main
+// thread; nothing when there are none anywhere.
+void SavesBackup(const Game& game, void (^done)(std::optional<GameBackup> state));
+
+// The shaders it recorded, as SavesBackup.
+void ShadersBackup(const Game& game, void (^done)(std::optional<GameBackup> state));
+
+// ---- Shaders ---
+
+// A game the player has sent somewhere: its shaders go to the same place.
+void SendShaders(const Game& game, const std::string& drive, const std::string& share, const std::string& folder);
+// A game has come to this phone: the shaders that are on a drive with it are fetched and put beside those here. `drive`,
+// `share` and `paths` say where it was copied from; without them the places Xenith knows of are asked. `done` hears
+// whether any came.
+void FetchShaders(const std::string& game, const std::string& drive, const std::string& share, const std::vector<std::string>& paths, void (^done)(bool any));
+
 // ---- Check My Backups ---
 
 struct CheckedBackup {
@@ -52,7 +78,7 @@ struct CheckedBackup {
   Found found = Found::Unknown;
   NSString* detail;
   double when = 0, checked = 0;
-  bool saves = false, can_send = false;
+  bool saves = false, shaders = false, can_send = false;
 };
 std::vector<CheckedBackup> CheckedBackups();
 struct CheckProgress {

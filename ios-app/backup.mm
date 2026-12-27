@@ -17,6 +17,7 @@
 #import "save_backup.h"
 #import "save_history.h"
 #import "sent_marks.h"
+#import "shader_files.h"
 #import "switch_games.h"
 
 namespace fs = std::filesystem;
@@ -142,6 +143,94 @@ std::vector<SaveSource> Sources(const BackupSettings& settings) {
   return all;
 }
 
+// ---- Shaders ---
+
+constexpr size_t kKeepShaders = 2;
+
+// Main thread. Where a game's recorded shaders are; nothing for what has none that Xenith knows of.
+std::optional<ShaderPlaces> ShadersOf(const Game& game) {
+  if (!game.app.empty() || !game.setup.empty()) {
+    return std::nullopt;
+  }
+  if (IsSwitch(game)) {
+    return ShaderPlaces{"native-switch", "", SwitchFolder(game), {}};
+  }
+  if (!IsEmulated(game)) {
+    return ShaderPlaces{"port", "", GameCaches(game), {}};
+  }
+  std::string id = game.title_id;
+  if (game.console == "3ds") {
+    static std::map<std::string, std::string> numbers;
+    const auto [at, fresh] = numbers.try_emplace(game.file);
+    if (fresh) {
+      at->second = Number3DS(game.file);
+    }
+    id = at->second;
+  }
+  for (const Emulator& emulator : Emulators()) {
+    if (emulator.console == game.emulator && !id.empty()) {
+      return ShaderPlaces{game.emulator, id, EmulatorFolder(emulator), EmulatorLibrary(emulator)};
+    }
+  }
+  return std::nullopt;
+}
+
+SaveSource ShaderSource(const Game& game, const ShaderPlaces& places) {
+  return {kShadersUnit + game.id, game.title, ConsoleTitle(game.console).UTF8String, [places] { return ShaderPrint(ShaderEntries(places)); },
+          [places](const fs::path& target) { return WriteArchive(target, ShaderEntries(places)); }, "Shaders"};
+}
+
+std::vector<std::pair<SaveSource, ShaderPlaces>> ShaderSources(const BackupSettings& settings) {
+  std::vector<std::pair<SaveSource, ShaderPlaces>> all;
+  for (const Game* game : LibraryGames()) {
+    if (const auto places = IsOff(settings, game->console) ? std::nullopt : ShadersOf(*game)) {
+      all.emplace_back(ShaderSource(*game, *places), *places);
+    }
+  }
+  return all;
+}
+
+// Only while nothing plays, and nothing can begin meanwhile. Not on the main thread.
+bool WhileIdle(const std::function<void()>& act) {
+  __block bool ran = false;
+  dispatch_sync(dispatch_get_main_queue(), ^{
+    if (!Playing()) {
+      act();
+      ran = true;
+    }
+  });
+  return ran;
+}
+
+std::optional<KeptSave> NewestShaders(const std::string& unit, const BackupPlace* place) {
+  std::optional<KeptSave> newest;
+  for (const KeptSave& save : Book().All()) {
+    if (save.there && save.unit == unit && (!place || save.place == *place) && save.found != Found::Missing && save.found != Found::Different && (!newest || save.when > newest->when)) {
+      newest = save;
+    }
+  }
+  return newest;
+}
+
+// iOS may clear the caches when the phone is full, and the game then begins anew. What the drive has is richer: it comes
+// back first, so that the smaller set does not take its place.
+DriveResult BringBackLarger(DriveLine& line, const BackupPlace& place, const SaveSource& source, const ShaderPlaces& places, const std::string& print) {
+  const auto newest = NewestShaders(source.unit, &place);
+  if (!newest || print.empty() || ShaderBytes(newest->print) <= ShaderBytes(print)) {
+    return {};
+  }
+  const fs::path file = BackupsFolder() / "shaders-back.zip";
+  const DriveResult result = FetchSave(line, {.path = newest->path, .unit = newest->unit, .hash = newest->hash, .size = newest->size}, file);
+  if (!result) {
+    return result.problem == DriveProblem::Missing || result.problem == DriveProblem::Changed ? DriveResult{} : result;
+  }
+  const ShadersPut put = PutShaders(file, places, BackupsFolder() / "shaders-back", WhileIdle);
+  std::error_code ec;
+  fs::remove(file, ec);
+  Log(std::format("shaders of {}: fewer here than on the drive, {} files back", source.unit, put.files));
+  return put.later ? DriveResult{DriveProblem::Stopped, ""} : DriveResult{};
+}
+
 // What goes into the list on the drive.
 NSArray* GamesAt(const BackupPlace& place) {
   NSMutableArray* all = [NSMutableArray array];
@@ -263,13 +352,20 @@ void EndRun(bool complete) {
 
 struct Pass {
   DriveResult result;
-  size_t sent = 0;
+  size_t sent = 0, shaders = 0;
   bool again = false, listed = false;
   std::map<std::string, std::string> failed;
 };
 
 void RunPass(const BackupSettings settings, const Drive drive) {
-  const std::vector<SaveSource> sources = settings.saves && g_saves_due ? Sources(settings) : std::vector<SaveSource>();
+  std::vector<SaveSource> sources = settings.saves && g_saves_due ? Sources(settings) : std::vector<SaveSource>();
+  std::map<std::string, ShaderPlaces> shaders;  // by unit; they come after all the saves
+  if (settings.shaders && g_saves_due) {
+    for (auto& [source, places] : ShaderSources(settings)) {
+      shaders[source.unit] = places;
+      sources.push_back(std::move(source));
+    }
+  }
   NSArray* games = GamesAt(settings.place);
   const bool known = AnythingAt(settings.place) && !g_now, list = g_list_due || Book().ListsOf(settings.place).empty();
   const DriveLogin login = LoginFor(drive);
@@ -306,27 +402,40 @@ void RunPass(const BackupSettings settings, const Drive drive) {
         pass.result = {DriveProblem::Stopped, ""};
         break;
       }
-      const std::string print = source.print();
-      if (!SaveIsDue(Book(), settings.place, source, print, size_t(settings.keep))) {
+      const auto recorded = shaders.find(source.unit);
+      const bool saves = recorded == shaders.end();
+      const size_t keep = saves ? size_t(settings.keep) : kKeepShaders;
+      std::string print = source.print();
+      if (!SaveIsDue(Book(), settings.place, source, print, keep)) {
         continue;
+      }
+      if (!saves) {
+        if (pass.result = BringBackLarger(line, settings.place, source, recorded->second, print); !pass.result) {
+          break;
+        }
+        print = source.print();
+        if (!SaveIsDue(Book(), settings.place, source, print, keep)) {
+          continue;
+        }
       }
       NSString* title = Str(source.title);
       dispatch_async(dispatch_get_main_queue(), ^{
-        g_doing = [@"Saves of " stringByAppendingString:title];
+        g_doing = [saves ? @"Saves of " : @"Shaders of " stringByAppendingString:title];
         Tell();
       });
-      const SaveOutcome out = SendSaves(Book(), line, settings.place, source, size_t(settings.keep), Staging(), Now());
-      pass.sent += out.sent;
+      const SaveOutcome out = SendSaves(Book(), line, settings.place, source, keep, Staging(), Now());
+      pass.sent += saves && out.sent;
+      pass.shaders += !saves && out.sent;
       pass.again = pass.again || out.changing;
       if (out.result.problem == DriveProblem::Local || out.result.problem == DriveProblem::Changed || out.result.problem == DriveProblem::Exists ||
           out.result.problem == DriveProblem::Other) {
-        pass.failed[source.title] = out.result.text;  // this one only
+        pass.failed[(saves ? "Saves of " : "Shaders of ") + source.title] = out.result.text;  // this one only
       } else {
         pass.result = out.result;
       }
-      Log(std::format("automatic backup, saves of {}: {}", source.unit, out.sent ? "sent" : out.changing ? "changing, later" : out.result ? "in order" : "problem " + std::to_string(int(out.result.problem)) + " " + out.result.text));
+      Log(std::format("automatic backup, {}{}: {}", saves ? "saves of " : "", source.unit, out.sent ? "sent" : out.changing ? "changing, later" : out.result ? "in order" : "problem " + std::to_string(int(out.result.problem)) + " " + out.result.text));
     }
-    if (pass.result && (pass.sent || list) && going()) {
+    if (pass.result && (pass.sent || pass.shaders || list) && going()) {
       pass.listed = bool(WriteList(Book(), line, settings.place, games, Staging()));
     }
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -388,11 +497,11 @@ void Advance() {
     return;
   }
   // The saves are looked at after a game, on opening Xenith, and now and then.
-  if (settings.saves && Now() - g_saves_looked > 600) {
+  if ((settings.saves || settings.shaders) && Now() - g_saves_looked > 600) {
     g_saves_due = true;
   }
   if (std::ranges::any_of(Downloads(), &Download::by_itself)) {
-    if (settings.saves && g_saves_due) {
+    if ((settings.saves || settings.shaders) && g_saves_due) {
       RunPass(settings, *drive);  // small, on a connection of its own
     }
     return;
@@ -448,6 +557,7 @@ BackupSettings AutomaticBackup() {
   settings.on = flag(@"on", false);
   settings.games = flag(@"games", true);
   settings.saves = flag(@"saves", true);
+  settings.shaders = flag(@"shaders", true);
   settings.charging = flag(@"charging", true);
   settings.wifi = flag(@"wifi", true);
   settings.keep = kept[@"keep"] ? std::max(1, [kept[@"keep"] intValue]) : 5;
@@ -464,7 +574,7 @@ void SetAutomaticBackup(const BackupSettings& settings) {
   for (const std::string& console : settings.off) {
     [off addObject:Str(console)];
   }
-  [Defaults() setObject:@{@"on" : @(settings.on), @"games" : @(settings.games), @"saves" : @(settings.saves), @"charging" : @(settings.charging), @"wifi" : @(settings.wifi),
+  [Defaults() setObject:@{@"on" : @(settings.on), @"games" : @(settings.games), @"saves" : @(settings.saves), @"shaders" : @(settings.shaders), @"charging" : @(settings.charging), @"wifi" : @(settings.wifi),
                           @"keep" : @(settings.keep), @"drive" : Str(settings.place.drive), @"share" : Str(settings.place.share), @"folder" : Str(settings.place.folder), @"off" : off}
                  forKey:kSettings];
   UIDevice.currentDevice.batteryMonitoringEnabled = settings.on;
@@ -586,7 +696,7 @@ BackupState StateOfBackup() {
     [left addObject:[NSString stringWithFormat:@"%@: %@", game ? Str(game->title) : @"A game", Str(failure.result.text)]];
   }
   for (const auto& [title, text] : g_save_failed) {
-    [left addObject:[NSString stringWithFormat:@"Saves of %@: %@", Str(title), Str(text)]];
+    [left addObject:[NSString stringWithFormat:@"%@: %@", Str(title), Str(text)]];
   }
   state.left = left;
   if (NSDictionary* last = [Defaults() dictionaryForKey:kLast]) {
@@ -801,7 +911,7 @@ std::vector<CheckedBackup> CheckedBackups() {
   for (const KeptSave& save : Book().All()) {
     if (save.there) {
       add({.id = IdOf(save), .title = Str(save.title), .place = PlaceText(save.place.drive, "", save.place.share, fs::path(save.path).parent_path().string()),
-           .found = save.found, .detail = @"", .when = save.when, .checked = save.checked, .saves = true, .can_send = AutomaticBackup().on && save.place == AutomaticBackup().place});
+           .found = save.found, .detail = @"", .when = save.when, .checked = save.checked, .saves = true, .shaders = IsShaders(save), .can_send = AutomaticBackup().on && save.place == AutomaticBackup().place});
     }
   }
   std::ranges::stable_sort(all, [](const CheckedBackup& a, const CheckedBackup& b) {
@@ -809,6 +919,287 @@ std::vector<CheckedBackup> CheckedBackups() {
     return a.saves != b.saves ? !a.saves : order != NSOrderedSame ? order == NSOrderedAscending : a.when > b.when;
   });
   return all;
+}
+
+namespace {
+// "3 days ago, checked yesterday", then the folder.
+NSString* Told(double when, double checked, NSString* place) {
+  NSMutableArray<NSString*>* parts = [NSMutableArray array];
+  if (when) {
+    [parts addObject:[@"Backed up " stringByAppendingString:room::Ago(when)]];
+  }
+  if (checked) {
+    [parts addObject:[(when ? @"checked " : @"Checked ") stringByAppendingString:room::Ago(checked)]];
+  }
+  NSString* times = [parts componentsJoinedByString:@", "];
+  return times.length ? [NSString stringWithFormat:@"%@\n%@", times, place] : place;
+}
+
+NSString* DriveOf(const std::string& id, const std::string& name) {
+  const Drive* drive = DriveNamed(id);
+  return drive ? Str(drive->name) : name.empty() ? @"a drive" : Str(name);
+}
+
+// Why something is not on the drive yet, when Automatic Backup is to send it, or that it will not.
+GameBackup NotYet(const BackupSettings& settings, bool wanted, const std::string& console, NSString* title) {
+  const Drive* drive = DriveNamed(settings.place.drive);
+  NSString* line = !settings.on ? @"Automatic Backup is off."
+                 : !drive ? @"The drive for backups is no longer in Xenith."
+                 : !wanted ? @"Automatic Backup leaves these out."
+                 : IsOff(settings, console) ? @"Automatic Backup leaves this console out."
+                 : WhyNot(settings) ?: [NSString stringWithFormat:@"Goes to %@ with the next backup.", Str(drive->name)];
+  return {GameBackup::Open, title, line};
+}
+}  // namespace
+
+std::optional<GameBackup> FilesBackup(const Game& game) {
+  for (const Download& item : Downloads()) {
+    if (item.game == game.id && item.state != DownloadState::Done && item.state != DownloadState::Failed) {
+      NSString* to = DriveOf(item.from.drive, "");
+      if (item.state == DownloadState::Copying) {
+        const int part = item.size ? int(100 * std::min(item.here, item.size) / item.size) : 0;
+        return GameBackup{GameBackup::Busy, @"Game is being backed up", [NSString stringWithFormat:@"%d%% is on %@", part, to]};
+      }
+      return GameBackup{GameBackup::Busy, @"Game is waiting for its backup",
+                        item.state == DownloadState::Paused ? @"Paused in Downloads" : item.problem.empty() ? [@"Goes to " stringByAppendingString:to] : Str(item.problem)};
+    }
+  }
+  std::vector<SentMark> marks = SentMarksOf(game.id);
+  std::erase_if(marks, [](const SentMark& mark) { return mark.copied && !DriveNamed(mark.drive); });
+  std::ranges::stable_partition(marks, [](const SentMark& mark) { return !mark.Lost(); });
+  if (!marks.empty()) {
+    const SentMark& mark = marks.front();
+    NSString *drive = DriveOf(mark.drive, mark.name), *place = Str(mark.to.empty() ? mark.share : mark.to);
+    if (mark.Lost()) {
+      return GameBackup{GameBackup::Trouble, [NSString stringWithFormat:mark.found == Found::Missing ? @"Game is missing on %@" : @"Game is different on %@", drive],
+                        Told(0, mark.checked, place)};
+    }
+    // One that was copied from the drive has been there all along: no date of a backup.
+    return GameBackup{GameBackup::Safe, [@"Game is on " stringByAppendingString:drive], Told(mark.copied ? 0 : mark.when, mark.checked, place)};
+  }
+  const std::vector<Facts> all = LibraryFacts();
+  const auto facts = std::ranges::find(all, game.id, &Facts::id);
+  if (facts == all.end() || !facts->removable || !facts->size) {
+    return std::nullopt;
+  }
+  if (const auto failed = g_failed.find(game.id); failed != g_failed.end()) {
+    return GameBackup{GameBackup::Trouble, @"Game could not be backed up", Str(failed->second.result.text)};
+  }
+  const BackupSettings settings = AutomaticBackup();
+  if (settings.on && [[Defaults() arrayForKey:kStoppedGames] containsObject:Str(game.id)]) {
+    return GameBackup{GameBackup::Open, @"Game is not backed up", @"You stopped it. Back Up Now tries it again."};
+  }
+  return NotYet(settings, settings.games, game.console, @"Game is not backed up");
+}
+
+void SavesBackup(const Game& game, void (^done)(std::optional<GameBackup> state)) {
+  const std::optional<SaveUnit> unit = SaveUnitOf(game);
+  if (!unit) {
+    done(std::nullopt);
+    return;
+  }
+  // The newest archive that arrived, one that is still there before any that is lost.
+  std::optional<KeptSave> newest;
+  for (const KeptSave& save : Book().All()) {
+    const auto lost = [](const KeptSave& one) { return one.found == Found::Missing || one.found == Found::Different; };
+    if (save.there && save.unit == unit->id && (!newest || std::pair(!lost(save), save.when) > std::pair(!lost(*newest), newest->when))) {
+      newest = save;
+    }
+  }
+  const BackupSettings settings = AutomaticBackup();
+  // An emulator keeps the saves of all its games together, and they are sent together.
+  const bool together = unit->id.starts_with("emulator-");
+  NSString* all = together ? @"\nKept together with the saves of the emulator's other games" : @"";
+  NSString* failure = nil;
+  if (const auto failed = g_save_failed.find("Saves of " + unit->title); failed != g_save_failed.end()) {
+    failure = Str(failed->second);
+  }
+  const std::string console = game.console;
+  const SaveUnit mine = *unit;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    const std::string print = SavesPrint(mine);
+    dispatch_async(dispatch_get_main_queue(), ^{
+      std::optional<GameBackup> state;
+      if (newest) {
+        NSString* drive = DriveOf(newest->place.drive, "");
+        NSString* place = Str(fs::path(newest->path).parent_path().string());
+        const bool lost = newest->found == Found::Missing || newest->found == Found::Different;
+        const bool same = print.empty() || print == newest->print;
+        if (!lost && !same) {  // the title does not name the drive
+          place = [NSString stringWithFormat:@"%@, %@", drive, place];
+        }
+        NSString* told = [Told(lost ? 0 : newest->when, newest->checked, place) stringByAppendingString:all];
+        state = lost ? GameBackup{GameBackup::Trouble, [NSString stringWithFormat:newest->found == Found::Missing ? @"Saves are missing on %@" : @"Saves are different on %@", drive], told}
+              : same ? GameBackup{GameBackup::Safe, [@"Saves are on " stringByAppendingString:drive], told}
+              : GameBackup{failure ? GameBackup::Trouble : GameBackup::Open, @"Saves have changed since the last backup", failure ? [NSString stringWithFormat:@"%@\n%@", failure, told] : told};
+      } else if (!print.empty()) {
+        state = failure ? GameBackup{GameBackup::Trouble, @"Saves could not be backed up", failure} : NotYet(settings, settings.saves, console, @"Saves are not on a drive");
+        state->line = [state->line stringByAppendingString:all];
+      }
+      done(state);
+    });
+  });
+}
+
+void ShadersBackup(const Game& game, void (^done)(std::optional<GameBackup> state)) {
+  const std::optional<ShaderPlaces> places = ShadersOf(game);
+  if (!places) {
+    done(std::nullopt);
+    return;
+  }
+  const std::string unit = kShadersUnit + game.id, console = game.console, title = game.title;
+  std::optional<KeptSave> newest = NewestShaders(unit, nullptr), lost;
+  for (const KeptSave& save : Book().All()) {
+    lost = !newest && save.there && save.unit == unit ? save : lost;
+  }
+  const ShaderPlaces mine = *places;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    const std::string print = ShaderPrint(ShaderEntries(mine));
+    dispatch_async(dispatch_get_main_queue(), ^{
+      const BackupSettings settings = AutomaticBackup();
+      const auto failed = g_save_failed.find("Shaders of " + title);
+      std::optional<GameBackup> state;
+      if (newest) {
+        NSString *drive = DriveOf(newest->place.drive, ""), *folder = Str(fs::path(newest->path).parent_path().string());
+        const bool same = print.empty() || print == newest->print || ShaderBytes(print) < ShaderBytes(newest->print);
+        state = same ? GameBackup{GameBackup::Safe, [@"Shaders are on " stringByAppendingString:drive], Told(newest->when, newest->checked, folder)}
+                     : GameBackup{GameBackup::Open, @"New shaders since the last backup", Told(newest->when, newest->checked, [NSString stringWithFormat:@"%@, %@", drive, folder])};
+      } else if (lost) {
+        state = GameBackup{GameBackup::Trouble, [NSString stringWithFormat:lost->found == Found::Missing ? @"Shaders are missing on %@" : @"Shaders are different on %@", DriveOf(lost->place.drive, "")],
+                           Told(0, lost->checked, Str(fs::path(lost->path).parent_path().string()))};
+      } else if (!print.empty()) {
+        state = NotYet(settings, settings.shaders, console, @"Shaders are not on a drive");
+      }
+      if (state && state->kind == GameBackup::Open && failed != g_save_failed.end()) {
+        state->kind = GameBackup::Trouble;
+        state->line = Str(failed->second);
+      }
+      done(state);
+    });
+  });
+}
+
+#pragma mark - Shaders
+
+namespace {
+void SendShadersAgain(const std::string id, const BackupPlace place, int tries) {
+  const Game* game = LibraryGame(id);
+  const Drive* drive = DriveNamed(place.drive);
+  const std::optional<ShaderPlaces> places = game ? ShadersOf(*game) : std::nullopt;
+  if (!places || !drive) {
+    return;
+  }
+  const SaveSource source = ShaderSource(*game, *places);
+  const DriveLogin login = LoginFor(*drive);
+  dispatch_async(Worker(), ^{
+    DriveLine line(login, place.share, [] { return !Playing(); });
+    const std::string print = source.print();
+    SaveOutcome out;
+    if (SaveIsDue(Book(), place, source, print, kKeepShaders)) {
+      out = SendSaves(Book(), line, place, source, kKeepShaders, Staging() / "shaders", Now());
+      Log(std::format("{} to {}: {}", source.unit, place.folder, out.sent ? "sent" : out.result ? "in order" : "problem " + std::to_string(int(out.result.problem)) + " " + out.result.text));
+    }
+    const bool again = out.changing || out.result.problem == DriveProblem::Unreachable || out.result.problem == DriveProblem::Stopped;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      Tell();
+      if (again && tries > 0) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ SendShadersAgain(id, place, tries - 1); });
+      }
+    });
+  });
+}
+
+struct ShaderPlace {  // on a drive
+  std::string drive, share;
+  std::vector<std::string> near;
+  DriveLogin login;
+};
+
+void FetchShadersFrom(const std::string id, const std::vector<ShaderPlace> from, int tries, void (^done)(bool any)) {
+  const Game* game = LibraryGame(id);
+  const std::optional<ShaderPlaces> places = game ? ShadersOf(*game) : std::nullopt;
+  if (!places || from.empty()) {
+    done(false);
+    return;
+  }
+  const std::string console = ConsoleTitle(game->console).UTF8String, title = game->title;
+  UIApplication* app = UIApplication.sharedApplication;
+  __block UIBackgroundTaskIdentifier grace = [app beginBackgroundTaskWithName:@"Shaders" expirationHandler:^{
+    [app endBackgroundTask:grace];
+    grace = UIBackgroundTaskInvalid;
+  }];
+  dispatch_async(Worker(), ^{
+    int files = 0;
+    bool again = false;
+    size_t found = 0;
+    std::error_code ec;
+    fs::create_directories(BackupsFolder(), ec);
+    for (const ShaderPlace& place : from) {
+      DriveLine line(place.login, place.share, [] { return !Playing(); });
+      std::vector<SavedVersion> versions;
+      DriveResult result = ListShaders(Book(), line, place.near, console, title, versions);
+      for (const SavedVersion& version : versions) {
+        const fs::path file = BackupsFolder() / "shaders-back.zip";
+        if (result = FetchSave(line, version, file); !result) {
+          Log("shaders of " + id + ": " + version.path + ": " + result.text);
+          if (result.problem == DriveProblem::Unreachable || result.problem == DriveProblem::Stopped) {
+            break;
+          }
+          continue;
+        }
+        ++found;
+        const ShadersPut put = PutShaders(file, *places, BackupsFolder() / "shaders-back", WhileIdle);
+        files += put.files;
+        again = again || put.later;
+        if (!put.problem.empty()) {
+          Log("shaders of " + id + ": " + put.problem);
+        }
+        fs::remove(file, ec);
+      }
+      again = again || result.problem == DriveProblem::Unreachable || result.problem == DriveProblem::Stopped;
+    }
+    Log(std::format("shaders of {}: {} archives read, {} files new or larger{}", id, found, files, again ? ", again later" : ""));
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (grace != UIBackgroundTaskInvalid) {
+        [app endBackgroundTask:grace];
+        grace = UIBackgroundTaskInvalid;
+      }
+      Tell();
+      if (again && tries > 0) {  // a game runs, or the drive is away
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 30 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ FetchShadersFrom(id, from, tries - 1, done); });
+      } else {
+        done(found > 0);
+      }
+    });
+  });
+}
+}  // namespace
+
+void SendShaders(const Game& game, const std::string& drive, const std::string& share, const std::string& folder) { SendShadersAgain(game.id, {drive, share, folder}, 30); }
+
+void FetchShaders(const std::string& id, const std::string& drive, const std::string& share, const std::vector<std::string>& paths, void (^done)(bool any)) {
+  std::vector<ShaderPlace> from;
+  const auto add = [&](const std::string& on, const std::string& its, const std::string& path) {
+    const Drive* one = DriveNamed(on);
+    if (!one) {
+      return;
+    }
+    auto at = std::ranges::find_if(from, [&](const ShaderPlace& place) { return place.drive == on && place.share == its; });
+    if (at == from.end()) {
+      at = from.insert(from.end(), {on, its, {}, LoginFor(*one)});
+    }
+    at->near.push_back(path);
+  };
+  for (const std::string& path : paths) {
+    add(drive, share, fs::path(path).parent_path().string());
+  }
+  // Its shaders may be elsewhere than the game: with the automatic backups, or where it was sent.
+  const BackupSettings settings = AutomaticBackup();
+  add(settings.place.drive, settings.place.share, settings.place.folder);
+  for (const SentMark& mark : SentMarksOf(id)) {
+    add(mark.drive, mark.share, mark.to);
+  }
+  FetchShadersFrom(id, from, 60, done);
 }
 
 CheckProgress ProgressOfCheck() { return g_check; }
@@ -833,7 +1224,7 @@ void CheckBackups(bool thorough) {
   }
   for (const KeptSave& save : Book().All()) {
     if (save.there) {
-      Job job{.id = IdOf(save), .save = save, .title = [@"Saves of " stringByAppendingString:Str(save.title)], .drive = save.place.drive, .share = save.place.share};
+      Job job{.id = IdOf(save), .save = save, .title = [IsShaders(save) ? @"Shaders of " : @"Saves of " stringByAppendingString:Str(save.title)], .drive = save.place.drive, .share = save.place.share};
       if (const Drive* drive = DriveNamed(save.place.drive)) {
         job.known = true;
         job.login = LoginFor(*drive);

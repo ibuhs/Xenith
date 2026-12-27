@@ -1,5 +1,5 @@
 // What My Collection makes of a drive's folders.
-//   clang++ -std=c++23 -O1 -Iios-app tools/drive_shelf_test.cpp ios-app/drive_shelf.cpp -o /tmp/t && /tmp/t
+//   clang++ -std=c++23 -O1 -Iios-app tools/drive_shelf_test.cpp ios-app/drive_shelf.cpp ios-app/unpack/*.cpp -larchive -lz -o /tmp/t && /tmp/t
 #include <cstdio>
 
 #include "drive_shelf.h"
@@ -46,7 +46,8 @@ int main() {
   Same(Of("Games", {{"backup.zip", 9}, {"setup.bin", 9}}), "", "archives of anything");
   Same(Of("SNES", {{"a.zip", 9}, {"b.iso", 9}}), "snes|a|9", "a disc is not a cartridge");
   Same(Of("Arcade", {{"pac.zip", 9}}), "arcade|pac|9", "arcade sets");
-  Same(Of("PS2", {{"big.7z", 900'000'000}, {"g.iso", 9}, {"h.cso", 8}}), "ps2|g|9; ps2|h|8", "packed discs do not play");
+  Same(Of("PS2", {{"big.7z", 900'000'000}, {"g.iso", 9}, {"h.cso", 8}}), "ps2|big|900000000; ps2|g|9; ps2|h|8", "a packed disc is unpacked on the phone");
+  Same(Of("PS2", {{"m.part1.rar", 5}, {"m.part2.rar", 4}, {"n.rar", 3}, {"n.r00", 2}}), "ps2|m|9; ps2|n|5", "archives in parts");
   Same(Of("x", {{"g.rvz", 1'000'000'000}, {"w.rvz", 3'000'000'000}}), "gamecube|g|1000000000; wii|w|3000000000", "by the size of the disc");
   Same(Of("Xbox 360", {{"h.iso", 7}, {"c.zar", 5}}), "xbox360|h|7; xbox360|c|5", "Xbox 360");
   Same(Of("PlayStation 2/Mega Drive", {{"s.bin", 4}}), "md|s|4", "the innermost folder counts");
