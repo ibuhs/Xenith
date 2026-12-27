@@ -1,0 +1,23 @@
+--- a/src/xenia/gpu/metal/metal_shared_memory.cc
++++ b/src/xenia/gpu/metal/metal_shared_memory.cc
+@@ -83,15 +83,11 @@
+     return false;
+   }
+ 
+-  // For trace dump, do initial full copy; UploadRanges handles incremental
+-  // updates for normal runs.
+-  if (!use_zero_copy_) {
+-    if (xbox_ram) {
+-      memcpy(buffer_->contents(), xbox_ram, kBufferSize);
+-    }
+-  } else {
+-    XELOGD("Metal shared memory: skipping initial copy (zero-copy)");
+-  }
++  // No initial copy of guest memory: every range is uploaded before its first
++  // use (UploadRanges), as all pages start out invalid. Copying all 512 MB here
++  // made each page of guest memory and of the buffer resident, 1 GB in all,
++  // most of which a title never uses. Only trace dumps, which this driver does
++  // not contain, relied on it.
+ 
+   return true;
+ }

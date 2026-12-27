@@ -315,6 +315,23 @@
     "playDisc": 1
   },
   {
+    "id": "deus-ex-human-revolution",
+    "program": "deusexhr",
+    "title": "Deus Ex: Human Revolution",
+    "genre": "Role-playing",
+    "year": 2013,
+    "artFocus": 0.5,
+    "image": "Deus Ex Human Revolution.iso",
+    "playDisc": 1,
+    "packages": [
+      {
+        "disc": 2,
+        "whole": true,
+        "saveAs": "Deus Ex Human Revolution Disc 2.iso"
+      }
+    ]
+  },
+  {
     "id": "devil-may-cry-4",
     "program": "dmc4",
     "title": "Devil May Cry 4",
@@ -388,6 +405,16 @@
     "image": "Forza Horizon 2.iso",
     "playDisc": 1,
     "sharedOverlay": "crysis-2"
+  },
+  {
+    "id": "ghost-recon-future-soldier",
+    "program": "grfs",
+    "title": "Ghost Recon: Future Soldier",
+    "genre": "Shooter",
+    "year": 2012,
+    "artFocus": 0.77,
+    "image": "Ghost Recon Future Soldier.iso",
+    "playDisc": 1
   },
   {
     "id": "green-lantern",
@@ -1015,6 +1042,17 @@
         "saveAs": "The Last Remnant Disc 2.iso"
       }
     ]
+  },
+  {
+    "id": "ultra-street-fighter-4",
+    "program": "usf4",
+    "title": "Ultra Street Fighter IV",
+    "genre": "Fighting",
+    "players": 2,
+    "year": 2014,
+    "artFocus": 0.42,
+    "image": "Ultra Street Fighter IV.iso",
+    "playDisc": 1
   },
   {
     "id": "watch-dogs",
