@@ -1,0 +1,67 @@
+--- a/src/xenia/gpu/pm4_command_processor_implement.h
++++ b/src/xenia/gpu/pm4_command_processor_implement.h
+@@ -93,6 +93,16 @@
+          kType2NopInMemory;
+ }
+ 
++// The bin mask as the command list being read set it itself, leaving out what
++// the indirect buffers it called set. Whether a predicated indirect buffer runs
++// is decided by this one: Direct3D splits a long command buffer into segments
++// called one after the other, and a segment can end between the two halves of a
++// per-tile state change, with the mask still naming one tile. Judged by that
++// mask, the segments after it were skipped in every other tile, and that part of
++// the scene was missing for a frame.
++static uint64_t list_bin_mask = ~uint64_t(0);
++// On with the driver's option segment_predicate_from_caller (metal_driver.mm).
++
+ // Consumes up to max_nops type-2 NOP packets at the read position, and returns
+ // how many. The reader must hold at least max_nops dwords.
+ XE_FORCEINLINE static uint32_t SkipType2NopRun(xe::RingBuffer& reader,
+@@ -551,7 +561,12 @@
+     // the packet. Only type 3 packets are affected.
+     // We also skip predicated swaps, as they are never valid (probably?).
+     if (packet & 1) {
+-      bool any_pass = (bin_select_ & bin_mask_) != 0;
++      const bool calls_buffer =
++          opcode == PM4_INDIRECT_BUFFER || opcode == PM4_INDIRECT_BUFFER_PFD;
++      bool any_pass =
++          (bin_select_ & (calls_buffer && cvars::segment_predicate_from_caller
++                              ? list_bin_mask
++                              : bin_mask_)) != 0;
+       if (!any_pass || opcode == PM4_XE_SWAP) {
+         reader_.AdvanceRead(count * sizeof(uint32_t));
+         trace_writer_.WritePacketEnd();
+@@ -663,6 +678,7 @@
+                                                value);
+         }
+         bin_mask_ = (bin_mask_ & 0xFFFFFFFF00000000ull) | value;
++        list_bin_mask = bin_mask_;
+         result = true;
+       } break;
+       case PM4_SET_BIN_MASK_HI: {
+@@ -673,6 +689,7 @@
+         }
+         bin_mask_ =
+             (bin_mask_ & 0xFFFFFFFFull) | (static_cast<uint64_t>(value) << 32);
++        list_bin_mask = bin_mask_;
+         result = true;
+       } break;
+       case PM4_SET_BIN_SELECT_LO: {
+@@ -706,6 +723,7 @@
+                                                uint32_t(val_lo));
+         }
+         bin_mask_ = (val_hi << 32) | val_lo;
++        list_bin_mask = bin_mask_;
+         result = true;
+       } break;
+       case PM4_SET_BIN_SELECT: {
+@@ -998,7 +1016,9 @@
+                                          list_ptr, list_length);
+   }
+ 
++  const uint64_t caller_bin_mask = list_bin_mask;
+   COMMAND_PROCESSOR::ExecuteIndirectBuffer(GpuToCpu(list_ptr), list_length);
++  list_bin_mask = caller_bin_mask;
+   return true;
+ }
+ 

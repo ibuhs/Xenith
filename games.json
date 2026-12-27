@@ -690,6 +690,16 @@
     "playDisc": 1
   },
   {
+    "id": "nfs-most-wanted-2012",
+    "program": "nfsmw12",
+    "title": "Need for Speed: Most Wanted (2012)",
+    "genre": "Racing",
+    "year": 2012,
+    "artFocus": 0.62,
+    "image": "Need for Speed Most Wanted 2012.iso",
+    "playDisc": 1
+  },
+  {
     "id": "nfs-rivals",
     "program": "nfs_rivals",
     "title": "Need for Speed Rivals",

@@ -9,6 +9,11 @@
 #include "xenia/base/mutex.h"
 #include "xenia/gpu_host.h"
 
+#include "xenia/base/cvar.h"
+
+// Defined in metal_driver.mm, read by patches/segment-predicate.patch.
+DECLARE_bool(segment_predicate_from_caller);
+
 namespace xe {
 
 class ByteStream;

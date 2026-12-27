@@ -72,6 +72,12 @@
 
 DECLARE_bool(metal_presenter_use_metalfx);
 
+DEFINE_bool(segment_predicate_from_caller, false,
+            "Decide whether a predicated command buffer runs by the bin mask its caller set, not by "
+            "one a buffer before it left behind. For titles whose long command buffers are split in "
+            "the middle of a per-tile state change: parts of the scene are missing for single frames "
+            "without it.",
+            "GPU");
 DEFINE_bool(metal_prebuild_stored_pipelines, false,
             "Rebuild every stored shader and pipeline on the compile threads before the guest's "
             "first draw, then use async_shader_compilation as set for the rest of the session",
