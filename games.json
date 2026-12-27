@@ -408,6 +408,26 @@
     ]
   },
   {
+    "id": "fable-2",
+    "program": "fable2",
+    "title": "Fable II",
+    "genre": "Role-playing",
+    "year": 2008,
+    "image": "Fable II.iso",
+    "artFocus": 0.62,
+    "playDisc": 1
+  },
+  {
+    "id": "fable-3",
+    "program": "fable3",
+    "title": "Fable III",
+    "genre": "Role-playing",
+    "year": 2010,
+    "image": "Fable III.iso",
+    "artFocus": 0.68,
+    "playDisc": 1
+  },
+  {
     "id": "fallout-3",
     "program": "fallout3",
     "title": "Fallout 3",
@@ -585,6 +605,26 @@
     "year": 2007,
     "artFocus": 0.5,
     "image": "Harry Potter and the Order of the Phoenix.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "hawx",
+    "program": "hawx",
+    "title": "Tom Clancy's H.A.W.X",
+    "genre": "Action",
+    "year": 2009,
+    "artFocus": 0.5,
+    "image": "H.A.W.X.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "hawx-2",
+    "program": "hawx2",
+    "title": "Tom Clancy's H.A.W.X 2",
+    "genre": "Action",
+    "year": 2010,
+    "artFocus": 0.7,
+    "image": "H.A.W.X 2.iso",
     "playDisc": 1
   },
   {
