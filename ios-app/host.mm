@@ -23,6 +23,7 @@
 #import "continue_row.h"
 #import "dialogs.h"
 #import "play_menu.h"
+#import "test_script.h"
 #import "play_overlay.h"
 #import "play_time.h"
 #import "switch_games.h"
@@ -476,6 +477,7 @@ std::string PlayGame(const Game& game) {
   const std::filesystem::path folder = GameFolder(GamesFolder(), game);
   std::vector<std::string> arguments{game.id, "--app.root=" + folder.string(),
                                      "--title.game_root=" + (folder / game.image).string()};
+  PrepareTest(folder, arguments);
   StartPlay(game, [XenithHost rendererLibrary], arguments);
   std::vector<char*> pointers;
   for (std::string& argument : arguments) {

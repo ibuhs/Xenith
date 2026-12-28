@@ -11,6 +11,7 @@
 #include <vector>
 
 #import "achievements.h"
+#import "backups_elsewhere.h"
 #import "emulators.h"
 #import "dialogs.h"
 #import "host.h"
@@ -441,7 +442,9 @@ std::string SyncState(const Cloud& cloud, NSArray<NSDictionary*>* devices, NSStr
   int settings = 0, unlocked = 0, covers = 0;
   size_t shaders = 0;
 
-  if (!idle([] {
+  std::shared_ptr<OwnMarks> own_marks;
+  if (!idle([&] {
+        own_marks = OwnBackupMarks(cloud.kind == CloudKind::ICloud);
         g_games = Games();
         for (const Game* game : EmulatedGames()) {
           g_games.push_back(*game);
@@ -468,7 +471,18 @@ std::string SyncState(const Cloud& cloud, NSArray<NSDictionary*>* devices, NSStr
     }
   }
   NSMutableDictionary* applied = part(@"applied");
+  // Where the others' games are on a drive. Not a setting: it goes no further than here.
+  NSMutableDictionary<NSString*, NSDictionary*>* backups = [NSMutableDictionary dictionary];
+  NSMutableSet<NSString*>* others = [NSMutableSet set];
+  for (NSDictionary* device in devices) {
+    [others addObject:device[@"id"]];
+    if (NSDictionary* theirs = states[device[@"id"]]) {
+      backups[device[@"id"]] = @{@"name" : Text(device[@"name"]), @"backups" : Dictionary(theirs[@"backups"])};
+    }
+  }
+  [others removeObject:me];
   if (!idle([&] {
+        KeepBackupsOfOthers(backups, others);
         for (NSString* id in states) {
           SetPlayElsewhere(id, Dictionary(states[id][@"play"]));
           unlocked += ApplyAchievements(Dictionary(states[id][@"achievements"]));
@@ -648,6 +662,7 @@ std::string SyncState(const Cloud& cloud, NSArray<NSDictionary*>* devices, NSStr
   NSDictionary* state = @{
     @"format" : @1, @"settings" : SettingsHere(), @"achievements" : AchievementsHere(), @"play" : PlayHere(),
     @"covers" : covers_here, @"pictures" : pictures, @"shaders" : stores,
+    @"backups" : BackupsForOthers(*own_marks),
   };
   if (![state isEqual:Dictionary(notes[@"state"])]) {
     const std::string failed = WriteCoordinated(PlistData(state), In(mine, @"state.plist"));

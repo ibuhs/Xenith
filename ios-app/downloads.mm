@@ -118,7 +118,7 @@ void Save() {
     for (const std::string& path : item.from.paths) {
       [paths addObject:Str(path)];
     }
-    [all addObject:@{@"id" : Str(item.id), @"name" : Str(item.name), @"drive" : Str(item.from.drive), @"share" : Str(item.from.share), @"paths" : paths,
+    [all addObject:@{@"id" : Str(item.id), @"name" : Str(item.name), @"drive" : Str(item.from.drive), @"share" : Str(item.from.share), @"paths" : paths, @"into" : Str(item.from.into), @"count" : @(item.from.count),
                      @"state" : kStates[NSUInteger(item.state)], @"problem" : Str(item.problem), @"outcome" : Str(item.outcome), @"size" : @(item.size), @"game" : Str(item.game), @"to" : Str(item.to), @"here" : @(item.up() ? item.here : 0), @"byItself" : @(item.by_itself), @"packed" : @(item.packed)}];
   }
   [all writeToFile:Str((Work("queue.plist")).string()) atomically:YES];
@@ -128,7 +128,7 @@ uint64_t SizeHere(const std::string& id) {
   uint64_t size = 0;
   std::error_code ec;
   for (const fs::path& folder : {Work(id), Finished(id)}) {
-    for (const auto& file : fs::directory_iterator(folder, ec)) {
+    for (const auto& file : fs::recursive_directory_iterator(folder, ec)) {
       size += file.is_regular_file(ec) ? file.file_size(ec) : 0;
     }
   }
@@ -141,6 +141,8 @@ void Load() {
     item.id = Text(one[@"id"]);
     item.name = Text(one[@"name"]);
     item.from = {Text(one[@"drive"]), Text(one[@"share"]), {}};
+    item.from.into = Text(one[@"into"]);
+    item.from.count = [one[@"count"] unsignedIntegerValue];
     for (NSString* path in one[@"paths"]) {
       item.from.paths.push_back(Text(path));
     }
@@ -243,6 +245,7 @@ struct Result {
   uint64_t size = 0;
   bool packed = false;       // it was an archive
   std::vector<fs::path> found;  // and these are its games, in Finished
+  std::vector<KeptFile> kept;    // the files of a folder, as they are on the drive
   std::optional<SentMark> same;  // it was there already, from when the game had another name
 };
 
@@ -288,6 +291,31 @@ Result UnpackAll(const Download& item, Result result, const std::vector<fs::path
   }
   result.drive = {};
   return result;
+}
+
+// Every file below a folder of the drive, each named by its path in there.
+DriveResult ListAll(NetDrive& drive, const std::string& folder, const std::string& below, std::vector<RemoteFile>& files, const std::function<bool()>& going, int depth = 0) {
+  std::vector<RemoteFile> inside;
+  if (const DriveResult result = drive.List(below.empty() ? folder : folder + "/" + below, inside); !result) {
+    return result;
+  }
+  for (RemoteFile& file : inside) {
+    if (!going()) {
+      return {DriveProblem::Stopped, ""};
+    }
+    if (file.name.empty() || file.name == ".." || file.name.find('/') != std::string::npos) {
+      continue;
+    }
+    file.name = below.empty() ? file.name : below + "/" + file.name;
+    if (!file.folder) {
+      files.push_back(std::move(file));
+    } else if (depth < 32) {
+      if (const DriveResult result = ListAll(drive, folder, file.name, files, going, depth + 1); !result) {
+        return result;
+      }
+    }
+  }
+  return {};
 }
 
 // On the worker's thread. Copies every file of one download into its folder.
@@ -349,9 +377,28 @@ Result CopyAll(const Download& item, const DriveLogin& login, int stop, const st
     files.push_back(std::move(file));
     return bool(result.drive);
   };
-  for (const std::string& path : std::vector(paths)) {
-    if (!look(path)) {
+  if (const std::string& into = item.from.into; !into.empty()) {
+    const std::string top = paths.front();
+    if (result.drive = ListAll(drive, top, "", files, [stop] { return g_stop.load() == stop && !Playing(); }); !result.drive) {
       return result;
+    }
+    if (files.empty() || files.size() < item.from.count) {
+      result.drive = {DriveProblem::Missing, "Only " + std::to_string(files.size()) + " of the game's " + std::to_string(item.from.count) + " files are on the drive."};
+      return result;
+    }
+    paths.clear();
+    for (RemoteFile& file : files) {
+      paths.push_back(top + "/" + file.name);
+      result.kept.push_back({paths.back(), file.size});
+      whole += file.size;
+      file.name = into + "/" + file.name;
+      fs::create_directories((folder / file.name).parent_path(), ec);
+    }
+  } else {
+    for (const std::string& path : std::vector(paths)) {
+      if (!look(path)) {
+        return result;
+      }
     }
   }
   const auto stamp_of = [](const RemoteFile& file) { return std::to_string(file.size) + " " + std::to_string(file.changed); };
@@ -484,6 +531,16 @@ Result CopyAll(const Download& item, const DriveLogin& login, int stop, const st
   // Complete: to where the import finds it.
   const fs::path to = Finished(item.id);
   fs::create_directories(to, ec);
+  if (!item.from.into.empty()) {
+    fs::remove_all(to / item.from.into, ec);
+    fs::rename(folder / item.from.into, to / item.from.into, ec);
+    if (ec) {
+      result.drive = {DriveProblem::Local, "This phone could not move the finished files."};
+      return result;
+    }
+    fs::remove_all(folder, ec);
+    return result;
+  }
   for (const RemoteFile& file : files) {
     fs::rename(folder / file.name, to / file.name, ec);
     if (ec) {
@@ -632,8 +689,10 @@ NSArray<NSURL*>* FilesOf(const std::string& id) {
     return files;
   }
   std::error_code ec;
+  const Download* item = Find(id);
+  const std::string into = item ? item->from.into : "";
   for (const auto& file : fs::directory_iterator(Finished(id), ec)) {
-    if (file.is_regular_file(ec)) {
+    if (into.empty() ? file.is_regular_file(ec) : file.is_directory(ec) && file.path().filename() == into) {
       [files addObject:[NSURL fileURLWithPath:Str(file.path().string())]];
     }
   }
@@ -662,7 +721,7 @@ void Arrived(Download& item, const Result& result) {
     SendShaders(*game, item.from.drive, item.from.share, to);
   }
   if (!game || IsSwitch(*game)) {
-    return;  // a native Switch game's folders come back through the Files page, not as a download
+    return;  // SourceOf knows a native Switch game's folder from the mark
   }
   NSMutableArray* all = [NSMutableArray array];
   for (const std::string& path : paths) {
@@ -718,6 +777,15 @@ void Import(const std::string id) {  // a copy, for the blocks
     if (!done) {
       return;
     }
+    if (!done->from.into.empty()) {  // the importer names only the games it knows by their discs
+      games.clear();
+      for (const Game* game : LibraryGames()) {
+        if (IsSwitch(*game) && game->title_id == done->from.into && HasSwitchData(*game)) {
+          games.push_back(game->id);
+        }
+      }
+      worked = worked && !games.empty();
+    }
     // An archive goes only when all that was in it is in the library.
     const bool all = worked && !(done->packed && g_import_problems.load());
     done->state = all ? DownloadState::Done : DownloadState::Failed;
@@ -745,7 +813,7 @@ void Import(const std::string id) {  // a copy, for the blocks
         for (const std::string& path : done->from.paths) {
           [paths addObject:Str(path)];
         }
-        sources[Str(game)] = @{@"drive" : Str(done->from.drive), @"share" : Str(done->from.share), @"paths" : paths.array};
+        sources[Str(game)] = @{@"drive" : Str(done->from.drive), @"share" : Str(done->from.share), @"paths" : paths.array, @"into" : Str(done->from.into), @"count" : @(done->from.count)};
       }
       [NSUserDefaults.standardUserDefaults setObject:sources forKey:kSources];
       for (const std::string& game : games) {  // it was just there, whatever a check said before
@@ -947,6 +1015,14 @@ void Next() {
         return;
       }
       if (!now->up()) {
+        if (!result.kept.empty() && result.drive) {  // what Check My Backups compares with
+          now->from.count = result.kept.size();
+          for (const Game* game : LibraryGames()) {
+            if (IsSwitch(*game) && game->title_id == now->from.into) {
+              KeepMarkFiles({.game = game->id, .drive = now->from.drive, .share = now->from.share, .to = fs::path(result.paths.front()).parent_path().string()}, result.kept);
+            }
+          }
+        }
         now->from.paths = result.paths;
         now->packed = result.packed;
       }
@@ -1158,6 +1234,14 @@ Source SourceOf(const std::string& game) {
     for (NSString* path in known[@"paths"]) {
       source.paths.push_back(Text(path));
     }
+    source.into = Text(known[@"into"]);
+    source.count = [known[@"count"] unsignedIntegerValue];
+  } else if (const Game* one = LibraryGame(game); one && IsSwitch(*one) && !one->title_id.empty()) {  // sent from here
+    for (const SentMark& mark : SentMarksOf(game)) {
+      if (!mark.Lost() && DriveNamed(mark.drive)) {
+        return {.drive = mark.drive, .share = mark.share, .paths = {FolderOf(mark, NameOnDrive(*one))}, .into = one->title_id, .count = MarkFiles(mark).size()};
+      }
+    }
   }
   return source;
 }
@@ -1175,7 +1259,7 @@ static bool Add(const Source& from, uint64_t size) {
     }
   }
   const std::string name = fs::path(from.paths.front()).filename().string();
-  Download item{.id = NSUUID.UUID.UUIDString.UTF8String, .name = IsArchiveName(name) ? ArchiveTitle(name) : fs::path(name).stem().string(), .from = from};
+  Download item{.id = NSUUID.UUID.UUIDString.UTF8String, .name = !from.into.empty() ? name : IsArchiveName(name) ? ArchiveTitle(name) : fs::path(name).stem().string(), .from = from};
   item.size = size;
   g_items.push_back(std::move(item));
   Changed();
@@ -1259,6 +1343,8 @@ void DropAutomaticUploads() {
 void SetAutomaticUploadEnded(void (^ended)(const std::string&, const DriveResult&)) { g_auto_ended = [ended copy]; }
 double AutomaticUploadAwaySince() { return g_auto_away; }
 
+bool GetFrom(const Source& from, uint64_t size) { return from && Add(from, size); }
+
 bool GetAgain(const std::string& game) {
   const Source source = SourceOf(game);
   if (!source) {
@@ -1270,7 +1356,7 @@ bool GetAgain(const std::string& game) {
     const std::string ending = fs::path(path).extension().string();
     sheet = sheet || ending == ".cue" || ending == ".m3u" || ending == ".gdi";
   }
-  if (sheet) {
+  if (sheet || !source.into.empty()) {
     Add(source, 0);
   } else {
     for (const std::string& path : source.paths) {

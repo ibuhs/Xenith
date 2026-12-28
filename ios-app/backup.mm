@@ -1,4 +1,5 @@
 #import "backup.h"
+#import "backups_elsewhere.h"
 
 #import <BackgroundTasks/BackgroundTasks.h>
 #import <Network/Network.h>
@@ -1034,6 +1035,12 @@ std::optional<GameBackup> FilesBackup(const Game& game) {
   const std::vector<Facts> all = LibraryFacts();
   const auto facts = std::ranges::find(all, game.id, &Facts::id);
   if (facts == all.end() || !facts->removable || !facts->size) {
+    if (const auto elsewhere = BackupElsewhere(game.id)) {
+      NSString* from = elsewhere->device.empty() ? @"another device" : Str(elsewhere->device);
+      NSString* told = elsewhere->when ? [NSString stringWithFormat:@"Backed up %@ by %@", room::Ago(elsewhere->when), from] : [@"Put there by " stringByAppendingString:from];
+      return GameBackup{GameBackup::Safe, [@"Game is on " stringByAppendingString:Str(elsewhere->drive.name)],
+                        elsewhere->size ? [NSString stringWithFormat:@"%@\n%@", told, ByteText(elsewhere->size)] : told};
+    }
     return std::nullopt;
   }
   if (const auto failed = g_failed.find(game.id); failed != g_failed.end()) {

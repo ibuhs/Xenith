@@ -1108,3 +1108,8 @@ extern "C" __attribute__((visibility("default"))) bool RexMetalSaveGuestPicture(
 }
 
 REX_DECLARE_MODULE(hosted::metal::MetalXenosProvider)
+
+namespace xe::ui::metal {
+// From patches/presenter-lost-signal.patch: the picture check of REX_METAL_PICTURE_CHECK=1.
+void ReportPictureCheck(const std::string& line) { REXGPU_INFO("Metal: {}", line); }
+}  // namespace xe::ui::metal

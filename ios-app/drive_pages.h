@@ -2,6 +2,7 @@
 #pragma once
 
 #import "downloads.h"
+#import "backups_elsewhere.h"
 #import "room.h"
 
 @interface DrivesPage : RoomPage
@@ -15,6 +16,13 @@
 @interface DrivePlace : NSObject
 - (instancetype)initWithDrive:(const xenith::Drive&)drive share:(const std::string&)share folder:(const std::string&)folder;
 @end
+
+// The games that another device of the player's has on a drive and that are not on this one.
+@interface ElsewherePage : RoomPage
+- (instancetype)init;
+@end
+// Copies one of them here, and shows Downloads. Asks for the drive's password first when the drive is not in Xenith here.
+void GetGameFromDrive(UIViewController* from, const xenith::ElsewhereBackup& backup);
 
 // The games on this phone, to pick those that go to a drive; asks for the folder when `place` is nil.
 @interface SendPage : RoomPage

@@ -1472,6 +1472,13 @@ void AskToDeleteEmulated(UIViewController* from, const Game* game, void (^done)(
         xenith::GetAgain(played->id);
         [weakSelf presentViewController:[DownloadsPage new] animated:YES completion:nil];
       })];
+    } else if (const auto elsewhere = ready ? std::nullopt : xenith::BackupElsewhere(game.id)) {
+      const xenith::ElsewhereBackup backup = *elsewhere;
+      [own addObject:style::Button([@"Download from " stringByAppendingString:Str(backup.drive.name)], @"arrow.down.circle", false, ^{
+        if (UIViewController* page = weakSelf) {
+          GetGameFromDrive(page, backup);
+        }
+      })];
     }
     [self addButtons:own];
     if (journal.note) {
@@ -4260,6 +4267,7 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
           : [name isEqualToString:@"store"] ? [StorePage new]
           : [name isEqualToString:@"collection"] ? [[StorePage alloc] initWithCollection]
           : [name isEqualToString:@"downloads"] ? [DownloadsPage new]
+          : [name isEqualToString:@"elsewhere"] ? [ElsewherePage new]
           : [name isEqualToString:@"send"] ? [[SendPage alloc] initWithPlace:nil]
           : [name hasPrefix:@"smart:"] ? [[SmartPage alloc] initWithShelf:*SmartOf(name.UTF8String)]
           : [name hasPrefix:@"game:"] ? [[DetailController alloc] initWithGame:*xenith::LibraryGame([name substringFromIndex:5].UTF8String) library:self]

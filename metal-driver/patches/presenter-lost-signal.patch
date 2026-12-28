@@ -1,10 +1,29 @@
 --- a/src/xenia/ui/metal/metal_presenter.mm
 +++ b/src/xenia/ui/metal/metal_presenter.mm
-@@ -1315,6 +1315,14 @@
-   if (submission_out) {
+@@ -12,6 +12,9 @@
+ #include <mach/mach_time.h>
+ 
+ #include <cstdlib>
++#include <string>
++
++#include "third_party/fmt/include/fmt/format.h"
+ #include <cstring>
+ #include <string>
+ #include <utility>
+@@ -1304,6 +1307,9 @@
+   return guest_output_pipeline_bilinear_ && guest_output_pipeline_bilinear_dither_;
+ }
+ 
++// In metal_driver.mm, as nothing here has a log to write to.
++void ReportPictureCheck(const std::string& line);
++
+ bool MetalPresenter::CopyTextureToGuestOutput(MTL::Texture* source_texture, id dest_texture,
+                                               uint32_t source_width, uint32_t source_height,
+                                               bool force_swap_rb, bool use_pwl_gamma_ramp,
+@@ -1316,6 +1322,14 @@
      *submission_out = 0;
    }
-+
+ 
 +  // The command processor's thread calls this between submissions, with no
 +  // autorelease pool in place: without one the command buffer, encoders and
 +  // descriptors of every frame stay in memory.
@@ -12,10 +31,11 @@
 +    NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
 +    ~FramePool() { [pool drain]; }
 +  } frame_pool;
- 
++
    id<MTLCommandBuffer> copy_command_buffer = [command_queue_ commandBuffer];
    if (!copy_command_buffer) {
-@@ -1333,7 +1341,17 @@
+     XELOGE("MetalPresenter::CopyTextureToGuestOutput: Failed to create "
+@@ -1333,7 +1347,17 @@
        *submission_out = submission_id;
      }
      if (shared_event_) {
@@ -34,3 +54,60 @@
      }
  
      [copy_command_buffer commit];
+@@ -1517,6 +1541,56 @@
+ 
+   if (is_srgb_format(dst_format) && !is_srgb_format(src_format)) {
+     encode_srgb = true;
++  }
++
++  // REX_METAL_PICTURE_CHECK=1 (tests only): every 150th picture, logs how bright the game's own picture is before the
++  // gamma ramp, and the ramp itself. A black screen is then either a black picture or a ramp of zeros.
++  static const bool picture_check = std::getenv("REX_METAL_PICTURE_CHECK") != nullptr;
++  static uint32_t pictures_seen = 0;
++  if (picture_check && ++pictures_seen % 150 == 0) {
++    const size_t row = size_t(copy_width) * 8;
++    id<MTLBuffer> pixels = [(__bridge id<MTLDevice>)device_ newBufferWithLength:row * copy_height
++                                                         options:MTLResourceStorageModeShared];
++    id<MTLBlitCommandEncoder> blit = pixels ? [copy_command_buffer blitCommandEncoder] : nil;
++    if (blit) {
++      [blit copyFromTexture:(__bridge id<MTLTexture>)source_texture
++                       sourceSlice:0
++                       sourceLevel:0
++                      sourceOrigin:MTLOriginMake(0, 0, 0)
++                        sourceSize:MTLSizeMake(copy_width, copy_height, 1)
++                          toBuffer:pixels
++                 destinationOffset:0
++            destinationBytesPerRow:row
++          destinationBytesPerImage:row * copy_height];
++      [blit endEncoding];
++      const uint32_t* ramp =
++          gamma_ramp_buffer_ ? static_cast<const uint32_t*>([(id<MTLBuffer>)gamma_ramp_buffer_ contents]) : nullptr;
++      ReportPictureCheck(fmt::format("Picture check {}: {}x{} format {}, pwl {}, gamma pipelines {}, table {:08X} {:08X} {:08X}, pwl {:08X} "
++             "{:08X} {:08X}",
++             pictures_seen, copy_width, copy_height, int(src_format), use_pwl_gamma_ramp,
++             EnsureApplyGammaPipelines(), ramp ? ramp[0] : 0, ramp ? ramp[128] : 0, ramp ? ramp[255] : 0,
++             ramp ? ramp[256] : 0, ramp ? ramp[256 + 64 * 3] : 0, ramp ? ramp[256 + 127 * 3] : 0));
++      const uint32_t number = pictures_seen;
++      const uint32_t height = copy_height;
++      const uint32_t width = copy_width;
++      [copy_command_buffer addCompletedHandler:^(id<MTLCommandBuffer> done) {
++        const uint8_t* bytes = static_cast<const uint8_t*>([pixels contents]);
++        size_t lit = 0;
++        uint64_t sum = 0;
++        for (uint32_t y = 0; y < height; y += 4) {
++          for (uint32_t x = 0; x < width * 4; x += 16) {
++            const uint32_t value = *reinterpret_cast<const uint32_t*>(bytes + y * row + x);
++            lit += (value & 0x3FFFFFFF) != 0;
++            sum += (value >> 2) & 0xFF;
++          }
++        }
++        const uint32_t middle = *reinterpret_cast<const uint32_t*>(bytes + (height / 2) * row + width * 2);
++        ReportPictureCheck(fmt::format("Picture check {}: {} of {} samples not black, mean of the lowest channel {}, middle {:08X}, status {}",
++               number, lit, size_t(height / 4) * (width / 4), sum / ((height / 4) * (width / 4)), middle,
++               int([done status])));
++        [pixels release];
++      }];
++    }
+   }
+ 
+   bool apply_gamma =

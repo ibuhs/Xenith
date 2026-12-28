@@ -476,6 +476,7 @@ dispatch_queue_t Worker() {
 
 @interface AddDrivePage : RoomPage
 - (instancetype)initWithDrive:(const Drive&)drive isNew:(BOOL)isNew done:(void (^)(const Drive&))done;
+- (AddDrivePage*)saying:(NSString*)why;
 @end
 
 @interface AddDrivePage () <UITextFieldDelegate>
@@ -487,7 +488,13 @@ dispatch_queue_t Worker() {
   void (^_done)(const Drive&);
   NSArray<UITextField*>* _fields;
   NSString* _problem;
+  NSString* _why;   // said first
   NSInteger _kind;  // of kKinds
+}
+
+- (AddDrivePage*)saying:(NSString*)why {
+  _why = why;
+  return self;
 }
 
 struct DriveKind {
@@ -549,6 +556,9 @@ static NSString* WithoutFront(NSString* address) {
     });
     button.accessibilityTraits = UIAccessibilityTraitButton | (i == _kind ? UIAccessibilityTraitSelected : 0);
     [kinds addObject:button];
+  }
+  if (_why) {
+    [self text:_why];
   }
   [self buttons:kinds];
   [self text:kKinds[_kind].about];
@@ -758,6 +768,24 @@ static NSString* WithoutFront(NSString* address) {
     [self heading:@"Your Drives"];
     [self cards:cards];
   }
+  if (!_chosen) {
+    const std::vector<xenith::ElsewhereBackup> games = xenith::GamesElsewhere();
+    NSMutableArray<RoomCard*>* cards = [NSMutableArray array];
+    for (const Drive& each : xenith::DrivesElsewhere()) {
+      const Drive drive = each;
+      [cards addObject:[[RoomCard alloc] initWithSymbol:@"externaldrive.fill.badge.wifi" color:Hex(0xFF8A5B) title:Str(drive.name) line:[Str(drive.host) stringByAppendingString:@"  ·  needs its password once"]
+                                                  value:@"Add" action:^{ [weakSelf add:drive isNew:YES]; }]];
+    }
+    if (!games.empty()) {
+      [cards addObject:[[RoomCard alloc] initWithSymbol:@"arrow.down.circle.fill" color:Hex(0x5AB6FF) title:@"Games on Your Drive"
+                                                   line:[NSString stringWithFormat:games.size() == 1 ? @"%zu game that is not on this phone" : @"%zu games that are not on this phone", games.size()]
+                                                  value:nil action:^{ [weakSelf presentViewController:[ElsewherePage new] animated:YES completion:nil]; }]];
+    }
+    if (cards.count) {
+      [self heading:@"From Your Other Devices"];
+      [self cards:cards];
+    }
+  }
   NSMutableArray<RoomCard*>* near = [NSMutableArray array];
   for (NSNetService* service in _found) {
     NSString* host = [service.hostName hasSuffix:@"."] ? [service.hostName substringToIndex:service.hostName.length - 1] : service.hostName;
@@ -814,6 +842,105 @@ static NSString* WithoutFront(NSString* address) {
 }
 @end
 #pragma clang diagnostic pop
+
+// ---- Games that another device sent there ---
+
+void GetGameFromDrive(UIViewController* from, const xenith::ElsewhereBackup& backup) {
+  const xenith::ElsewhereBackup one = backup;
+  __weak UIViewController* below = from;
+  if (xenith::DriveHere(one.drive)) {
+    xenith::GetFromDrive(one);
+    [from presentViewController:[DownloadsPage new] animated:YES completion:nil];
+    return;
+  }
+  [from presentViewController:[[[AddDrivePage alloc] initWithDrive:one.drive isNew:YES done:^(const Drive&) {
+    if (xenith::DriveHere(one.drive)) {
+      xenith::GetFromDrive(one);
+      [below presentViewController:[DownloadsPage new] animated:YES completion:nil];
+    } else {
+      ShowText(below, @"Another Drive", [NSString stringWithFormat:@"%@ is on %@, at another address than the one you entered.", Str(one.title), Str(one.drive.name)]);
+    }
+  }] saying:[NSString stringWithFormat:@"%@ is on this drive. Enter its password once on this phone; the copy starts after that.", Str(one.title)]] animated:YES completion:nil];
+}
+
+@implementation ElsewherePage {
+  std::vector<xenith::ElsewhereBackup> _games;
+  NSString* _shape;  // what of it is on its way
+}
+- (instancetype)init {
+  self = [super initWithTitle:@"Games on Your Drive" color:Hex(0x5AB6FF)];
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(changed) name:xenith::DownloadsChanged object:nil];
+  return self;
+}
+
+- (const xenith::Download*)comingOf:(const xenith::ElsewhereBackup&)game {
+  const std::optional<Drive> drive = xenith::DriveHere(game.drive);
+  for (const xenith::Download& item : xenith::Downloads()) {
+    if (drive && !item.up() && item.state != xenith::DownloadState::Done && item.from.drive == drive->id && item.from.share == game.from.share &&
+        std::ranges::contains(item.from.paths, game.from.paths.front())) {
+      return &item;
+    }
+  }
+  return nullptr;
+}
+- (NSString*)shape {
+  NSMutableString* shape = [NSMutableString string];
+  for (const xenith::ElsewhereBackup& game : _games) {
+    const xenith::Download* coming = [self comingOf:game];
+    [shape appendString:!coming ? @"-" : coming->state == xenith::DownloadState::Failed ? @"!" : @"+"];
+  }
+  return [NSString stringWithFormat:@"%@ %zu", shape, xenith::GamesElsewhere().size()];
+}
+- (void)changed {
+  if (self.viewLoaded && ![_shape isEqual:[self shape]]) {
+    [self rebuild];
+  }
+}
+- (void)viewDidAppear:(BOOL)animated {
+  [super viewDidAppear:animated];
+  [self changed];
+}
+
+- (void)build {
+  __weak ElsewherePage* weakSelf = self;
+  _games = xenith::GamesElsewhere();
+  _shape = [self shape];
+  if (_games.empty()) {
+    [self text:@"Every game your other devices have on a drive is on this phone too."];
+    return;
+  }
+  [self text:@"Your other devices put these games on your drive. Nothing is copied by itself: tap the ones you want on this phone."];
+  NSMutableDictionary<NSString*, NSMutableArray<RoomCard*>*>* consoles = [NSMutableDictionary dictionary];
+  for (const xenith::ElsewhereBackup& each : _games) {
+    const xenith::ElsewhereBackup game = each;
+    const xenith::Download* coming = [self comingOf:game];
+    const bool failed = coming && coming->state == xenith::DownloadState::Failed;
+    NSMutableArray<NSString*>* line = [NSMutableArray array];
+    if (game.size) {
+      [line addObject:ByteText(game.size)];
+    }
+    [line addObject:Str(game.drive.name)];
+    RoomCard* card = [[RoomCard alloc] initWithSymbol:@"gamecontroller.fill" color:Hex(0x5AB6FF) title:Str(game.title) line:[line componentsJoinedByString:@"  ·  "]
+                                                value:failed ? @"Failed" : coming ? @"On Its Way" : @"Get" action:^{
+      if (coming) {
+        [weakSelf presentViewController:[DownloadsPage new] animated:YES completion:nil];
+      } else if (weakSelf) {
+        GetGameFromDrive(weakSelf, game);
+      }
+    }];
+    if (const xenith::Game* known = xenith::LibraryGame(game.game)) {
+      card.picture = Cover(*known);
+    }
+    NSString* console = game.console.empty() ? @"Other Games" : ConsoleTitle(game.console);
+    consoles[console] = consoles[console] ?: [NSMutableArray array];
+    [consoles[console] addObject:card];
+  }
+  for (NSString* console in [consoles.allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
+    [self heading:console];
+    [self cards:consoles[console]];
+  }
+}
+@end
 
 // ---- Games to a drive ---
 

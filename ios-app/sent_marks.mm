@@ -142,4 +142,14 @@ void KeepMarkFiles(const SentMark& mark, const std::vector<KeptFile>& files) {
   [[NSJSONSerialization dataWithJSONObject:FilesToList(files) options:0 error:nil] writeToFile:S(ListOf(mark).string()) atomically:YES];
 }
 
+std::string FolderOf(const SentMark& mark, const std::string& name) {
+  const std::string front = mark.to.empty() ? "" : mark.to + "/";
+  if (const std::vector<KeptFile> files = MarkFiles(mark); !files.empty() && files.front().path.starts_with(front)) {
+    if (const size_t end = files.front().path.find('/', front.size()); end != std::string::npos) {
+      return files.front().path.substr(0, end);
+    }
+  }
+  return front + name;
+}
+
 }  // namespace xenith

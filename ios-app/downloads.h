@@ -33,6 +33,10 @@ DriveLogin LoginFor(const Drive& drive);
 struct Source {
   std::string drive, share;
   std::vector<std::string> paths;
+  // A native Switch game is a folder with folders in it: then the one path is that folder, and this the title ID its
+  // copy here is called, by which the import knows it. `count`: how many files it has to have, 0 when that is not known.
+  std::string into;
+  size_t count = 0;
   explicit operator bool() const { return !paths.empty() && !drive.empty(); }
 };
 Source SourceOf(const std::string& game);
@@ -81,6 +85,8 @@ const std::vector<Download>& Downloads();
 bool AddDownload(const Drive& drive, const std::string& share, const std::string& path, uint64_t size);
 // Sends a game's files to a folder of the drive; the game stays on the phone. False when it is on its way already.
 bool AddUpload(const Drive& drive, const std::string& share, const std::string& folder, const Game& game, uint64_t size);
+// All of a game's files as one download. False when it is on its way already.
+bool GetFrom(const Source& from, uint64_t size);
 bool GetAgain(const std::string& game);  // false when its drive is not known any more
 void PauseDownload(const std::string& id);
 void ResumeDownload(const std::string& id);  // also after a failure

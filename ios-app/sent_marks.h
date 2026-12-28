@@ -32,6 +32,9 @@ void ForgetMark(const SentMark& mark);  // and where the game would be fetched f
 std::vector<KeptFile> MarkFiles(const SentMark& mark);
 void KeepMarkFiles(const SentMark& mark, const std::vector<KeptFile>& files);
 
+// The folder of its own that a game of several files has there, as it was called when it was sent; `name` when that was not noted.
+std::string FolderOf(const SentMark& mark, const std::string& name);
+
 std::filesystem::path BackupsFolder();  // on this phone, for lists and what is on its way; not in the phone's backup
 
 }  // namespace xenith
