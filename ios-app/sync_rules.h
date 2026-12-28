@@ -1,52 +1,40 @@
-// Whose data counts when several devices sync. Every device writes only its own folder in the cloud, so none can
-// overwrite another's files. One device is the main one: the others follow its saves, and what they saved themselves
-// is offered to it. It takes that by itself only when they started from the very saves it has now, and asks otherwise.
-//
-// Saves are compared by fingerprint (save_sets.h), empty when there are none.
+// Whose saves count when several devices sync: there is one save, the one played last. Every device writes only its own
+// folder in the cloud, so none can overwrite another's files. Beside its saves is a note with their fingerprint
+// (save_sets.h) and the time they were made by playing, which goes along when another device takes them. What a device
+// replaces goes into its history first.
 #pragma once
 
-#include <cstdint>
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
-#include <optional>
 #include <string>
 #include <vector>
 
 namespace xenith {
 
-enum class SyncStep { Nothing, Take, Choose };
+constexpr double kNeverSaved = -1;
 
-// On a device that follows: `there` is the main device's, `agreed` what this one last took from it or decided about.
-inline SyncStep FollowStep(const std::string& here, const std::string& there, const std::string& agreed) {
-  if (there.empty() || here == there || there == agreed) {
-    return SyncStep::Nothing;  // also: deleted here after it was taken, which is not undone
+struct SaveStamp {
+  std::string print;          // empty: no saves
+  double when = kNeverSaved;  // whole seconds since 1970; 0 for saves from before there were stamps
+};
+
+// What a device's saves are now. `last` is what it knew, `touched` whether a game was played or a backup put back since,
+// `written` the date of the newest file. An emulator that only started may write too: that is no newer save.
+inline SaveStamp StampNow(const SaveStamp& last, const std::string& here, bool touched, double written) {
+  if (here == last.print) {
+    return last;
   }
-  return here.empty() || here == agreed ? SyncStep::Take : SyncStep::Choose;
-}
-
-// On a device that follows: the main one has what this one sent it, and more was saved here since. What is here goes on
-// from the main device's saves then, although they were never taken from it.
-inline bool SentWasTaken(const std::string& here, const std::string& there, const std::string& agreed, const std::string& sent) {
-  return !there.empty() && there == sent && here != there && here != agreed && !here.empty();
-}
-
-// What a device that follows counts as agreed, before FollowStep. `took` is what the main device last took from it: while
-// that is still what is here, nothing here is new to the main device, whatever was played there since.
-inline std::string AgreedNow(const std::string& here, const std::string& there, const std::string& agreed, const std::string& sent,
-                             const std::string& took) {
-  return SentWasTaken(here, there, agreed, sent) ? there : !here.empty() && here == took ? here : agreed;
-}
-
-// On the main device, about another one's saves. `base` is what the main device had when the other one last had the same
-// ("" for none, nullopt from a version that does not say). Taken unasked only when that is what is here now, so that
-// nothing saved here is passed over, and only once from each base: `used` has those from which something was taken or
-// refused, or a version the player put back here would be replaced again.
-inline SyncStep OfferStep(const std::string& here, const std::string& offered, const std::string& declined, bool withdrawn,
-                          const std::optional<std::string>& base, const std::vector<std::string>& used) {
-  if (withdrawn || offered.empty() || offered == here || offered == declined) {
-    return SyncStep::Nothing;
+  if (here.empty()) {
+    return {"", last.when};  // deleted here: comes back only when it is played on elsewhere
   }
-  return base && *base == here && std::ranges::find(used, *base) == used.end() ? SyncStep::Take : SyncStep::Choose;
+  // Later than what it goes on from, also when the devices' clocks differ.
+  return {here, touched || last.when == kNeverSaved ? std::max(written, last.when + 1) : last.when};
+}
+
+// Whether a device with `here` takes `there`.
+inline bool Newer(const SaveStamp& there, const SaveStamp& here) {
+  return !there.print.empty() && there.print != here.print && there.when > here.when;
 }
 
 // The shader stores a port records: only whole entries this device lacks are added, and nothing is ever removed.

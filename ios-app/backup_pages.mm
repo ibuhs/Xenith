@@ -56,11 +56,18 @@ RoomCard* Switch(NSString* symbol, unsigned color, NSString* title, NSString* li
   self = [super initWithTitle:@"Automatic Backup" color:Hex(kBlue)];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(changed) name:xenith::BackupsChanged object:nil];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(changed) name:xenith::DownloadsChanged object:nil];
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(elsewhere) name:xenith::ElsewhereChanged object:nil];
   return self;
 }
 
 - (NSString*)shapeOf:(const BackupState&)state {
   return [NSString stringWithFormat:@"%d %@ %@", int(state.kind), state.last, [state.left componentsJoinedByString:@"\n"]];
+}
+
+- (void)elsewhere {
+  if (self.viewLoaded && self.view.window) {
+    [self rebuild];
+  }
 }
 
 // Only the words, while nothing else is different: a page that is built again takes the place of the finger.
@@ -116,6 +123,9 @@ RoomCard* Switch(NSString* symbol, unsigned color, NSString* title, NSString* li
   })];
   [first addObject:[[RoomCard alloc] initWithSymbol:@"externaldrive.fill.badge.wifi" color:Hex(kOrange) title:@"Where" line:place ?: @"No folder chosen" value:place ? @"Change" : @"Choose"
                                              action:^{ [weakSelf choosePlace:nil]; }]];
+  if (RoomCard* elsewhere = ElsewhereCard(self)) {
+    [first addObject:elsewhere];
+  }
   [self cards:first];
 
   if (settings.on) {

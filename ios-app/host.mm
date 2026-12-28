@@ -26,6 +26,7 @@
 #import "test_script.h"
 #import "play_overlay.h"
 #import "play_time.h"
+#import "save_history.h"
 #import "switch_games.h"
 #import "tv_mode.h"
 
@@ -343,6 +344,9 @@ void NotePlayed(const Game& game) {
   [NSUserDefaults.standardUserDefaults
       setObject:NSDate.date
          forKey:[NSString stringWithFormat:@"LastPlayed.%s", game.id.c_str()]];
+  if (const auto unit = SaveUnitOf(game)) {
+    TouchSaves(unit->id);
+  }
 }
 
 bool GameIsRunning() { return g_game != nullptr; }

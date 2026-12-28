@@ -1753,6 +1753,7 @@ static const CGFloat kGap = 12, kFade = 14;
 static const CGFloat kAgainSide = 104;  // the cards of Continue above it
 
 @implementation LibraryController {
+  bool _checked, _checking;  // the saves of the game that starts were looked at; are being looked at
   bool _recapped;  // the page before a game after weeks away has been shown
   Backdrop* _backdrop;
   UIView* _top;
@@ -3476,6 +3477,34 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
     [self recapOf:game];
     return;
   }
+  // The save that was played last may be on another device.
+  if (!_checked && xenith::GameIsReady(game)) {
+    if (_checking) {
+      return;
+    }
+    _checking = true;
+    const Game* one = &game;
+    __weak LibraryController* weakSelf = self;
+    xenith::BeforePlaying(self, game, ^{
+      if (LibraryController* library = weakSelf) {
+        library->_line.text = @"Checking for a newer save";
+      }
+    }, ^(bool play) {
+      LibraryController* library = weakSelf;
+      if (!library) {
+        return;
+      }
+      library->_checking = false;
+      if (play) {
+        library->_checked = library->_recapped = true;
+        [library play:*one];
+        library->_checked = library->_recapped = false;
+      } else {
+        [library showSelected];
+      }
+    });
+    return;
+  }
   xenith::DonateGame(self, game);
   if (xenith::IsSwitch(game)) {
     [self selectGame:&game animated:NO];
@@ -3717,17 +3746,8 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
 }
 
 - (void)syncSaves {
-  __weak LibraryController* weakSelf = self;
-  xenith::SyncSaves(^{
-    LibraryController* library = weakSelf;
-    if (!library || library->_next || library.presentedViewController) {
-      return;  // the Saves page lists them
-    }
-    Ask(library, @"Saves from another device", @"Some games were played on another device since. Choose which saves to use.",
-        @"Show", @"Later", false, ^{
-          [weakSelf presentViewController:[[SavesPage alloc] initWithChanged:^{ [weakSelf refresh]; }] animated:YES completion:nil];
-        });
-  });
+  xenith::LookForBackups();
+  xenith::SyncSaves();
 }
 
 - (void)offerLogOf:(const Game&)game title:(NSString*)title text:(NSString*)text {

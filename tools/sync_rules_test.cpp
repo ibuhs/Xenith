@@ -1,6 +1,5 @@
-// Plays two devices against each other through a cloud, with every order of playing, syncing and deciding, and checks
-// that the main one's saves only change when its player says so or when the other device went on from them, and that
-// nothing anybody saved is lost.
+// Plays two devices against each other through a cloud, with every order of playing, syncing, late files and putting older
+// saves back, and checks that both end with the one save that was played last and that nothing anybody saved is lost.
 //   clang++ -std=c++23 -O1 -Iios-app tools/sync_rules_test.cpp ios-app/sync_rules.cpp -o /tmp/t && /tmp/t [store file ...]
 #include <atomic>
 #include <cstdio>
@@ -18,30 +17,43 @@ static void Check(bool good, const char* what) {
   if (!good && ++g_failed < 20) std::printf("FAILED  %s\n", what);
 }
 
+// The cloud's two files of one device. A reader may still get the archive from before.
+struct Folder { SaveStamp note; std::string archive, before; };
 struct Device {
-  std::string here, agreed, declined;
-  std::string published;
-  std::optional<std::string> base, note;  // as known here, and as it went out with `published`
-  std::string sent, took, took_note;
-  std::vector<std::string> used;
-  bool withdrawn = false;
+  std::string here;
+  SaveStamp stamp;
+  bool touched = false;
+  double written = 0, known = kNeverSaved;
+  Folder folder;
   std::set<std::string> kept;  // its history
 };
 
-// What each device does in one sync, as save_history.mm does it.
-static void SyncMain(Device& main) { if (!main.here.empty() && main.published != main.here) { main.published = main.here; main.took_note = main.took; } }
-static bool SyncFollower(Device& me, const Device& main) {
-  if (SentWasTaken(me.here, main.published, me.agreed, me.sent)) me.base = main.published;
-  me.agreed = AgreedNow(me.here, main.published, me.agreed, me.sent, main.took_note);
-  const SyncStep step = FollowStep(me.here, main.published, me.agreed);
-  if (step == SyncStep::Take) {
-    if (!me.here.empty()) me.kept.insert(me.here);
-    me.here = me.agreed = main.published;
+// When a game has ended, a backup was put back, and before each sync.
+static void Stamp(Device& me) {
+  me.stamp = StampNow(me.stamp, me.here, me.touched, me.written);
+  me.touched = false;
+}
+// One sync, as save_history.mm does it.
+static void Sync(Device& me, const std::vector<Device*>& all, bool late) {
+  Stamp(me);
+  const Folder* best = nullptr;
+  for (const Device* other : all) {
+    if (other != &me && Newer(other->folder.note, best ? best->note : me.stamp)) best = &other->folder;
   }
-  if (main.published.empty() && !me.base) me.base = "";
-  if (!me.here.empty() && me.here == main.published) { me.base = me.agreed = me.here; me.withdrawn = true; me.sent.clear(); }
-  if (!me.here.empty() && me.here != main.published && me.here != me.agreed && me.sent != me.here) { me.sent = me.published = me.here; me.note = me.base; me.withdrawn = false; }
-  return step == SyncStep::Choose;
+  if (best) {
+    const std::string got = late ? best->before : best->archive;
+    if (got != best->note.print) return;  // not all here yet: nothing is replaced, and nothing sent
+    if (!me.here.empty()) me.kept.insert(me.here);
+    me.here = got;
+    me.stamp = best->note;
+    me.known = me.stamp.when;
+  }
+  if (!me.here.empty() && me.stamp.when > me.known) {
+    me.folder.before = me.folder.archive;
+    me.folder.archive = me.here;
+    me.folder.note = me.stamp;
+    me.known = me.stamp.when;
+  }
 }
 
 static std::vector<uint8_t> Store(std::initializer_list<uint64_t> keys, uint8_t version = 1, size_t tail = 0) {
@@ -57,123 +69,89 @@ static std::vector<uint8_t> Store(std::initializer_list<uint64_t> keys, uint8_t 
 }
 
 int main(int count, char** files) {
-  constexpr int kActs = 9, kLength = 7;
-  std::atomic<long> runs = 0, by_itself = 0;
+  constexpr int kActs = 10, kLength = 6;
+  std::atomic<long> runs = 0, takes = 0;
   long all = 1; for (int i = 0; i < kLength; ++i) all *= kActs;
-  const auto histories = [&](int start, long from, long to) {
-    for (long code = from; code < to; ++code, ++runs) {
+  const auto histories = [&](int start, int clock) {
+    for (long code = 0; code < all; ++code, ++runs) {
       Device duo, other;
-      std::map<std::string, std::string> made;  // and what each was played on from
-      std::set<std::string> left;               // what the main device's player refused or put an older version in place of
+      const std::vector<Device*> both = {&duo, &other};
+      std::set<std::string> made;
+      double now = 1000;
       int number = 0;
-      if (start & 1) made[duo.here = "duo-old"];
-      if (start & 2) made[other.here = "other-old"];
-      long rest = code;
-      const auto offer = [&] { return OfferStep(duo.here, other.published, duo.declined, other.withdrawn, other.note, duo.used); };
-      const auto play = [&](Device& on, const char* name) {
-        const std::string now = name + std::to_string(number++);
-        made[now] = on.here;
-        if (!on.here.empty()) on.kept.insert(on.here);
-        on.here = now;
+      const auto play = [&](Device& on, bool playing) {
+        const std::string saves = on.here.substr(0, on.here.find('~'));
+        if (!on.here.empty()) on.kept.insert(on.here);  // after each game
+        on.here = playing ? "save" + std::to_string(number++) : saves + "~" + std::to_string(number++);
+        on.written = now + (&on == &other ? clock : 0);
+        on.touched |= playing;
+        if (playing) made.insert(on.here), Stamp(on);
       };
-      for (int i = 0; i < kLength; ++i, rest /= kActs) {
-        const std::string before = duo.here;
-        bool allowed = false;
+      if (start & 1) play(duo, true), now += 10;
+      if (start & 2) play(other, true), now += 10;
+      // Up to date with each other, so that what is played last goes on from the newest: then it has to win.
+      const auto together = [&] { return duo.here == other.here && duo.stamp.when == other.stamp.when; };
+      std::string last; bool certain = true;
+      long rest = code;
+      for (int i = 0; i < kLength; ++i, rest /= kActs, now += 10) {
+        const std::string before_duo = duo.here, before_other = other.here;
         switch (rest % kActs) {
-          case 0: allowed = true; play(duo, "duo"); break;
-          case 1: play(other, "other"); break;
-          case 2:
-            SyncMain(duo);
-            if (offer() == SyncStep::Take) {
-              // Only what goes on from the saves here, with nothing between that this player had left.
-              bool goes_on = false;
-              for (std::string one = other.published; ; one = made[one]) {
-                if (one == duo.here) { goes_on = true; break; }
-                if (one.empty() || left.count(one)) break;
-              }
-              Check(goes_on, "taken unasked, but not played on from the main device's saves");
-              allowed = true; ++by_itself;
-              if (!duo.here.empty()) duo.kept.insert(duo.here);
-              duo.used.push_back(*other.note);
-              duo.declined = duo.took = duo.here = other.published; SyncMain(duo);
-              Check(offer() != SyncStep::Take, "taken twice");
-            } break;
-          case 3: SyncFollower(other, duo); break;
-          case 4:  // the player takes the other's on the main device
-            if (offer() == SyncStep::Choose) {
-              allowed = true; if (!duo.here.empty()) duo.kept.insert(duo.here); duo.declined = duo.took = duo.here = other.published;
-              left.erase(duo.here);
-              if (other.note) duo.used.push_back(*other.note);
-            } break;
-          case 5:  // or refuses it
-            if (offer() == SyncStep::Choose) {
-              left.insert(duo.declined = other.published);
-              if (other.note) duo.used.push_back(*other.note);
-              Check(offer() == SyncStep::Nothing, "asked again about the same saves");
-            } break;
-          case 6:  // the player of the other device takes the main one's
-            if (FollowStep(other.here, duo.published, other.agreed) == SyncStep::Choose) {
-              other.kept.insert(other.here); other.here = other.agreed = duo.published;
-            } break;
-          case 7:  // or keeps their own
-            if (FollowStep(other.here, duo.published, other.agreed) == SyncStep::Choose) {
-              other.agreed = duo.published;
-              Check(FollowStep(other.here, duo.published, other.agreed) == SyncStep::Nothing, "asked again on the other device");
-            } break;
-          case 8:  // the player puts an older version back on the main device
+          case 0: certain = clock == 0 || together(); play(duo, true); last = duo.here; break;
+          case 1: certain = clock == 0 || together(); play(other, true); last = other.here; break;
+          case 2: Sync(duo, both, false); break;
+          case 3: Sync(other, both, false); break;
+          case 4: Sync(duo, both, true); break;
+          case 5: Sync(other, both, true); break;
+          case 6: if (!duo.here.empty()) play(duo, false); break;     // written to without being played
+          case 7: if (!other.here.empty()) play(other, false); break;
+          case 8:  // the player puts an older version back: it counts from now on
             if (!duo.kept.empty()) {
-              allowed = true;
-              const std::string older = *duo.kept.begin();
-              if (!duo.here.empty() && duo.here != older) { left.insert(duo.here); duo.kept.insert(duo.here); }
-              left.erase(duo.here = older);
+              const bool counts = clock == 0 || together();
+              if (!duo.here.empty()) duo.kept.insert(duo.here);
+              if (*duo.kept.begin() != duo.here) { certain = counts; duo.here = *duo.kept.begin(); duo.written = now; duo.touched = true; duo.stamp.print.clear(); Stamp(duo); last = duo.here; }
             } break;
+          case 9: Sync(other, both, false); Sync(duo, both, false); Sync(other, both, false); break;
         }
-        Check(duo.took.empty() || duo.took != other.published || offer() == SyncStep::Nothing, "asked about saves it has taken");
-        Check(allowed || duo.here == before, "the main device's saves changed by themselves");
-        for (const auto& [one, from_what] : made) {
+        takes += (rest % kActs >= 2 && rest % kActs <= 5) && (before_duo != duo.here || before_other != other.here);
+        for (const std::string& one : made) {
           Check(duo.here == one || other.here == one || duo.kept.count(one) || other.kept.count(one), "saves were lost");
         }
       }
-      // A main device that has saved reaches a new one without a question.
-      Device fresh; SyncMain(duo);
-      Check(!SyncFollower(fresh, duo) && fresh.here == duo.here, "a new device did not get everything");
+      for (int i = 0; i < 2; ++i) Sync(duo, both, false), Sync(other, both, false);
+      const auto save = [](const std::string& one) { return one.substr(0, one.find('~')); };
+      Check(save(duo.here) == save(other.here), "two different saves are left");
+      Check(!certain || last.empty() || save(duo.here) == save(last), "not the save that was played last");
+      const std::string settled = duo.here;
+      Device third; std::vector<Device*> three = {&duo, &other, &third};
+      Sync(third, three, false);
+      Check(save(third.here) == save(settled), "a new device did not get the save");
+      for (int i = 0; i < 2; ++i) Sync(duo, three, false), Sync(other, three, false), Sync(third, three, false);
+      Check(duo.here == settled, "a new device changed the saves");
     }
   };
   std::vector<std::thread> threads;
-  for (int start = 0; start < 4; ++start) {
-    for (int half = 0; half < 2; ++half) threads.emplace_back(histories, start, all * half / 2, all * (half + 1) / 2);
-  }
+  for (int start = 0; start < 4; ++start) for (int clock : {0, -300}) threads.emplace_back(histories, start, clock);
   for (std::thread& one : threads) one.join();
-  Check(by_itself > 0, "nothing was ever taken by itself");
-  // One phone after the other, day after day: no questions on either.
+  Check(takes > 0, "nothing was ever taken");
+  // One phone after the other, day after day, with the second one's clock five minutes behind.
   {
-    Device duo, other; duo.here = "0";
-    SyncMain(duo); SyncFollower(other, duo);
-    for (int day = 1; day < 9; ++day) {
-      Check(other.here == duo.here, "the other device is not up to date");
-      other.here = std::to_string(day);
-      Check(!SyncFollower(other, duo), "asked on the other device");
-      Check(OfferStep(duo.here, other.published, "", other.withdrawn, other.note, duo.used) == SyncStep::Take, "asked on the main device");
-      duo.used.push_back(*other.note); duo.declined = duo.took = duo.here = other.published; SyncMain(duo);
-      if (day % 2) {  // two sessions there before it saw that the first one arrived
-        other.here += "b";
-        Check(!SyncFollower(other, duo), "asked after a second session");
-        Check(OfferStep(duo.here, other.published, "", other.withdrawn, other.note, duo.used) == SyncStep::Take, "second session asked about");
-        duo.used.push_back(*other.note); duo.declined = duo.took = duo.here = other.published; SyncMain(duo);
-      }
-      duo.here += "c"; SyncMain(duo);
-      Check(!SyncFollower(other, duo), "asked when following");
+    Device duo, other; const std::vector<Device*> both = {&duo, &other};
+    for (int day = 1; day < 20; ++day) {
+      Device& on = day % 3 ? duo : other;
+      on.here = "day" + std::to_string(day); on.touched = true; on.written = day * 100 - (&on == &other ? 300 : 0);
+      Sync(on, both, false); Sync(duo, both, false); Sync(other, both, false);
+      Check(duo.here == on.here && other.here == on.here, "the save did not reach the other device");
     }
   }
-  Check(OfferStep("a", "b", "", false, std::nullopt, {}) == SyncStep::Choose, "an older version's saves taken unasked");
-  Check(OfferStep("", "b", "", false, "", {}) == SyncStep::Take, "the first saves of a game");
-  Check(OfferStep("a", "b", "", false, "", {}) == SyncStep::Choose, "saves here passed over");
   // The rules themselves
-  Check(FollowStep("", "", "") == SyncStep::Nothing, "nothing anywhere");
-  Check(FollowStep("mine", "", "") == SyncStep::Nothing, "an empty cloud empties a device");
-  Check(FollowStep("mine", "", "mine") == SyncStep::Nothing, "a cloud that lost its files empties a device");
-  Check(FollowStep("mine", "main", "") == SyncStep::Choose, "own saves replaced without asking");
-  Check(FollowStep("", "main", "main") == SyncStep::Nothing, "a deletion undone");
+  Check(StampNow({"a", 5}, "a", true, 9).when == 5, "playing without saving is no newer save");
+  Check(StampNow({"a", 5}, "b", false, 9).when == 5, "written to without being played");
+  Check(StampNow({"a", 50}, "b", true, 9).when == 51, "older than what it goes on from");
+  Check(StampNow({}, "b", false, 9).when == 9, "the first saves");
+  Check(!Newer({"", 9}, {"a", 1}) && !Newer({"a", 9}, {"a", 1}), "nothing to take");
+  Check(!Newer({"a", 5}, StampNow({"a", 5}, "", false, 0)), "a deletion undone");
+  Check(Newer({"a", 5}, {"b", 0}) && !Newer({"b", 0}, {"a", 5}), "saves from before there were stamps");
+  Check(Newer({"b", 0}, {}), "only the other device has any");
 
   // Shader stores
   const auto a = Store({1, 2, 3}), b = Store({3, 4, 5}), cut = Store({6}, 1, 9);
@@ -193,6 +171,6 @@ int main(int count, char** files) {
     Check(StorePrint(xm) == StorePrint(ym), "real stores merge the same both ways");
     std::printf("real stores: %zu and %zu bytes, %zu added, %zu the other way\n", x.size(), y.size(), xy.added, yx.added);
   }
-  std::printf("%ld histories, %ld times taken by itself, %d failed\n", runs.load(), by_itself.load(), g_failed.load());
+  std::printf("%ld histories, %ld times taken, %d failed\n", runs.load(), takes.load(), g_failed.load());
   return g_failed != 0;
 }

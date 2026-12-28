@@ -31,6 +31,13 @@ NSDictionary* BackupsForOthers(const OwnMarks& marks);
 // Main thread. {device: {name, backups}}; what is known of devices that are not in `devices` any more goes.
 void KeepBackupsOfOthers(NSDictionary<NSString*, NSDictionary*>* fresh, NSSet<NSString*>* devices);
 
+// Asks the cloud for the others' lists, on its own: a sync of the saves can take minutes before it comes to them.
+extern NSNotificationName const ElsewhereChanged;
+enum class ElsewhereLook { NoCloud, Looking, Done, Failed };
+void LookForBackups();
+ElsewhereLook LookOfBackups();
+int DevicesWithBackups();  // whose list is known here
+
 // All on the main thread.
 std::optional<ElsewhereBackup> BackupElsewhere(const std::string& game);
 std::vector<ElsewhereBackup> GamesElsewhere();  // that are not on this device and can be played on it, by title

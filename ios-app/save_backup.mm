@@ -9,6 +9,7 @@
 #import "dialogs.h"
 #import "emulators.h"
 #import "host.h"
+#import "save_history.h"
 #import "switch_games.h"
 
 #include <fstream>
@@ -373,6 +374,7 @@ void RestoreSavesFrom(UIViewController* from, NSURL* url, void (^done)(void)) {
         NSMutableArray<NSString*>* notes = [NSMutableArray array];
         bool emulators = false;
         for (const SaveUnit& game : games) {
+          ChoseSaves(game);
           const std::string failed = PutBack(folder, game);
           emulators |= game.id.starts_with("emulator-");
           Log(std::format("restore {}: {}", game.id, failed.empty() ? "done" : failed));

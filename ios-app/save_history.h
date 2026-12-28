@@ -21,8 +21,16 @@ std::string SavesPrint(const SaveUnit& unit);
 // went wrong. Not while a game runs.
 void RestoreKept(const SaveUnit& unit, const std::filesystem::path& archive, void (^done)(NSString* problem));
 
-// Looks at the sync folder; `found` runs on the main thread when saves there are waiting for the player's decision.
-void SyncSaves(void (^found)(void));
+// Any thread. A game of this unit is played: what changes in it counts as newer.
+void TouchSaves(const std::string& unit);
+// Any thread. The player puts a backup back: that is the newest save now, whatever it is.
+void ChoseSaves(const SaveUnit& unit);
+
+// Brings the save of each game that was played last here, and this device's to the others. Main thread.
+void SyncSaves();
+// Gets a newer save of this game first, if another device has one. `waits` runs when that takes a moment; `done` runs once
+// with whether to play, and again if the player does not want to wait for a save that is still on its way.
+void BeforePlaying(UIViewController* from, const Game& game, void (^waits)(void), void (^done)(bool play));
 
 #if XENITH_PREVIEW
 void SyncWithForTest(NSString* folder);  // a folder of the Mac, as if it had been chosen

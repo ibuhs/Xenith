@@ -21,6 +21,8 @@
 @interface ElsewherePage : RoomPage
 - (instancetype)init;
 @end
+// The card that opens it; nil without a cloud.
+RoomCard* ElsewhereCard(UIViewController* page);
 // Copies one of them here, and shows Downloads. Asks for the drive's password first when the drive is not in Xenith here.
 void GetGameFromDrive(UIViewController* from, const xenith::ElsewhereBackup& backup);
 

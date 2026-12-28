@@ -705,6 +705,9 @@ static NSString* WithoutFront(NSString* address) {
   _here = here;
   _found = [NSMutableArray array];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(reload) name:UIApplicationDidBecomeActiveNotification object:nil];
+  if (!chosen) {
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(elsewhere) name:xenith::ElsewhereChanged object:nil];
+  }
   return self;
 }
 
@@ -718,6 +721,11 @@ static NSString* WithoutFront(NSString* address) {
   [self rebuild];
 }
 - (void)dealloc { [_browser stop]; }
+- (void)elsewhere {
+  if (self.viewLoaded && self.view.window) {
+    [self rebuild];
+  }
+}
 
 - (void)netServiceBrowser:(NSNetServiceBrowser*)browser didFindService:(NSNetService*)service moreComing:(BOOL)more {
   [_found addObject:service];
@@ -769,17 +777,14 @@ static NSString* WithoutFront(NSString* address) {
     [self cards:cards];
   }
   if (!_chosen) {
-    const std::vector<xenith::ElsewhereBackup> games = xenith::GamesElsewhere();
     NSMutableArray<RoomCard*>* cards = [NSMutableArray array];
     for (const Drive& each : xenith::DrivesElsewhere()) {
       const Drive drive = each;
       [cards addObject:[[RoomCard alloc] initWithSymbol:@"externaldrive.fill.badge.wifi" color:Hex(0xFF8A5B) title:Str(drive.name) line:[Str(drive.host) stringByAppendingString:@"  ·  needs its password once"]
                                                   value:@"Add" action:^{ [weakSelf add:drive isNew:YES]; }]];
     }
-    if (!games.empty()) {
-      [cards addObject:[[RoomCard alloc] initWithSymbol:@"arrow.down.circle.fill" color:Hex(0x5AB6FF) title:@"Games on Your Drive"
-                                                   line:[NSString stringWithFormat:games.size() == 1 ? @"%zu game that is not on this phone" : @"%zu games that are not on this phone", games.size()]
-                                                  value:nil action:^{ [weakSelf presentViewController:[ElsewherePage new] animated:YES completion:nil]; }]];
+    if (RoomCard* games = ElsewhereCard(self)) {
+      [cards addObject:games];
     }
     if (cards.count) {
       [self heading:@"From Your Other Devices"];
@@ -845,6 +850,28 @@ static NSString* WithoutFront(NSString* address) {
 
 // ---- Games that another device sent there ---
 
+// Where the list stands, in a line.
+static NSString* ElsewhereLine() {
+  using enum xenith::ElsewhereLook;
+  if (const size_t games = xenith::GamesElsewhere().size()) {
+    return [NSString stringWithFormat:games == 1 ? @"%zu game that is not on this phone" : @"%zu games that are not on this phone", games];
+  }
+  switch (xenith::LookOfBackups()) {
+    case Looking: return @"Looking for what your other devices sent there";
+    case Failed: return @"The list of your other devices could not be read now";
+    case NoCloud: return nil;
+    case Done: return xenith::DevicesWithBackups() ? @"All of them are on this phone too" : @"No list yet: open Xenith on your other device once";
+  }
+  return nil;
+}
+
+RoomCard* ElsewhereCard(UIViewController* page) {
+  NSString* line = ElsewhereLine();
+  __weak UIViewController* weak = page;
+  return line ? [[RoomCard alloc] initWithSymbol:@"arrow.down.circle.fill" color:Hex(0x5AB6FF) title:@"Games on Your Drive" line:line value:nil
+                                          action:^{ [weak presentViewController:[ElsewherePage new] animated:YES completion:nil]; }] : nil;
+}
+
 void GetGameFromDrive(UIViewController* from, const xenith::ElsewhereBackup& backup) {
   const xenith::ElsewhereBackup one = backup;
   __weak UIViewController* below = from;
@@ -870,6 +897,7 @@ void GetGameFromDrive(UIViewController* from, const xenith::ElsewhereBackup& bac
 - (instancetype)init {
   self = [super initWithTitle:@"Games on Your Drive" color:Hex(0x5AB6FF)];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(changed) name:xenith::DownloadsChanged object:nil];
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(changed) name:xenith::ElsewhereChanged object:nil];
   return self;
 }
 
@@ -889,7 +917,7 @@ void GetGameFromDrive(UIViewController* from, const xenith::ElsewhereBackup& bac
     const xenith::Download* coming = [self comingOf:game];
     [shape appendString:!coming ? @"-" : coming->state == xenith::DownloadState::Failed ? @"!" : @"+"];
   }
-  return [NSString stringWithFormat:@"%@ %zu", shape, xenith::GamesElsewhere().size()];
+  return [NSString stringWithFormat:@"%@ %zu %d", shape, xenith::GamesElsewhere().size(), int(xenith::LookOfBackups())];
 }
 - (void)changed {
   if (self.viewLoaded && ![_shape isEqual:[self shape]]) {
@@ -898,6 +926,9 @@ void GetGameFromDrive(UIViewController* from, const xenith::ElsewhereBackup& bac
 }
 - (void)viewDidAppear:(BOOL)animated {
   [super viewDidAppear:animated];
+  if (xenith::GamesElsewhere().empty()) {
+    xenith::LookForBackups();
+  }
   [self changed];
 }
 
@@ -906,10 +937,10 @@ void GetGameFromDrive(UIViewController* from, const xenith::ElsewhereBackup& bac
   _games = xenith::GamesElsewhere();
   _shape = [self shape];
   if (_games.empty()) {
-    [self text:@"Every game your other devices have on a drive is on this phone too."];
+    [self text:[ElsewhereLine() ?: @"Turn on sync in Settings → Saves on both devices, so that they can tell each other what is on your drive" stringByAppendingString:@"."]];
     return;
   }
-  [self text:@"Your other devices put these games on your drive. Nothing is copied by itself: tap the ones you want on this phone."];
+  [self text:@"Your other devices put these games on your drive. Nothing is copied by itself: tap the ones you want on this phone. PS Vita and ScummVM games are not in the list: they cannot come back from a drive yet."];
   NSMutableDictionary<NSString*, NSMutableArray<RoomCard*>*>* consoles = [NSMutableDictionary dictionary];
   for (const xenith::ElsewhereBackup& each : _games) {
     const xenith::ElsewhereBackup game = each;

@@ -1,11 +1,13 @@
 #import "save_history.h"
 
-#include <map>
 #include <sys/stat.h>
 
 #include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <format>
 #include <functional>
+#include <mutex>
 #include <system_error>
 
 #import "backup.h"
@@ -28,14 +30,6 @@ NSString* const kAutomatic = @"SaveHistoryOff";  // set when the player turned i
 constexpr size_t kKept = 5;
 constexpr uint64_t kKeptBytes = 100u << 20;  // of one game; the newest always stays
 
-struct Waiting {
-  SaveUnit unit;
-  NSString* from = nil;    // the other device's name
-  NSString* device = nil;  // and its folder
-  NSString* print = nil;
-  std::optional<std::string> base;  // see OfferStep
-};
-
 // Who syncs, as last seen. Main thread.
 struct Meeting {
   CloudKind kind = CloudKind::None;
@@ -45,29 +39,29 @@ struct Meeting {
 };
 Meeting g_meeting;
 
-std::vector<Waiting> g_waiting;  // main thread
-
-// What was chosen for one of them. It stays listed, in its place, with what became of it: a list that closes up puts the
-// next game under the finger. Main thread.
-struct Choice {
-  bool take = false, working = true;
-};
-std::map<std::string, Choice> g_choices;
-std::string ChoiceKey(const Waiting& one) { return one.unit.id + " " + one.device.UTF8String; }
-
-// Those settled are no longer listed.
-void ForgetSettled() {
-  std::erase_if(g_waiting, [](const Waiting& one) {
-    const auto found = g_choices.find(ChoiceKey(one));
-    return found != g_choices.end() && !found->second.working;
-  });
-  std::erase_if(g_choices, [](const auto& choice) { return !choice.second.working; });
-}
 NSString* g_state = nil;         // main thread
 bool g_syncing = false;          // main thread
+bool g_again = false;            // main thread: asked for during a sync
+int g_late = 0;                  // main thread: syncs in a row that found saves which had not arrived whole
+bool g_looked = false;           // main thread: a sync has ended since the start
+std::atomic<bool> g_seen_all = false;  // the running sync has looked at every game
+std::atomic<bool> g_leave = false;  // a game starts: the rest of the sync comes after it
+
+// A game that waits for its saves. The sync looks at those first.
+struct Start {
+  std::string unit;
+  void (^done)(bool play) = nil;
+  UIViewController* __weak from = nil;
+  NSString* title = nil;
+};
+std::optional<Start> g_start;    // main thread
+std::mutex g_first_lock;
+std::string g_first, g_first_newer;  // the unit, and the device with a newer save of it, both under the lock
 
 NSUserDefaults* Defaults() { return NSUserDefaults.standardUserDefaults; }
 NSString* Key(const char* what, const SaveUnit& unit) { return [NSString stringWithFormat:@"%s.%s", what, unit.id.c_str()]; }
+bool IsClassic(const SaveUnit& unit) { return unit.set && !unit.set->game.empty(); }
+bool Playing() { return EmulatedGameRunning() || GameIsRunning(); }
 std::string Text(id value) { return [value isKindOfClass:NSString.class] ? [value UTF8String] : ""; }
 
 // All work with saves in order, one piece at a time.
@@ -121,6 +115,59 @@ std::string Fingerprint(const SaveUnit& unit) {
     [Defaults() setObject:@[ state, Str(print) ] forKey:Key("SavesSeen", unit)];
   }
   return print;
+}
+
+// ---- When the saves here were made, see sync_rules.h
+
+NSString* TouchKey(const std::string& unit) { return [NSString stringWithFormat:@"SavesTouched.%s", unit.c_str()]; }
+
+std::optional<SaveStamp> StampOf(const SaveUnit& unit) {
+  NSArray* known = [Defaults() arrayForKey:Key("SavesStamp", unit)];
+  return known.count == 2 ? std::optional<SaveStamp>({Text(known[0]), [known[1] doubleValue]}) : std::nullopt;
+}
+
+void SetStamp(const SaveUnit& unit, const SaveStamp& stamp) {
+  if (const auto before = StampOf(unit); !before || before->print != stamp.print || before->when != stamp.when) {
+    [Defaults() setObject:@[ Str(stamp.print), @(stamp.when) ] forKey:Key("SavesStamp", unit)];
+  }
+}
+
+// The date of the newest file, never one in the future.
+double Written(const SaveUnit& unit) {
+  double newest = 0;
+  for (const ArchiveEntry& entry : UnitEntries(unit, false)) {
+    struct stat info {};
+    if (stat(entry.file.c_str(), &info) == 0) {
+      newest = std::max(newest, double(info.st_mtimespec.tv_sec));
+    }
+  }
+  return std::min(newest, std::floor(NSDate.date.timeIntervalSince1970));
+}
+
+bool Touched(const SaveUnit& unit) {
+  return [Defaults() objectForKey:TouchKey(unit.id)] || (IsClassic(unit) && [Defaults() objectForKey:TouchKey(kClassics)]);
+}
+
+// On the queue. A unit without a stamp is one from before there were any: the first sync gives it one.
+SaveStamp Restamp(const SaveUnit& unit, const SaveStamp& last, const std::string& here) {
+  const SaveStamp now = StampNow(last, here, Touched(unit), here == last.print ? 0 : Written(unit));
+  SetStamp(unit, now);
+  return now;
+}
+
+// On the queue, when a game has ended. Whatever writes to the saves later is no playing.
+void StampAfterPlay(const SaveUnit& unit) {
+  for (const SaveUnit& one : unit.id == kClassics ? ClassicUnits(unit) : std::vector<SaveUnit>{unit}) {
+    const std::string here = Fingerprint(one);
+    if (const auto last = StampOf(one); last && !here.empty()) {
+      Restamp(one, *last, here);
+    } else if (!last && !here.empty() && [Defaults() boolForKey:@"SavesStamped"]) {
+      Restamp(one, {}, here);
+    }
+  }
+  if (!Playing()) {
+    [Defaults() removeObjectForKey:TouchKey(unit.id)];
+  }
 }
 
 // On the queue. Keeps what the unit has now, unless the history's newest already is that.
@@ -182,15 +229,6 @@ std::string WriteJSON(NSDictionary* value, NSURL* file) {
   return WriteCoordinated([NSJSONSerialization dataWithJSONObject:value options:0 error:nil], file);
 }
 
-bool IsClassic(const SaveUnit& unit) { return unit.set && !unit.set->game.empty(); }
-
-// Of a classic game, its saves without where it was left; empty when it has only that.
-std::string SavesAlone(const SaveUnit& unit) {
-  auto entries = UnitEntries(unit, false);
-  std::erase_if(entries, [](const ArchiveEntry& entry) { return entry.name.contains("/files/States/"); });
-  return entries.empty() ? "" : SavesFingerprint(entries);
-}
-
 // Which classic games a device has saves of: {<unit id>: {game, title}}. The others cannot know of a game they lack.
 NSURL* ListOf(const Cloud& cloud, NSString* device) {
   return [[[cloud.root URLByAppendingPathComponent:device] URLByAppendingPathComponent:@"Saves"] URLByAppendingPathComponent:@"classics.json"];
@@ -216,7 +254,8 @@ void AddClassics(const Cloud& cloud, NSString* device, const SaveUnit& classics,
 }
 
 // Puts this device's saves into its own folder of the cloud.
-std::string Publish(const Cloud& cloud, const SaveUnit& unit, const std::string& print) {
+std::string Publish(const Cloud& cloud, const SaveUnit& unit, const SaveStamp& stamp) {
+  const std::string& print = stamp.print;
   const fs::path packed = fs::path(NSTemporaryDirectory().fileSystemRepresentation) / ("send-" + unit.id + ".zip");
   int count = 0;
   std::string problem = WriteBackup(packed, {unit}, false, count);
@@ -227,71 +266,16 @@ std::string Publish(const Cloud& cloud, const SaveUnit& unit, const std::string&
     // The note last: it says that the file beside it is complete.
     problem = CopyCoordinated([NSURL fileURLWithPath:Str(packed.string())], FileOf(cloud, DeviceID(), unit, @".zip"));
     if (problem.empty()) {
-      NSMutableDictionary* note = [@{@"print" : Str(print), @"title" : Str(unit.title), @"date" : @(NSDate.date.timeIntervalSince1970)} mutableCopy];
-      note[@"base"] = [Defaults() stringForKey:Key("CloudBase", unit)];  // see OfferStep
-      note[@"took"] = [Defaults() dictionaryForKey:Key("CloudTook", unit)];  // device: its saves that were taken here, see AgreedNow
-      if (IsClassic(unit)) {
-        note[@"saves"] = Str(SavesAlone(unit));
-      }
+      NSDictionary* note = @{@"print" : Str(print), @"title" : Str(unit.title), @"date" : @(NSDate.date.timeIntervalSince1970), @"when" : @(stamp.when)};
       problem = WriteJSON(note, FileOf(cloud, DeviceID(), unit, @".json"));
     }
   }
   std::error_code ec;
   fs::remove(packed, ec);
   if (problem.empty()) {
-    [Defaults() setObject:Str(print) forKey:Key("CloudSent", unit)];
+    [Defaults() setObject:@(stamp.when) forKey:Key("CloudKnown", unit)];
   }
   return problem;
-}
-
-// The saves this device offered are no longer its own: it follows the main one again. The file stays.
-std::string Withdraw(const Cloud& cloud, const SaveUnit& unit) {
-  NSString* sent = [Defaults() stringForKey:Key("CloudSent", unit)];
-  if (!sent) {
-    return {};
-  }
-  const std::string problem = WriteJSON(@{@"print" : sent, @"title" : Str(unit.title), @"withdrawn" : @YES}, FileOf(cloud, DeviceID(), unit, @".json"));
-  if (problem.empty()) {
-    [Defaults() removeObjectForKey:Key("CloudSent", unit)];
-  }
-  return problem;
-}
-
-// Remembers what was taken from another device, for the note that goes with this one's saves.
-void Took(NSString* device, const SaveUnit& unit, const std::string& print) {
-  NSMutableDictionary* took = [[Defaults() dictionaryForKey:Key("CloudTook", unit)] mutableCopy] ?: [NSMutableDictionary dictionary];
-  took[device] = Str(print);
-  [Defaults() setObject:took forKey:Key("CloudTook", unit)];
-  // Settled: not asked about again when more was saved here before the other device looked.
-  [Defaults() setObject:Str(print) forKey:[NSString stringWithFormat:@"CloudDeclined.%@.%s", device, unit.id.c_str()]];
-}
-
-// The bases from which this device has taken or refused another one's saves.
-NSString* UsedKey(NSString* device, const SaveUnit& unit) { return [NSString stringWithFormat:@"CloudUsed.%@.%s", device, unit.id.c_str()]; }
-
-std::vector<std::string> UsedBases(NSString* device, const SaveUnit& unit) {
-  std::vector<std::string> used;
-  for (NSString* base in [Defaults() stringArrayForKey:UsedKey(device, unit)]) {
-    used.push_back(base.UTF8String);
-  }
-  return used;
-}
-
-void UseBase(NSString* device, const SaveUnit& unit, const std::optional<std::string>& base) {
-  if (!base) {
-    return;
-  }
-  NSMutableArray* used = [[Defaults() stringArrayForKey:UsedKey(device, unit)] mutableCopy] ?: [NSMutableArray array];
-  [used removeObject:Str(*base)];
-  [used addObject:Str(*base)];
-  if (used.count > 50) {
-    [used removeObjectAtIndex:0];
-  }
-  [Defaults() setObject:used forKey:UsedKey(device, unit)];
-}
-
-std::optional<std::string> BaseOf(NSDictionary* note) {
-  return [note[@"base"] isKindOfClass:NSString.class] ? std::optional(Text(note[@"base"])) : std::nullopt;
 }
 
 // Fetches another device's saves and checks that they are the ones `print` stands for. `copy` is the caller's to delete.
@@ -300,9 +284,28 @@ std::string Fetch(const Cloud& cloud, NSString* device, const SaveUnit& unit, fs
   return CopyCoordinated(FileOf(cloud, device, unit, @".zip"), [NSURL fileURLWithPath:Str(copy.string())]);
 }
 
-void Tell() { [NSNotificationCenter.defaultCenter postNotificationName:SavesSynced object:nil]; }
+// What the saves in such a file are. The cloud brings a note and the file beside it one after the other: an older file than
+// the note says must not be taken for the newer save.
+std::string PrintOf(const fs::path& archive, const SaveUnit& unit) {
+  const fs::path folder = fs::path(NSTemporaryDirectory().fileSystemRepresentation) / ("look-" + unit.id);
+  std::error_code ec;
+  fs::remove_all(folder, ec);
+  std::vector<ArchiveEntry> entries;
+  const std::string problem = ReadArchive(archive, [&](const std::string& name) {
+    if (!name.starts_with(unit.id + "/") || name == unit.id + "/settings.plist") {
+      return fs::path();  // the list, and what does not count as saves
+    }
+    entries.push_back({.name = name, .file = folder / name});
+    return folder / name;
+  });
+  const std::string print = problem.empty() && !entries.empty() ? SavesFingerprint(entries) : "";
+  fs::remove_all(folder, ec);
+  return print;
+}
 
-bool Playing() { return EmulatedGameRunning() || GameIsRunning(); }
+constexpr const char* kLate = "The newer save has not arrived whole yet.";
+
+void Tell() { [NSNotificationCenter.defaultCenter postNotificationName:SavesSynced object:nil]; }
 
 // Runs `act` on the main thread unless a game is running: none can start meanwhile.
 bool WhileIdle(const std::function<void()>& act) {
@@ -327,12 +330,15 @@ void OfferToCarryOn(const SaveUnit& unit, NSString* name) {
 }
 
 // On the queue. Puts another device's saves in place of the ones here, which `here` stands for and which go into the
-// history first. Nothing happens when a game is running or was played meanwhile.
-std::string Take(const Cloud& cloud, NSString* device, NSString* name, const SaveUnit& unit, const std::string& here, const std::string& print) {
+// history first. Nothing happens when a game is running or was played meanwhile, or while the file is not the one of `there`.
+std::string Take(const Cloud& cloud, NSString* device, NSString* name, const SaveUnit& unit, const std::string& here, const SaveStamp& there) {
   fs::path copy;
-  std::string problem = Keep(unit);
+  std::string problem = Fetch(cloud, device, unit, copy);
+  if (problem.empty() && PrintOf(copy, unit) != there.print) {
+    problem = kLate;
+  }
   if (problem.empty()) {
-    problem = Fetch(cloud, device, unit, copy);
+    problem = Keep(unit);
   }
   if (problem.empty() && !WhileIdle([&] {
         if (Fingerprint(unit) != here) {
@@ -343,9 +349,10 @@ std::string Take(const Cloud& cloud, NSString* device, NSString* name, const Sav
         if (problem.empty() && IsClassic(unit)) {
           OfferToCarryOn(unit, name);
         }
-        // The file and its note can be from two moments, with a cloud between them: only equal contents are settled.
-        if (problem.empty() && Fingerprint(unit) == print) {
-          [Defaults() setObject:Str(print) forKey:Key("CloudAgreed", unit)];
+        if (problem.empty()) {
+          SetStamp(unit, {Fingerprint(unit), there.when});
+          [Defaults() setObject:@(there.when) forKey:Key("CloudKnown", unit)];
+          [Defaults() removeObjectForKey:TouchKey(unit.id)];
         }
       })) {
     problem = "A game is running.";
@@ -353,45 +360,6 @@ std::string Take(const Cloud& cloud, NSString* device, NSString* name, const Sav
   std::error_code ec;
   fs::remove(copy, ec);
   return problem;
-}
-
-// Takes the other device's saves, or keeps the ones here. Main thread.
-void Decide(const Waiting& waiting, bool take, void (^done)(NSString* problem)) {
-  const Waiting one = waiting;
-  const std::string key = ChoiceKey(one);
-  if (g_choices.contains(key)) {
-    return;  // tapped again
-  }
-  g_choices[key] = {.take = take};
-  if ([g_meeting.main isEqual:DeviceID()]) {
-    UseBase(one.device, one.unit, one.base);
-  }
-  Tell();
-  const bool main = [g_meeting.main isEqual:DeviceID()];
-  dispatch_async(Queue(), ^{
-    std::string problem;
-    if (take) {
-      const Cloud cloud = OpenCloud();
-      problem = cloud.root ? Take(cloud, one.device, one.from, one.unit, Fingerprint(one.unit), Text(one.print)) : "The sync folder cannot be reached now.";
-      if (main && problem.empty()) {
-        Took(one.device, one.unit, Fingerprint(one.unit));
-      }
-      CloseCloud(cloud);
-    } else {
-      [Defaults() setObject:one.print forKey:main ? [NSString stringWithFormat:@"CloudDeclined.%@.%s", one.device, one.unit.id.c_str()]
-                                                   : Key("CloudAgreed", one.unit)];
-    }
-    Log(std::format("save sync {}: {} {}", one.unit.id, take ? "take" : "keep", problem.empty() ? "done" : problem));
-    dispatch_async(dispatch_get_main_queue(), ^{
-      if (problem.empty()) {
-        g_choices[key].working = false;
-      } else {
-        g_choices.erase(key);
-      }
-      Tell();
-      done(problem.empty() ? nil : Str(problem));
-    });
-  });
 }
 
 // The devices in the cloud, this one among them.
@@ -423,16 +391,55 @@ NSString* When(const fs::path& file) {
               : Str(file.stem().string());
 }
 
+// The sync has looked at the saves of `unit` ("" when it has ended), or takes too long: the game that waits can start.
+void StartWaiting(const std::string& unit) {
+  if (!g_start || (!unit.empty() && unit != g_start->unit)) {
+    return;
+  }
+  const Start start = *std::exchange(g_start, std::nullopt);
+  std::string newer;
+  {
+    const std::lock_guard lock(g_first_lock);
+    newer = std::exchange(g_first_newer, "");
+    g_first.clear();
+  }
+  if (newer.empty() || !start.from) {
+    g_leave = true;
+    start.done(true);
+    return;
+  }
+  start.done(false);
+  Ask(start.from, @"A newer save is on its way",
+      WithControllerHint([NSString stringWithFormat:@"%s has a newer save of %@ that has not arrived here yet. If you play now, you go on from the older one, and it replaces the newer one.",
+                                                    newer.c_str(), start.title], @"Play Anyway", @"Wait"),
+      @"Play Anyway", @"Wait", true, ^{
+        g_leave = true;
+        start.done(true);
+      });
+}
+
 }  // namespace
 
 std::string SavesPrint(const SaveUnit& unit) { return Fingerprint(unit); }
+
+void TouchSaves(const std::string& unit) { [Defaults() setBool:YES forKey:TouchKey(unit)]; }
+
+void ChoseSaves(const SaveUnit& unit) {
+  TouchSaves(unit.id);
+  if (const auto stamp = StampOf(unit)) {
+    SetStamp(unit, {"", stamp->when});
+  }
+}
 
 void RestoreKept(const SaveUnit& unit, const fs::path& archive, void (^done)(NSString*)) {
   const SaveUnit one = unit;
   const fs::path file = archive;
   dispatch_async(Queue(), ^{
     std::string problem = Keep(one);
-    if (problem.empty() && !WhileIdle([&] { problem = RestoreUnit(file, one); })) {
+    if (problem.empty() && !WhileIdle([&] {
+          ChoseSaves(one);
+          problem = RestoreUnit(file, one);
+        })) {
       problem = "A game is running.";
     }
     Log("saves from the drive, " + one.id + ": " + (problem.empty() ? "restored" : problem));
@@ -457,18 +464,26 @@ void SavesMayHaveChanged(const Game& game) {
   if (![Defaults() boolForKey:kAutomatic]) {
     dispatch_async(Queue(), ^{ Keep(kept); });
   }
-  dispatch_async(Queue(), ^{ dispatch_async(dispatch_get_main_queue(), end); });
+  dispatch_async(Queue(), ^{
+    StampAfterPlay(kept);
+    dispatch_async(dispatch_get_main_queue(), end);
+  });
 }
 
 #if XENITH_PREVIEW
 void SyncWithForTest(NSString* folder) { UseCloudFolder([NSURL fileURLWithPath:folder isDirectory:YES]); }
 #endif
 
-void SyncSaves(void (^found)(void)) {
-  if (g_syncing || Playing()) {
+void SyncSaves() {
+  if (Playing()) {
+    return;
+  }
+  if (g_syncing) {
+    g_again = true;
     return;
   }
   g_syncing = true;
+  g_leave = g_seen_all = false;
   g_state = @"Syncing";
   Tell();
   const std::vector<SaveUnit> known_units = SaveUnits();
@@ -492,8 +507,8 @@ void SyncSaves(void (^found)(void)) {
         units.push_back(std::move(unit));
       }
     }
-    std::vector<Waiting> waiting;
-    int sent = 0, taken = 0;
+    int sent = 0, taken = 0, late = 0;
+    bool left = false;
     std::string problem;
     Meeting meeting;
     NSString* const me = DeviceID();
@@ -529,7 +544,7 @@ void SyncSaves(void (^found)(void)) {
         const bool known = ReadJSON(card, closed) != nil;
         if (!known && !closed) {  // another cloud, or one that was emptied: everything is sent again
           for (const SaveUnit& unit : units) {
-            [Defaults() removeObjectForKey:Key("CloudSent", unit)];
+            [Defaults() removeObjectForKey:Key("CloudKnown", unit)];
           }
           [Defaults() removeObjectForKey:@"CloudClassics"];
           ForgetWhatWasSent();
@@ -553,108 +568,117 @@ void SyncSaves(void (^found)(void)) {
       }
     }
     const bool is_main = [meeting.main isEqual:me], follows = meeting.main.length && !is_main;
-    for (const SaveUnit& unit : cloud.root && !unreadable ? units : std::vector<SaveUnit>()) {
-      std::string here = Fingerprint(unit);
+    for (NSDictionary* device in cloud.root && !unreadable ? meeting.devices : @[]) {
+      if (![device[@"id"] isEqual:me]) {
+        FetchAhead([[cloud.root URLByAppendingPathComponent:device[@"id"]] URLByAppendingPathComponent:@"Saves"], @"json");
+      }
+    }
+#if XENITH_PREVIEW
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"--slowsync"]) {
+      [NSThread sleepForTimeInterval:600];
+    }
+#endif
+    // Before there were stamps the main device's saves counted, and so they do for the first time.
+    const bool no_main = !meeting.main.length;
+    const auto stamp_in = [&](NSDictionary* note, NSString* device) -> SaveStamp {
+      if (!note || [note[@"withdrawn"] boolValue]) {
+        return {};
+      }
+      const auto number = [](id value) { return [value isKindOfClass:NSNumber.class] ? std::floor([value doubleValue]) : 0.0; };
+      return {Text(note[@"print"]), note[@"when"] ? number(note[@"when"]) : no_main || [device isEqual:meeting.main] ? number(note[@"date"]) : 0};
+    };
+    std::vector<SaveUnit> rest = cloud.root && !unreadable ? units : std::vector<SaveUnit>();
+    std::ranges::reverse(rest);
+    while (!rest.empty()) {
+      if (g_leave || !WhileIdle([] {})) {
+        left = true;
+        break;
+      }
+      auto next = rest.end() - 1;
+      bool first = false;
+      {
+        const std::lock_guard lock(g_first_lock);
+        if (const auto wanted = std::ranges::find(rest, g_first, &SaveUnit::id); wanted != rest.end()) {
+          next = wanted;
+          first = true;
+        } else if (!g_first.empty()) {  // no saves of it anywhere, or this sync has just looked at them
+          const std::string none = g_first;
+          dispatch_async(dispatch_get_main_queue(), ^{ StartWaiting(none); });
+        }
+      }
+      const SaveUnit unit = *next;
+      rest.erase(next);
+      const std::string here = Fingerprint(unit);
       if (here.empty() && !UnitEntries(unit, false).empty()) {
         problem = unit.title + ": its saves could not be read.";  // never taken for "no saves"
         continue;
       }
-      std::string there;
-      if (follows) {
+      std::optional<SaveStamp> last = StampOf(unit);
+      if (!last && !here.empty()) {
         bool closed = false;
-        NSDictionary* note = ReadJSON(FileOf(cloud, meeting.main, unit, @".json"), closed);
-        if (closed) {
-          problem = unit.title + ": the main device's saves could not be read.";
-          continue;
-        }
-        there = [note[@"withdrawn"] boolValue] ? "" : Text(note[@"print"]);
-        const std::string before = Text([Defaults() stringForKey:Key("CloudAgreed", unit)]), sent_last = Text([Defaults() stringForKey:Key("CloudSent", unit)]);
-        NSDictionary* took = [note[@"took"] isKindOfClass:NSDictionary.class] ? note[@"took"] : nil;
-        if (SentWasTaken(here, there, before, sent_last)) {
-          [Defaults() setObject:Str(there) forKey:Key("CloudBase", unit)];
-        }
-        if (const std::string agreed = AgreedNow(here, there, before, sent_last, Text(took[DeviceID()])); agreed != before) {
-          [Defaults() setObject:Str(agreed) forKey:Key("CloudAgreed", unit)];
-        }
-        SyncStep step = FollowStep(here, there, Text([Defaults() stringForKey:Key("CloudAgreed", unit)]));
-        // The first meeting over a classic game with the same saves: where it was left on the main device counts, and what
-        // is here becomes its session before.
-        if (step == SyncStep::Choose && IsClassic(unit) && before.empty() && sent_last.empty() && [note[@"saves"] isKindOfClass:NSString.class] &&
-            Text(note[@"saves"]) == SavesAlone(unit)) {
-          step = SyncStep::Take;
-        }
-        switch (step) {
-          case SyncStep::Nothing:
-            break;
-          case SyncStep::Take:
-            if (const std::string failed = Take(cloud, meeting.main, meeting.main_name, unit, here, there); failed.empty()) {
-              ++taken;
-              here = Fingerprint(unit);
-            } else {
-              problem = unit.title + ": " + failed;
-              continue;
-            }
-            break;
-          case SyncStep::Choose:
-            waiting.push_back({unit, meeting.main_name, meeting.main, Str(there)});
-            break;
-        }
-        if (there.empty() && ![Defaults() stringForKey:Key("CloudBase", unit)]) {
-          [Defaults() setObject:@"" forKey:Key("CloudBase", unit)];  // the main device has none so far
-        }
-        if (!here.empty() && here == there) {
-          [Defaults() setObject:Str(here) forKey:Key("CloudAgreed", unit)];
-          [Defaults() setObject:Str(here) forKey:Key("CloudBase", unit)];
-          if (const std::string failed = Withdraw(cloud, unit); !failed.empty()) {
-            problem = failed;
-          }
+        const SaveStamp own = stamp_in(ReadJSON(FileOf(cloud, me, unit, @".json"), closed), me);
+        last = SaveStamp{here, own.print == here ? own.when : no_main || is_main || Touched(unit) ? Written(unit) : 0};
+        if (own.print == here) {
+          [Defaults() setObject:@(own.when) forKey:Key("CloudKnown", unit)];
         }
       }
-      // What was only taken from the main device is not offered back to it.
-      const bool own = !here.empty() && here != there && (!follows || here != Text([Defaults() stringForKey:Key("CloudAgreed", unit)]));
-      if (own && Text([Defaults() stringForKey:Key("CloudSent", unit)]) != here) {
-        if (const std::string failed = Publish(cloud, unit, here); failed.empty()) {
+      SaveStamp mine = Restamp(unit, last.value_or(SaveStamp{}), here);
+      SaveStamp best = mine;
+      NSDictionary* from = nil;
+      for (NSDictionary* device in meeting.devices) {
+        if ([device[@"id"] isEqual:me]) {
+          continue;
+        }
+        bool closed = false;
+        NSDictionary* note = ReadJSON(FileOf(cloud, device[@"id"], unit, @".json"), closed);
+        const SaveStamp there = stamp_in(note, device[@"id"]);
+        if (closed) {
+          problem = unit.title + ": the saves of " + Text(device[@"name"]) + " could not be read.";
+        } else if (Newer(there, best) &&
+                   (note[@"when"] || ![[Defaults() stringForKey:[NSString stringWithFormat:@"CloudDeclined.%@.%s", device[@"id"], unit.id.c_str()]] isEqual:Str(there.print)])) {
+          best = there;
+          from = device;
+        }
+      }
+      if (from) {
+        if (first) {
+          const std::lock_guard lock(g_first_lock);
+          g_first_newer = Text(from[@"name"]);
+        }
+        const std::string failed = Take(cloud, from[@"id"], from[@"name"], unit, here, best);
+        if (failed.empty()) {
+          ++taken;
+          mine = StampOf(unit).value_or(best);
+          Log("save sync " + unit.id + ": now the one from " + Text(from[@"name"]) + (here.empty() ? "" : "; the one from before is in the earlier copies"));
+        } else {
+          failed == kLate ? void(++late) : void(problem = unit.title + ": " + failed);
+          Log("save sync " + unit.id + ": " + failed);
+        }
+        if (first) {
+          if (failed.empty()) {
+            const std::lock_guard lock(g_first_lock);
+            g_first_newer.clear();
+          }
+        }
+      } else if (NSNumber* known = [Defaults() objectForKey:Key("CloudKnown", unit)]; !mine.print.empty() && (!known || mine.when > known.doubleValue)) {
+        if (const std::string failed = Publish(cloud, unit, mine); failed.empty()) {
           ++sent;
         } else {
           problem = unit.title + ": " + failed;
         }
       }
-      for (NSDictionary* device in is_main ? meeting.devices : @[]) {
-        NSString* const id = device[@"id"];
-        if ([id isEqual:me]) {
-          continue;
-        }
-        bool closed = false;
-        NSDictionary* note = ReadJSON(FileOf(cloud, id, unit, @".json"), closed);
-        NSString* declined = [Defaults() stringForKey:[NSString stringWithFormat:@"CloudDeclined.%@.%s", id, unit.id.c_str()]];
-        if (closed) {
-          continue;
-        }
-        const std::string offered = Text(note[@"print"]);
-        const std::optional<std::string> base = BaseOf(note);
-        switch (OfferStep(here, offered, Text(declined), [note[@"withdrawn"] boolValue], base, UsedBases(id, unit))) {
-          case SyncStep::Nothing:
-            break;
-          case SyncStep::Take:
-            if (const std::string failed = Take(cloud, id, device[@"name"], unit, here, offered); failed.empty()) {
-              UseBase(id, unit, base);
-              ++taken;
-              here = Fingerprint(unit);
-              Took(id, unit, here);
-              Log("save sync " + unit.id + ": goes on from the other device's saves");
-              // At once, or the other device would not know.
-              if (const std::string unsent = here.empty() ? "" : Publish(cloud, unit, here); !unsent.empty()) {
-                problem = unit.title + ": " + unsent;
-              }
-            } else {
-              problem = unit.title + ": " + failed;
-            }
-            break;
-          case SyncStep::Choose:
-            waiting.push_back({unit, device[@"name"], id, note[@"print"], base});
-            break;
-        }
+      if (first) {
+        dispatch_async(dispatch_get_main_queue(), ^{ StartWaiting(unit.id); });
       }
+    }
+    g_seen_all = true;
+    if (cloud.root && !unreadable && !left) {
+      [Defaults() setBool:YES forKey:@"SavesStamped"];  // a unit without a stamp is a new one from now on
+      WhileIdle([&] {
+        for (const SaveUnit& unit : known_units) {
+          [Defaults() removeObjectForKey:TouchKey(unit.id)];
+        }
+      });
     }
     if (cloud.root && !unreadable && classics) {
       for (const SaveUnit& unit : ClassicUnits(*classics)) {  // those taken now too
@@ -672,9 +696,9 @@ void SyncSaves(void (^found)(void)) {
       }
     }
     if (cloud.root) {
-      Log(std::format("save sync ({}, {}): {} sent, {} taken, {} waiting{}", cloud.kind == CloudKind::ICloud ? "iCloud" : "folder",
-                      is_main ? "main" : follows ? "follows" : "no main device", sent, taken, waiting.size(), problem.empty() ? "" : ", " + problem));
-      if (!unreadable) {
+      Log(std::format("save sync ({}, {}): {} sent, {} taken, {} not here yet{}{}", cloud.kind == CloudKind::ICloud ? "iCloud" : "folder",
+                      is_main ? "main" : follows ? "follows" : "no main device", sent, taken, late, left ? ", stopped for a game" : "", problem.empty() ? "" : ", " + problem));
+      if (!unreadable && !left) {
         if (const std::string failed = SyncState(cloud, meeting.devices, meeting.main, WhileIdle); !failed.empty()) {
           problem = failed;
         }
@@ -683,34 +707,62 @@ void SyncSaves(void (^found)(void)) {
     CloseCloud(cloud);
     dispatch_async(dispatch_get_main_queue(), ^{
       g_syncing = false;
+      g_looked = true;
       g_meeting = meeting;
       end();
+      StartWaiting("");
+      g_late = late ? g_late + 1 : 0;
+      if (std::exchange(g_again, false)) {
+        dispatch_async(dispatch_get_main_queue(), ^{ SyncSaves(); });
+      } else if (g_late && g_late < 10) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ SyncSaves(); });
+      }
       if (!cloud.root && problem.empty()) {
         g_state = nil;
-        g_waiting.clear();
         Tell();
         return;
       }
-      // Asked once for each version: the page keeps listing what was left for later.
-      NSArray<NSString*>* asked = [Defaults() stringArrayForKey:@"SaveSyncAsked"];
-      NSMutableArray<NSString*>* now = [NSMutableArray array];
-      bool fresh = false;
-      for (const Waiting& one : waiting) {
-        NSString* name = [NSString stringWithFormat:@"%s %@ %@", one.unit.id.c_str(), one.device, one.print];
-        fresh |= ![asked containsObject:name];
-        [now addObject:name];
-      }
-      [Defaults() setObject:now forKey:@"SaveSyncAsked"];
-      ForgetSettled();
-      g_waiting = waiting;
-      g_state = !problem.empty() ? Str(problem)
+      g_state = !problem.empty() ? Str(problem) : late ? @"A newer save is on its way from your other device"
           : [@"Last synced " stringByAppendingString:[NSDateFormatter localizedStringFromDate:NSDate.date dateStyle:NSDateFormatterNoStyle
                                                                                     timeStyle:NSDateFormatterShortStyle]];
       Tell();
-      if (fresh && found) {
-        found();
-      }
     });
+  });
+}
+
+void BeforePlaying(UIViewController* from, const Game& game, void (^waits)(void), void (^done)(bool play)) {
+  const auto all = SaveUnitOf(game);
+  if (!all || g_start || (g_syncing && g_seen_all) || (g_looked && g_meeting.kind == CloudKind::None) || (g_looked && g_meeting.devices.count < 2)) {
+    done(true);
+    return;
+  }
+  std::string unit = all->id;
+  if (unit == kClassics) {
+    const std::string stem = std::filesystem::path(game.file).stem().string();
+    unit = ClassicUnit(*all, game.console + "/" + stem, game.title).id;
+    if (game.console == "3ds") {  // known by their number
+      for (const SaveUnit& one : ClassicUnits(*all)) {
+        unit = one.set->game.starts_with("3ds/") && one.title == stem ? one.id : unit;
+      }
+    }
+  }
+  static int number = 0;
+  const int mine = ++number;
+  g_start = Start{unit, done, from, Str(game.title)};
+  {
+    const std::lock_guard lock(g_first_lock);
+    g_first = unit;
+    g_first_newer.clear();
+  }
+  waits();
+  if (!g_syncing) {
+    SyncSaves();
+  }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    if (mine == number && g_start) {
+      Log("save sync: no answer in time before a game");
+      StartWaiting(g_start->unit);
+    }
   });
 }
 
@@ -764,6 +816,7 @@ using namespace xenith;
               std::filesystem::copy_file(file, copy, std::filesystem::copy_options::overwrite_existing, problem);
               std::string failed = problem ? problem.message() : Keep(unit);
               if (failed.empty()) {
+                ChoseSaves(unit);
                 failed = RestoreUnit(copy, unit);
               }
               std::filesystem::remove(copy, problem);
@@ -793,25 +846,12 @@ using namespace xenith;
 - (instancetype)initWithChanged:(void (^)(void))changed {
   self = [super initWithTitle:@"Saves"];
   _changed = changed;
-  ForgetSettled();
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(reload) name:SavesSynced object:nil];
   return self;
 }
 
 - (void)dealloc {
   [NSNotificationCenter.defaultCenter removeObserver:self];
-}
-
-- (void)decide:(const Waiting&)waiting take:(bool)take {
-  __weak SavesPage* weakSelf = self;
-  Decide(waiting, take, ^(NSString* problem) {
-    if (SavesPage* page = weakSelf) {
-      page->_changed();
-      if (problem) {
-        ShowText(page, @"The saves were not changed", problem);
-      }
-    }
-  });
 }
 
 - (void)build {
@@ -823,30 +863,6 @@ using namespace xenith;
     style::Button(@"Export All Saves", @"arrow.up.doc", true, ^{ BackUpAllSaves(weakSelf); }),
     style::Button(@"Restore Saves", @"arrow.down.doc", false, ^{ RestoreSaves(weakSelf, changed); }),
   ]];
-
-  if (!g_waiting.empty()) {
-    [self section:@"From Your Other Devices" note:@"What you replace stays in the backups below."];
-    for (const Waiting& one : g_waiting) {
-      const Waiting waiting = one;
-      const auto chosen = g_choices.find(ChoiceKey(one));
-      if (chosen != g_choices.end()) {
-        const Choice choice = chosen->second;
-        [self text:[NSString stringWithFormat:choice.working ? @"%@: one moment…"
-                                              : choice.take  ? @"%@ now has the saves from %@."
-                                                             : @"%@ keeps this phone’s saves.", Str(one.unit.title), one.from]];
-        UIButton* const said = style::Button(choice.working ? (choice.take ? @"Replacing the Saves…" : @"Keeping…") : @"Done",
-                                             choice.working ? @"hourglass" : @"checkmark", false, ^{});
-        said.enabled = NO;
-        [self buttons:@[ said ]];
-        continue;
-      }
-      [self text:[NSString stringWithFormat:@"%@ has other saves from %@.", Str(one.unit.title), one.from]];
-      [self buttons:@[
-        style::Button([@"Use " stringByAppendingString:one.from], @"arrow.down", false, ^{ [weakSelf decide:waiting take:true]; }),
-        style::Button(@"Keep This Phone’s", @"iphone", false, ^{ [weakSelf decide:waiting take:false]; }),
-      ]];
-    }
-  }
 
   NSString* const name = CloudFolderName();
   const bool icloud = !name && ICloudIsThere(), on = name || (icloud && !ICloudIsOff());
@@ -860,9 +876,10 @@ using namespace xenith;
                                           g_state ? [g_state stringByAppendingString:@"."] : @""]];
     const bool main = [g_meeting.main isEqual:DeviceID()];
     if (g_meeting.kind != CloudKind::None) {
-      [self text:main ? @"This is the main device. The others follow it. What you play on them comes here by itself when they had this device’s newest saves; otherwise you are asked here."
-          : g_meeting.main.length ? [NSString stringWithFormat:@"This device follows %@. Saves made here go there by themselves if this one had its newest saves before you played; otherwise you are asked.", g_meeting.main_name]
-                                  : @"Choose the main device: open this page on it and tap Make This the Main Device."];
+      [self text:@"Each game has one save on all your devices: the one you played last, wherever that was. What it replaces is kept in the backups below."];
+      [self text:main ? @"This is the main device. The others follow its settings and collections."
+          : g_meeting.main.length ? [NSString stringWithFormat:@"Settings and collections follow %@.", g_meeting.main_name]
+                                  : @"Choose the main device, whose settings the others follow: open this page on it and tap Make This the Main Device."];
     }
   }
   void (^choose)(void) = ^{
@@ -871,27 +888,25 @@ using namespace xenith;
         ShowText(weakSelf, @"The folder cannot be used", problem);
         return;
       }
-      SyncSaves(nil);
+      SyncSaves();
       [weakSelf reload];
     });
   };
   NSMutableArray* keys = [NSMutableArray array];
   if (on) {
-    [keys addObject:style::Button(@"Sync Now", @"arrow.triangle.2.circlepath", false, ^{ SyncSaves(nil); })];
+    [keys addObject:style::Button(@"Sync Now", @"arrow.triangle.2.circlepath", false, ^{ SyncSaves(); })];
     if (g_meeting.kind != CloudKind::None && ![g_meeting.main isEqual:DeviceID()]) {
       [keys addObject:style::Button(@"Make This the Main Device", @"star", false, ^{
-        Ask(weakSelf, @"Make this the main device?", WithControllerHint(@"Your other devices will follow its saves and settings from now on.",
+        Ask(weakSelf, @"Make this the main device?", WithControllerHint(@"Your other devices will follow its settings from now on. Saves stay as they are: the one played last counts.",
                                                                        @"Make Main", @"Cancel"), @"Make Main", @"Cancel", false, ^{
           BecomeMain(^(NSString* problem) {
-            problem ? ShowText(weakSelf, @"Not changed", problem) : SyncSaves(nil);
+            problem ? ShowText(weakSelf, @"Not changed", problem) : SyncSaves();
           });
         });
       })];
     }
     [keys addObject:style::Button(@"Stop Syncing", nil, false, ^{
       name ? ForgetCloudFolder() : SetICloudOff(true);
-      g_waiting.clear();
-      g_choices.clear();
       g_meeting = {};
       [weakSelf reload];
     })];
@@ -899,7 +914,7 @@ using namespace xenith;
     if (icloud) {
       [keys addObject:style::Button(@"Sync with iCloud", @"icloud", true, ^{
         SetICloudOff(false);
-        SyncSaves(nil);
+        SyncSaves();
         [weakSelf reload];
       })];
     }

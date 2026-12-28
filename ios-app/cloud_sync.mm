@@ -414,6 +414,14 @@ NSData* ReadCoordinated(NSURL* file, bool& unreadable) {
   return data;
 }
 
+void FetchAhead(NSURL* folder, NSString* ending) {
+  for (NSURL* file in [Files() contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:0 error:nil]) {
+    if ([file.pathExtension isEqual:ending]) {
+      [Files() startDownloadingUbiquitousItemAtURL:file error:nil];  // a file that is here, or no file of iCloud's: nothing happens
+    }
+  }
+}
+
 // ---- Everything but the saves
 
 void ForgetWhatWasSent() {

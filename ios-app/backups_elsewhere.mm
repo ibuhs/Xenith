@@ -5,13 +5,17 @@
 #include <memory>
 #include <set>
 
+#import "cloud_sync.h"
 #import "dialogs.h"
 #import "emulators.h"
 #import "game_facts.h"
+#import "host.h"
 #import "sent_marks.h"
 #import "switch_games.h"
 
 namespace xenith {
+
+NSNotificationName const ElsewhereChanged = @"XenithElsewhereChanged";
 
 struct OwnMark {
   SentMark mark;
@@ -47,6 +51,20 @@ bool PlainPath(const std::string& path) {
   return true;
 }
 
+// A PS Vita or ScummVM game lies on the drive as a folder of many files, which the import does not take.
+bool ComesBack(const Source& from, const std::string& console) {
+  if (!from.into.empty()) {
+    return true;
+  }
+  const std::string folder = from.paths.front().substr(0, from.paths.front().rfind('/') + 1);
+  return console != "vita" && console != "scummvm" &&
+         std::ranges::all_of(from.paths, [&](const std::string& path) { return path.substr(0, path.rfind('/') + 1) == folder; });
+}
+
+ElsewhereLook g_look = ElsewhereLook::Done;
+int g_look_run = 0;
+double g_look_began = 0;
+
 bool IsTitleId(const std::string& text) {
   return text.size() == 16 && std::ranges::all_of(text, [](unsigned char c) { return std::isxdigit(c); });
 }
@@ -68,7 +86,7 @@ std::vector<ElsewhereBackup> All() {
         backup.from.paths.push_back(T(path));
       }
       if (backup.drive.host.empty() || backup.from.paths.empty() || !std::ranges::all_of(backup.from.paths, PlainPath) ||
-          (!backup.from.into.empty() && (!IsTitleId(backup.from.into) || backup.from.paths.size() != 1))) {
+          (!backup.from.into.empty() && (!IsTitleId(backup.from.into) || backup.from.paths.size() != 1)) || !ComesBack(backup.from, backup.console)) {
         continue;
       }
       all.push_back(std::move(backup));
@@ -155,7 +173,76 @@ void KeepBackupsOfOthers(NSDictionary<NSString*, NSDictionary*>* fresh, NSSet<NS
   [now addEntriesFromDictionary:fresh];
   if (![now isEqual:before]) {
     [defaults setObject:now forKey:kElsewhere];
+    [NSNotificationCenter.defaultCenter postNotificationName:ElsewhereChanged object:nil];
   }
+}
+
+ElsewhereLook LookOfBackups() { return g_look; }
+
+int DevicesWithBackups() {
+  int count = 0;
+  NSDictionary* devices = D([NSUserDefaults.standardUserDefaults dictionaryForKey:kElsewhere]);
+  for (NSString* device in devices) {
+    count += D(D(D(devices[device])[@"backups"])[@"games"]).count != 0;
+  }
+  return count;
+}
+
+void LookForBackups() {
+  const double now = NSProcessInfo.processInfo.systemUptime;
+  if (GameIsRunning() || EmulatedGameRunning() || (g_look == ElsewhereLook::Looking && now - g_look_began < 60)) {
+    return;  // after a minute it is asked again: a file of the cloud may never come
+  }
+  g_look = ElsewhereLook::Looking;
+  g_look_began = now;
+  const int run = ++g_look_run;
+  [NSNotificationCenter.defaultCenter postNotificationName:ElsewhereChanged object:nil];
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    const Cloud cloud = OpenCloud();
+    NSMutableDictionary<NSString*, NSDictionary*>* fresh = [NSMutableDictionary dictionary];
+    NSMutableSet<NSString*>* devices = [NSMutableSet set];
+    std::string told;
+    bool failed = false;
+    if (cloud.root) {
+      NSError* problem = nil;
+      for (NSURL* folder in [NSFileManager.defaultManager contentsOfDirectoryAtURL:cloud.root includingPropertiesForKeys:nil options:NSDirectoryEnumerationSkipsHiddenFiles error:&problem]) {
+        NSString* id = folder.lastPathComponent;
+        if ([id isEqual:DeviceID()] || ![[NSUUID alloc] initWithUUIDString:id]) {
+          continue;
+        }
+        [devices addObject:id];
+        bool unreadable = false, nameless = false;
+        NSData* data = ReadCoordinated([folder URLByAppendingPathComponent:@"state.plist"], unreadable);
+        NSDictionary* state = data ? D([NSPropertyListSerialization propertyListWithData:data options:0 format:nil error:nil]) : @{};
+        NSData* card = ReadCoordinated([folder URLByAppendingPathComponent:@"device.json"], nameless);
+        NSString* name = card ? D([NSJSONSerialization JSONObjectWithData:card options:0 error:nil])[@"name"] : nil;
+        name = [name isKindOfClass:NSString.class] ? name : @"another device";
+        failed |= unreadable;
+        if (state[@"backups"]) {
+          fresh[id] = @{@"name" : name, @"backups" : D(state[@"backups"])};
+        }
+        told += "; " + T(name) + (unreadable ? ": could not be read" : state[@"backups"] ? ": " + std::to_string(D(D(state[@"backups"])[@"games"]).count) + " games" : ": no list yet");
+      }
+      failed |= problem != nil;
+    }
+    const bool there = cloud.root != nil, wanted = cloud.kind != CloudKind::None;
+    CloseCloud(cloud);
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (there && !failed) {
+        KeepBackupsOfOthers(fresh, devices);
+      } else if (fresh.count) {
+        NSMutableSet* all = [NSMutableSet setWithArray:D([NSUserDefaults.standardUserDefaults dictionaryForKey:kElsewhere]).allKeys];
+        [all addObjectsFromArray:fresh.allKeys];
+        KeepBackupsOfOthers(fresh, all);
+      }
+      Log("backups elsewhere: " + (there ? std::to_string(devices.count) + " other devices" + told : std::string("no cloud")) + ", in " +
+          std::to_string(int(NSProcessInfo.processInfo.systemUptime - now)) + " s; " + std::to_string(GamesElsewhere().size()) + " to get here");
+      if (run == g_look_run) {
+        g_look = there && !failed ? ElsewhereLook::Done : wanted ? ElsewhereLook::Failed : ElsewhereLook::NoCloud;
+      }
+      [NSNotificationCenter.defaultCenter postNotificationName:ElsewhereChanged object:nil];
+    });
+  });
 }
 
 std::optional<Drive> DriveHere(const Drive& elsewhere) {

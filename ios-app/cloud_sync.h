@@ -42,6 +42,8 @@ std::string CopyCoordinated(NSURL* from, NSURL* to);
 std::string WriteCoordinated(NSData* data, NSURL* to);
 // nil when there is none; `unreadable` when there is one that could not be read now.
 NSData* ReadCoordinated(NSURL* file, bool& unreadable);
+// Asks iCloud for all of a folder's files with this ending at once. Reading them one after the other waits for each.
+void FetchAhead(NSURL* folder, NSString* ending);
 
 // This device's folder in the cloud is gone or in another cloud: SyncState sends everything again.
 void ForgetWhatWasSent();
