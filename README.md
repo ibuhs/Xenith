@@ -72,6 +72,14 @@ This product includes work by EspressU (https://espressu.dev). This product incl
 
 Updating keeps your games and saves, as long as you install over the old version with the same tool and Apple ID.
 
+**To get new versions by themselves**, add this source to AltStore or SideStore once:
+
+```
+https://raw.githubusercontent.com/ibuhs/Xenith/main/altstore.json
+```
+
+From 0.3.7 on, Xenith also says when a new one is out, and Settings → **Updates** adds the source with a tap. It looks on GitHub once a day, sends nothing about you or your games, and can be turned off there.
+
 > [!TIP]
 > With a free Apple ID, three apps can be installed at a time, and Xenith's own JIT setup cannot be signed. Use [LiveContainer](#inside-livecontainer) or StikDebug then.
 
@@ -246,6 +254,8 @@ Play time counts only while the game is on screen. Statistics show your week, yo
 
 **Look after your library**<br>
 Health Check looks at every game's files for ones that are missing, cut off or damaged, and at what the emulators still need, with a button to fix each. Storage shows what every game takes, suggests large games you have not touched in months and takes them off the phone while their saves stay. A game that came from a network drive can be copied again with one tap.
+
+**Report a Problem**, in Settings and after a game closes unexpectedly, fills in a report for this repository: the game, the iPhone, the version and the end of that game's log. You see all of it first, and submit it on GitHub with your own account. Lines that name other games, drives or folders are left out.
 
 **Look after your saves**<br>
 Export the saves of all games, whichever console they came from, to one `.zip` and restore them from it. Xenith also keeps earlier copies of its own.

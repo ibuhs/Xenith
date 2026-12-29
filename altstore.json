@@ -1,0 +1,133 @@
+{
+  "name": "Xenith",
+  "subtitle": "Every console you grew up with, in one library",
+  "iconURL": "https://raw.githubusercontent.com/ibuhs/Xenith/main/docs/icon.png",
+  "website": "https://github.com/ibuhs/Xenith",
+  "tintColor": "#8BE836",
+  "featuredApps": [
+    "org.xenith.app"
+  ],
+  "apps": [
+    {
+      "name": "Xenith",
+      "bundleIdentifier": "org.xenith.app",
+      "developerName": "ibuhs",
+      "subtitle": "31 systems and cloud gaming",
+      "localizedDescription": "Emulators for 31 systems in one library, from the Atari 2600 to the Switch, and cloud gaming. Bring your own games: none are included.",
+      "iconURL": "https://raw.githubusercontent.com/ibuhs/Xenith/main/docs/icon.png",
+      "tintColor": "#8BE836",
+      "category": "games",
+      "versions": [
+        {
+          "version": "0.3.6",
+          "buildVersion": "141",
+          "date": "2026-12-29T03:55:36Z",
+          "localizedDescription": "Touch controls with skins for GeForce NOW, Amazon Luna and Xbox Cloud Gaming, also upright, and Continue cards that start the streamed game.",
+          "downloadURL": "https://github.com/ibuhs/Xenith/releases/download/emulators-v0.3.6/Xenith-Emulators-Only.ipa",
+          "size": 403490288,
+          "sha256": "9611931d8a7572e6dbcc44fa56e6897b1a625bea8cda01fef285117dc2a45232",
+          "minOSVersion": "26.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [
+          "com.apple.developer.kernel.extended-virtual-addressing",
+          "com.apple.developer.kernel.increased-debugging-memory-limit",
+          "com.apple.developer.kernel.increased-memory-limit",
+          "com.apple.developer.networking.networkextension",
+          "get-task-allow"
+        ],
+        "privacy": {
+          "NSBluetoothAlwaysUsageDescription": "Plays Nintendo Switch 2 controllers over Bluetooth while you hold Sync on one.",
+          "NSCameraUsageDescription": "The Xbox 360 emulator scans the QR code on your new device so it can sign in to your account.",
+          "NSFaceIDUsageDescription": "Face ID confirms it’s you before another device signs in to your Xbox 360 emulator account.",
+          "NSLocalNetworkUsageDescription": "Xenith copies games from the network drives you add, a computer’s browser and your other iPhone, Remote Play uses your local network to reach your PlayStation, Switch and Xbox 360 games use it to find other players for local play, NES and SNES games use it for netplay, and the Xbox 360 emulator uses it to pair with the phone for JIT.",
+          "NSMicrophoneUsageDescription": "Voice chat in emulated Xbox 360 games uses your microphone, like a headset on the first controller.",
+          "NSMotionUsageDescription": "Native Xbox 360 games can be aimed by turning the phone, Remote Play can send the phone's motion to your PlayStation while you play, and the Xbox 360 emulator turns spatial sound with your head when you wear supported headphones.",
+          "NSPhotoLibraryAddUsageDescription": "Saves screenshots and clips of your games to Photos."
+        }
+      }
+    },
+    {
+      "name": "Xenith Wii U",
+      "bundleIdentifier": "org.xenith.wiiu",
+      "developerName": "ibuhs",
+      "subtitle": "Wii U and Xbox 360",
+      "localizedDescription": "Xenith with the Wii U and Xbox 360 emulators, four classic cores and cloud gaming. For non-commercial use. Bring your own games: none are included.",
+      "iconURL": "https://raw.githubusercontent.com/ibuhs/Xenith/main/docs/icon.png",
+      "tintColor": "#8BE836",
+      "category": "games",
+      "versions": [
+        {
+          "version": "0.3.6",
+          "buildVersion": "141",
+          "date": "2026-12-29T03:55:36Z",
+          "localizedDescription": "Touch controls with skins for GeForce NOW, Amazon Luna and Xbox Cloud Gaming, also upright, and Continue cards that start the streamed game.",
+          "downloadURL": "https://github.com/ibuhs/Xenith/releases/download/emulators-v0.3.6/Xenith-WiiU-Emulators-Only.ipa",
+          "size": 123819572,
+          "sha256": "167957998982332fe8518bf326a536ff19ded7939669d98ca93b923ab2216d2a",
+          "minOSVersion": "26.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [
+          "com.apple.developer.kernel.extended-virtual-addressing",
+          "com.apple.developer.kernel.increased-debugging-memory-limit",
+          "com.apple.developer.kernel.increased-memory-limit",
+          "com.apple.developer.networking.networkextension",
+          "get-task-allow"
+        ],
+        "privacy": {
+          "NSBluetoothAlwaysUsageDescription": "Plays Nintendo Switch 2 controllers over Bluetooth while you hold Sync on one.",
+          "NSCameraUsageDescription": "The Xbox 360 emulator scans the QR code on your new device so it can sign in to your account.",
+          "NSFaceIDUsageDescription": "Face ID confirms it’s you before another device signs in to your Xbox 360 emulator account.",
+          "NSLocalNetworkUsageDescription": "Xenith copies games from the network drives you add, a computer’s browser and your other iPhone, Remote Play uses your local network to reach your PlayStation, Switch and Xbox 360 games use it to find other players for local play, NES and SNES games use it for netplay, and the Xbox 360 emulator uses it to pair with the phone for JIT.",
+          "NSMicrophoneUsageDescription": "Voice chat in emulated Xbox 360 games uses your microphone, like a headset on the first controller.",
+          "NSMotionUsageDescription": "Native Xbox 360 games can be aimed by turning the phone, Remote Play can send the phone's motion to your PlayStation while you play, and the Xbox 360 emulator turns spatial sound with your head when you wear supported headphones.",
+          "NSPhotoLibraryAddUsageDescription": "Saves screenshots and clips of your games to Photos."
+        }
+      }
+    },
+    {
+      "name": "Xenith Xbox",
+      "bundleIdentifier": "org.xenith.xbox",
+      "developerName": "ibuhs",
+      "subtitle": "The original Xbox and Xbox 360",
+      "localizedDescription": "Xenith with the emulators for the original Xbox and the Xbox 360, and cloud gaming. Bring your own games: none are included.",
+      "iconURL": "https://raw.githubusercontent.com/ibuhs/Xenith/main/docs/icon.png",
+      "tintColor": "#8BE836",
+      "category": "games",
+      "versions": [
+        {
+          "version": "0.3.6",
+          "buildVersion": "141",
+          "date": "2026-12-29T03:55:36Z",
+          "localizedDescription": "Touch controls with skins for GeForce NOW, Amazon Luna and Xbox Cloud Gaming, also upright, and Continue cards that start the streamed game.",
+          "downloadURL": "https://github.com/ibuhs/Xenith/releases/download/emulators-v0.3.6/Xenith-Xbox-Emulators-Only.ipa",
+          "size": 82200848,
+          "sha256": "5b39ac7a93caa54f2074c44a80cdd9d65ecd8bf7ef44b485a2239346aceca634",
+          "minOSVersion": "26.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [
+          "com.apple.developer.kernel.extended-virtual-addressing",
+          "com.apple.developer.kernel.increased-debugging-memory-limit",
+          "com.apple.developer.kernel.increased-memory-limit",
+          "com.apple.developer.networking.networkextension",
+          "get-task-allow"
+        ],
+        "privacy": {
+          "NSBluetoothAlwaysUsageDescription": "Plays Nintendo Switch 2 controllers over Bluetooth while you hold Sync on one.",
+          "NSCameraUsageDescription": "The Xbox 360 emulator scans the QR code on your new device so it can sign in to your account.",
+          "NSFaceIDUsageDescription": "Face ID confirms it’s you before another device signs in to your Xbox 360 emulator account.",
+          "NSLocalNetworkUsageDescription": "Xenith copies games from the network drives you add, a computer’s browser and your other iPhone, Remote Play uses your local network to reach your PlayStation, Switch and Xbox 360 games use it to find other players for local play, NES and SNES games use it for netplay, and the Xbox 360 emulator uses it to pair with the phone for JIT.",
+          "NSMicrophoneUsageDescription": "Voice chat in emulated Xbox 360 games uses your microphone, like a headset on the first controller.",
+          "NSMotionUsageDescription": "Native Xbox 360 games can be aimed by turning the phone, Remote Play can send the phone's motion to your PlayStation while you play, and the Xbox 360 emulator turns spatial sound with your head when you wear supported headphones.",
+          "NSPhotoLibraryAddUsageDescription": "Saves screenshots and clips of your games to Photos."
+        }
+      }
+    }
+  ],
+  "news": []
+}

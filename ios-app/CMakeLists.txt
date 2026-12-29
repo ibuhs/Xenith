@@ -127,10 +127,10 @@ add_executable(xenith MACOSX_BUNDLE main.mm host.mm library.mm app_page.mm added
   play_menu.mm test_script.mm controls_page.mm achievements.mm trophies.mm pads.cpp pad_rules.cpp
   statistics.mm performance.cpp collections.mm launch_requests.mm import_page.mm pad_skins.mm cover_search.mm
   room.mm shelf_rules.cpp file_check.cpp unpack/unpack.cpp unpack/unpack_zip.cpp unpack/unpack_rar.cpp unpack/unpack_system.cpp unpack/rar_decoder.cpp unpack/rar_ppmd.cpp archives.mm net_drive.cpp remote_drive.cpp ftp_drive.cpp web_drive.mm game_status.mm game_facts.mm discover.mm store.mm free_games.mm drive_shelf.cpp health.mm downloads.mm drive_pages.mm continue_row.mm rows_view.mm consoles.mm welcome.mm backup_core.mm backup.mm backup_pages.mm backups_elsewhere.mm sent_marks.mm
-  tab_order.mm year_review.mm arrivals.mm web_door.mm cloud_games.mm phone_link.mm transfer_pages.mm theme.mm clip_editor.mm recap.mm jit_page.mm widget_feed.mm gallery.mm gallery_store.cpp capture.mm tv_mode.mm play_overlay.mm
+  tab_order.mm year_review.mm report_page.mm updates.mm arrivals.mm web_door.mm cloud_games.mm phone_link.mm transfer_pages.mm theme.mm clip_editor.mm recap.mm jit_page.mm widget_feed.mm gallery.mm gallery_store.cpp capture.mm tv_mode.mm play_overlay.mm
   ../emulators/retro/skins.mm ../emulators/retro/cover_index.mm)
 if (XENITH_EMULATORS_ONLY)
-  target_compile_definitions(xenith PRIVATE XENITH_EMULATORS_ONLY=1)
+  target_compile_definitions(xenith PRIVATE XENITH_EMULATORS_ONLY=1 XENITH_EDITION="${XENITH_BUNDLE_IDENTIFIER}")
   # LiveContainer adds load commands to the program.
   target_link_options(xenith PRIVATE "-Wl,-headerpad,0x1000")
 else ()
@@ -147,7 +147,7 @@ if (NOT XENITH_EMULATORS_ONLY)
   target_compile_definitions(xenith PRIVATE REX_PHYSICAL_OFFSET_IN_CODE=1)  # as the runtime was built
 endif ()
 target_link_libraries(xenith PRIVATE ${linked} "-framework Foundation" "-framework UIKit"
-  "-framework CoreGraphics" "-framework QuartzCore" "-framework GameController" "-framework UniformTypeIdentifiers" "-framework PhotosUI" "-framework CoreSpotlight" "-framework Intents" "-framework CoreMotion" "-framework Network" "-framework Security"
+  "-framework CoreGraphics" "-framework QuartzCore" "-framework GameController" "-framework UniformTypeIdentifiers" "-framework PhotosUI" "-framework CoreSpotlight" "-framework Intents" "-framework CoreMotion" "-framework Network" "-framework Security" "-framework SafariServices"
   "-framework BackgroundTasks" "-framework ReplayKit" "-framework AVFoundation" "-framework AVKit" "-framework Photos"
   "-framework ImageIO" "-framework CoreImage" "-framework CoreMedia" "-framework CoreVideo" "${XENITH_NETWORK}/libsmb2.dylib" z archive)
 

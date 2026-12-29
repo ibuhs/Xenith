@@ -54,7 +54,7 @@ body:
     id: log
     attributes:
       label: Log
-      description: "Optional. Settings > Share Log. Read it before posting: it contains the names of the files you imported."
+      description: "Optional. Settings > Report a Problem fills it in, without your other games; or Settings > Share Log. Read that one before posting: it contains the names of the files you imported."
       render: text
   - type: checkboxes
     id: rules

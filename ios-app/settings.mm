@@ -1,5 +1,7 @@
 #import "settings.h"
 #import "recap.h"
+#import "report_page.h"
+#import "updates.h"
 #import "outside_jit.h"
 
 #include <algorithm>
@@ -539,6 +541,13 @@ NSDictionary* AppIconNow() {
   [self buttons:@[ discord, style::Button(@"Share Log", @"square.and.arrow.up", false, ^{
     ShareFiles(weakSelf, @[ [NSURL fileURLWithPath:Str((xenith::DocumentsFolder() / "xenith.log").string())] ]);
   }) ]];
+  [self item:@"Report a Problem" line:@"With a game or with Xenith, filled in for GitHub. You see it before it is sent." value:nil image:nil
+      action:^{ [weakSelf open:[[ReportPage alloc] initWithGame:nullptr]]; }];
+  if (xenith::HasUpdates()) {
+    const xenith::Update* update = xenith::NewVersion();
+    [self item:@"Updates" line:@"New versions, and Xenith’s source for AltStore and SideStore." value:update ? [update->version stringByAppendingString:@" Is Out"] : nil
+        image:nil action:^{ [weakSelf open:[UpdatePage new]]; }];
+  }
   [self item:@"Welcome Tour" line:@"The four pages from the first start, with every console Xenith plays." value:nil image:nil action:^{
     SettingsController* page = weakSelf;
     UIViewController* library = page.presentingViewController;

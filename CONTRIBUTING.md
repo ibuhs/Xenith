@@ -51,6 +51,8 @@ Where things are:
 | The linked folder | `ios-app/linked_folder.mm` |
 | Backing up and restoring saves | `ios-app/save_archive.cpp`, with a test in `tools/save_test.mm` |
 | Automatic save copies and sync | `ios-app/save_history.mm`, and `ios-app/save_sets.cpp` with tests in `tools/save_sets_test.cpp` and `tools/classic_saves_test.cpp` |
+| Report a Problem | `ios-app/report_page.mm`; what a report may hold is in `ios-app/report_rules.h`, tested by `tools/report_rules_test.cpp` |
+| New versions | `ios-app/updates.mm` reads `altstore.json`, which `tools/make_source.py` writes after a release |
 | The order of the tabs, and Year in Review | `ios-app/tab_order.mm` and `ios-app/year_review.mm`; their rules have a test in `tools/library_rules_test.cpp` |
 | Widgets and Live Activities | `widget`, built by `tools/build-widget.sh`, and `ios-app/widget_feed.mm` |
 | The Game Menu | `ios-app/play_menu.mm` |

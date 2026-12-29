@@ -38,6 +38,8 @@
 #import "host.h"
 #import "linked_folder.h"
 #import "play_time.h"
+#import "report_page.h"
+#import "updates.h"
 #import "recap.h"
 #import "rows_view.h"
 #import "backup.h"
@@ -2125,6 +2127,7 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
     NSArray<NSURL*>* files = note.object;
     [weakSelf dismissViewControllerAnimated:YES completion:^{ [weakSelf importOpened:files]; }];
   }];
+  [center addObserverForName:xenith::UpdateLookedFor object:nil queue:nil usingBlock:^(NSNotification*) { [weakSelf tellOfUpdate]; }];
   [center addObserverForName:xenith::LaunchRequested object:nil queue:nil usingBlock:^(NSNotification*) { [weakSelf takeRequests]; }];
   [center addObserverForName:xenith::LinkedFolderChanged object:nil queue:nil usingBlock:^(NSNotification*) {
     LibraryController* library = weakSelf;
@@ -2373,6 +2376,17 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
   [self presentViewController:[[WelcomePage alloc] initWithImport:^{ [weakSelf importFolder:NO]; }] animated:YES completion:nil];
 }
 
+// Once for each new version, and only over the bare library.
+- (void)tellOfUpdate {
+  if (_next || _importing || self.presentedViewController || !self.view.window || self.view.window.hidden || xenith::GameIsRunning() ||
+      AppIsOpen() || [NSProcessInfo.processInfo.arguments containsObject:@"--run"] || !xenith::TakeUpdateNews()) {
+    return;
+  }
+  __weak LibraryController* weakSelf = self;
+  Ask(self, [NSString stringWithFormat:@"Xenith %@ Is Out", xenith::NewVersion()->version], @"Your games and saves stay when you update.", @"See What’s New",
+      @"Not Now", false, ^{ [weakSelf presentViewController:[UpdatePage new] animated:YES completion:nil]; });
+}
+
 - (void)viewDidAppear:(BOOL)animated {
   [super viewDidAppear:animated];
   static dispatch_once_t once;
@@ -2388,6 +2402,8 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
   });
   [self offerDroppedFiles];
   [self takeRequests];
+  xenith::LookForUpdate(false);
+  [self tellOfUpdate];
   [self nextTestStep];
 }
 
@@ -3774,8 +3790,10 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
 - (void)offerLogOf:(const Game&)game title:(NSString*)title text:(NSString*)text {
   const Game* subject = &game;
   __weak LibraryController* weakSelf = self;
-  Ask(self, title, [text stringByAppendingString:@"\n\nIts log can show why. You can share it, for example on Discord."],
-      @"Share Log", @"Not Now", false, ^{ ShareFiles(weakSelf, xenith::LogsOf(*subject)); });
+  Ask(self, title, [text stringByAppendingString:@"\n\nA report helps to find out why. You see what is in it before it is sent."],
+      @"Report It", @"Not Now", false, ^{
+        [TopPage(weakSelf) presentViewController:[[ReportPage alloc] initWithGame:subject] animated:YES completion:nil];
+      });
 }
 
 // The game's own window is up: nothing behind it needs drawing.
