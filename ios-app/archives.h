@@ -18,6 +18,9 @@ bool HasToBeUnpacked(const std::filesystem::path& file);
 // Known without looking into it, for one that is still on a drive.
 bool WillBeUnpacked(const std::string& name, uint64_t size);
 
+// A Switch's firmware, as a .zip or as a folder of .nca files. It stays as it is: MeloNX installs it from there.
+bool HoldsFirmware(const std::filesystem::path& file);
+
 struct UnpackedGames {
   UnpackResult result;
   std::vector<std::filesystem::path> files;  // for the importer: files, and whole folders of a game

@@ -31,6 +31,8 @@ NSString* WithControllerHint(NSString* message, NSString* yes, NSString* no);
 // `cancelled` runs when the page was closed without a choice.
 void PickFiles(UIViewController* from, NSArray<UTType*>* types, bool several, void (^picked)(NSArray<NSURL*>* urls),
                void (^cancelled)(void) = nil);
+// Whether iOS made this copy for Xenith when it was picked (dialogs.mm, PickCopies): then nobody else needs it.
+bool IsPickedCopy(NSURL* file);
 void SaveFile(UIViewController* from, NSURL* file);
 // Copies files or folders to where the player chooses in the Files app; `ended` runs after the copy or a cancel.
 void ExportFiles(UIViewController* from, NSArray<NSURL*>* files, void (^ended)(void));

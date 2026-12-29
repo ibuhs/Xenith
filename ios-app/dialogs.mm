@@ -1,4 +1,5 @@
 #import "dialogs.h"
+#import "edition.h"
 
 #import <objc/runtime.h>
 
@@ -133,6 +134,32 @@ void PickFiles(UIViewController* from, NSArray<UTType*>* types, bool several, vo
   picker.allowsMultipleSelection = several;
   Present(from, picker, picked, nil, cancelled);
 }
+
+bool IsPickedCopy(NSURL* file) {
+  NSString* const temporary = [NSURL fileURLWithPath:NSTemporaryDirectory()].URLByResolvingSymlinksInPath.path;
+  return file.fileURL && [file.URLByResolvingSymlinksInPath.path hasPrefix:[temporary stringByAppendingString:@"/"]];
+}
+
+#if !XENITH_NATIVE
+// Signed again by a sideloading tool, an app may not get the right to files elsewhere on the phone: the Files page then stays
+// open and its Open button does nothing. A copy that iOS makes needs no such right, which is how other sideloaded apps do it.
+// This holds for every page of files in the app, the emulators' own included. Folders are always opened where they are.
+static __attribute__((constructor)) void PickCopies() {
+  using Make = id (*)(id, SEL, NSArray<UTType*>*, BOOL);
+  const SEL making = @selector(initForOpeningContentTypes:asCopy:);
+  Method method = class_getInstanceMethod(UIDocumentPickerViewController.class, making);
+  const Make make = reinterpret_cast<Make>(method_getImplementation(method));
+  static id (^const pick)(id, NSArray<UTType*>*) = ^id(id page, NSArray<UTType*>* types) {
+    NSArray<UTType*>* const files = [types filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(UTType* type, NSDictionary*) {
+      return ![type conformsToType:UTTypeFolder] && ![type isEqual:UTTypeDirectory];
+    }]];
+    return files.count ? make(page, making, files, YES) : make(page, making, types, NO);
+  };
+  method_setImplementation(method, imp_implementationWithBlock(^id(id page, NSArray<UTType*>* types, BOOL) { return pick(page, types); }));
+  method_setImplementation(class_getInstanceMethod(UIDocumentPickerViewController.class, @selector(initForOpeningContentTypes:)),
+                           imp_implementationWithBlock(^id(id page, NSArray<UTType*>* types) { return pick(page, types); }));
+}
+#endif
 
 void SaveFile(UIViewController* from, NSURL* file) {
   Present(from, [[UIDocumentPickerViewController alloc] initForExportingURLs:@[ file ] asCopy:YES], nil);

@@ -85,6 +85,13 @@ std::string ArchiveTitle(const std::string& name);  // without its endings
 
 // ---- What came out ---
 
+// Whether these are the names of a Switch's firmware: hundreds of .nca files named by 32 hex digits. A game that was taken
+// apart has a few dozen at most.
+bool IsFirmware(const std::vector<std::string>& paths);
+// The same for a folder's own files.
+bool IsFirmwareFolder(const std::filesystem::path& folder);
+std::vector<std::filesystem::path> FirmwareFiles(const std::filesystem::path& folder);
+
 // What release groups and sites put beside a game: .nfo, .txt, .sfv, pictures.
 bool Junk(const std::filesystem::path& file);
 

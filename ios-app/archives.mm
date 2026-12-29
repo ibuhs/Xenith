@@ -96,10 +96,28 @@ bool WillBeUnpacked(const std::string& name, uint64_t size) {
   return size > kSmall || (ending != ".zip" && ending != ".7z");
 }
 
+bool HoldsFirmware(const fs::path& file) {
+  std::error_code ec;
+  if (fs::is_directory(file, ec)) {
+    return IsFirmwareFolder(file);
+  }
+  std::string ending = file.extension().string();
+  std::ranges::transform(ending, ending.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+  PackedList list;
+  if (ending != ".zip" || !ListArchive(OpenParts({file}), list)) {
+    return false;
+  }
+  std::vector<std::string> names;
+  for (const PackedFile& one : list.files) {
+    names.push_back(one.path);
+  }
+  return IsFirmware(names);
+}
+
 bool HasToBeUnpacked(const fs::path& file) {
   std::error_code ec;
   const std::string name = file.filename().string();
-  if (!IsArchiveName(name) || !fs::is_regular_file(file, ec)) {
+  if (!IsArchiveName(name) || !fs::is_regular_file(file, ec) || HoldsFirmware(file)) {
     return false;
   }
   const Emulator* emulator = WillBeUnpacked(name, 0) ? nullptr : EmulatorFor(file);

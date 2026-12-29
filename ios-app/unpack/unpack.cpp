@@ -251,6 +251,40 @@ std::string ReadText(const fs::path& file) {
 
 }  // namespace
 
+namespace {
+bool FirmwareName(const std::string& path) {
+  std::string name = Lower(path);
+  if (name.ends_with(".nca/00")) {  // a console's own way to keep a file in parts
+    name.resize(name.size() - 3);
+  }
+  name = name.substr(name.find_last_of('/') + 1);
+  for (const std::string_view ending : {".nca", ".cnmt"}) {
+    if (name.ends_with(ending)) {
+      name.resize(name.size() - ending.size());
+    } else if (ending == ".nca") {
+      return false;
+    }
+  }
+  return name.size() == 32 && name.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
+constexpr long kFirmwareFiles = 100;
+}  // namespace
+
+bool IsFirmware(const std::vector<std::string>& paths) { return std::ranges::count_if(paths, FirmwareName) >= kFirmwareFiles; }
+
+std::vector<fs::path> FirmwareFiles(const fs::path& folder) {
+  std::vector<fs::path> files;
+  std::error_code ec;
+  for (const auto& file : fs::directory_iterator(folder, ec)) {
+    if (FirmwareName(file.path().filename().string())) {
+      files.push_back(file.path());
+    }
+  }
+  return files;
+}
+
+bool IsFirmwareFolder(const fs::path& folder) { return long(FirmwareFiles(folder).size()) >= kFirmwareFiles; }
+
 bool Junk(const fs::path& file) {
   static const std::set<std::string> kEndings = {".nfo", ".txt", ".sfv", ".md5", ".sha1", ".sha256", ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".url", ".html", ".htm",
                                                  ".diz", ".pdf", ".webloc", ".lnk", ".ini", ".db", ".xml", ".par2", ".srr", ".srs", ".doc", ".rtf", ".torrent", ".bat", ".cmd"};
@@ -529,7 +563,7 @@ FoundGames FindGames(const fs::path& folder, const GameTests& tests) {
     found.import.push_back(to);
   };
   const std::function<void(const fs::path&)> look = [&](const fs::path& at) {
-    if (tests.folder(at)) {
+    if (IsFirmwareFolder(at) || tests.folder(at)) {
       found.import.push_back(at);
       return;
     }

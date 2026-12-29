@@ -953,6 +953,14 @@ std::string AddToEmulator(const Emulator& emulator, const fs::path& file, const 
   return problem ? problem.UTF8String : "";
 }
 
+std::string InstallFirmware(const fs::path& file, const std::function<void(double)>& progress) {
+  const auto part = std::ranges::find(g_parts, "switch", [](const Part& each) { return each.emulator.console; });
+  if (part == g_parts.end()) {
+    return "This is a Switch's firmware, and this app has no emulator that needs it.";
+  }
+  return AddToEmulator(part->emulator, file, progress, "melonx-setup:firmware");
+}
+
 void ReloadEmulatedGames() {
   for (Part& part : g_parts) {
     [part.part refreshGames:^{ Changed(); }];

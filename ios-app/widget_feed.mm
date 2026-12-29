@@ -7,6 +7,7 @@
 #include <cmath>
 
 #import "backup.h"
+#import "cloud_games.h"
 #import "continue_row.h"
 #import "dialogs.h"
 #import "downloads.h"
@@ -159,7 +160,7 @@ void FeedWidgets(const std::vector<const Game*>& games) {
   std::vector<const Game*> first(games.begin(), games.begin() + long(std::min(games.size(), kGames)));
   NSMutableArray<NSDictionary*>* list = [NSMutableArray array];
   for (const Game* game : first) {
-    [list addObject:@{@"id" : Str(game->id), @"title" : Str(game->title), @"console" : ConsoleTitle(game->console) ?: @"",
+    [list addObject:@{@"id" : Str(game->id), @"title" : Str(game->title), @"console" : IsCloudGame(*game) ? Str(game->console_name) : ConsoleTitle(game->console) ?: @"",
                       @"when" : @(LastPlayed(*game).timeIntervalSince1970)}];
   }
   if ([list isEqualToArray:g_offered]) {

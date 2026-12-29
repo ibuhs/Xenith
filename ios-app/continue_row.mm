@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 
+#import "cloud_games.h"
 #import "dialogs.h"
 #import "emulators.h"
 #import "host.h"
@@ -353,7 +354,7 @@ bool CanContinue(const Game& game) {
   if (!game.setup.empty()) {
     return false;
   }
-  return game.app.empty() || game.native || game.console == "pc";  // the last two: games that are apps of their own
+  return game.app.empty() || IsCloudGame(game) || game.native || game.console == "pc";  // the last two: games that are apps of their own
 }
 
 std::vector<const Game*> GamesToContinue(const std::vector<const Game*>& from) {

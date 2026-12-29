@@ -43,6 +43,8 @@ UIImage* EmulatedPicture(const Game& game, bool wide);
 NSString* EmulatorName(const Game& game);  // the one that plays it, as chosen
 
 bool HasEmulator(const std::string& console);
+// Installs a Switch's firmware (archives.h, HoldsFirmware) in MeloNX. Not on the main thread. Empty, or what went wrong.
+std::string InstallFirmware(const std::filesystem::path& file, const std::function<void(double)>& progress);
 // Whether the part with this name plays the console: an edition of the app may have it without some of its cores.
 bool EmulatorPlays(const std::string& part, const std::string& console);
 std::string PlayingEmulator(const Game& game);  // the console of the part that plays it

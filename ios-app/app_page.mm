@@ -3,9 +3,11 @@
 
 #include <algorithm>
 #include <dlfcn.h>
+#include <utility>
 #import <objc/message.h>
 #import <objc/runtime.h>
 
+#import "cloud_games.h"
 #import "dialogs.h"
 #import "host.h"
 #import "play_time.h"
@@ -115,6 +117,7 @@ namespace {
 LibraryTab* g_tab = nil;
 
 bool g_open = false;
+std::string g_name;  // Game::app of the open one
 void (^g_close)(void) = nil;
 unsigned long (*g_orientations)() = nullptr;  // what the open app or Switch game allows, when it has a say
 
@@ -139,6 +142,7 @@ __attribute__((constructor)) void AnswerForOrientations() {
 }  // namespace
 
 bool AppIsOpen() { return g_open; }
+std::string OpenAppName() { return g_open ? g_name : ""; }
 
 void SetAppOrientations(unsigned long (*orientations)()) { g_orientations = orientations; }
 
@@ -210,9 +214,15 @@ void OpenApp(UIViewController* from, const xenith::Game& app, void (^closed)(voi
     return;
   }
   g_open = true;
+  g_name = app.app;
+  if (auto* start = reinterpret_cast<void (*)(const char*)>(dlsym(code, "XenithAppStart"))) {
+    start(xenith::IsCloudGame(app) ? app.file.c_str() : "");
+  }
+  auto* leaving = reinterpret_cast<void (*)(void (^)(void))>(dlsym(code, "XenithAppLeaving"));
   g_orientations = reinterpret_cast<unsigned long (*)()>(dlsym(code, "XenithAppOrientations"));
   xenith::NotePlayed(app);
-  xenith::StartPlayClock(app);
+  const xenith::Game* service = xenith::IsCloudGame(app) ? xenith::ServiceOf(app) : nullptr;
+  xenith::StartPlayClock(service ? *service : app);  // the time counts for the service
   xenith::Log("open " + app.id);
   const std::string name = app.id;
   __weak UIViewController* library_page = from;
@@ -221,12 +231,25 @@ void OpenApp(UIViewController* from, const xenith::Game& app, void (^closed)(voi
     [g_tab.picture removeFromSuperview];
     [g_tab removeFromSuperview];
     g_tab = nil;
-    [library_page dismissViewControllerAnimated:YES completion:^{
-      g_open = false;
-      g_orientations = nullptr;
-      xenith::Log("closed " + name);
-      closed();
-    }];
+    __block bool gone = false;
+    void (^dismiss)(void) = ^{
+      if (std::exchange(gone, true)) {
+        return;
+      }
+      [library_page dismissViewControllerAnimated:YES completion:^{
+        g_open = false;
+        g_orientations = nullptr;
+        xenith::Log("closed " + name);
+        closed();
+      }];
+    };
+    if (!leaving) {
+      dismiss();
+      return;
+    }
+    // The page takes a last picture of its game, if one runs. A page that does not answer is closed all the same.
+    leaving(^{ dispatch_async(dispatch_get_main_queue(), dismiss); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC * 8 / 10), dispatch_get_main_queue(), dismiss);
   };
   UIViewController* page = (__bridge_transfer UIViewController*)make(^{ CloseApp(); });
   page.modalPresentationStyle = UIModalPresentationFullScreen;

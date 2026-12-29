@@ -81,7 +81,7 @@ final class CloudPage {
     func loadHomeIfNeeded() {
         guard webView.window != nil, let url = pendingHomeURL else { return }
         pendingHomeURL = nil
-        webView.load(URLRequest(url: url))
+        CloudGame.load(url, in: webView)
     }
 }
 
@@ -106,6 +106,7 @@ final class CloudBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
         CloudPicture.install(in: configuration)  // Fit or Fill (apps/cloud)
+        CloudGame.install(in: configuration)     // which game it streams, for Continue
         // GeForce NOW asks iPhone users to add it to the Home Screen and plays as such a web app; this view already
         // runs in its own app, without browser chrome, so it says it is one.
         configuration.userContentController.addUserScript(WKUserScript(
@@ -120,7 +121,8 @@ final class CloudBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
         let home = CloudPage(configuration: configuration)
         home.webView.customUserAgent = Self.mobileSafariUserAgent
-        home.pendingHomeURL = Self.homeURL
+        home.pendingHomeURL = CloudGame.start ?? Self.homeURL
+        CloudGame.start = nil
         pages = [home]
         super.init()
         configure(home)

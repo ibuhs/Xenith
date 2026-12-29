@@ -19,6 +19,7 @@
 #import "app_page.h"
 #import "consoles.h"
 #import "clip_editor.h"
+#import "cloud_games.h"
 #import "continue_row.h"
 #import "controller_input.h"
 #import "cover_cell.h"
@@ -90,6 +91,9 @@ NSCache<NSString*, UIImage*>* Covers() {
 
 // The game's cover: the player's, or its own; nil when it has none.
 UIImage* OwnCover(const Game& game) {
+  if (const Game* service = xenith::IsCloudGame(game) ? xenith::ServiceOf(game) : nullptr) {
+    return OwnCover(*service);
+  }
   if (UIImage* custom = [UIImage imageWithContentsOfFile:xenith::CustomCoverFile(game.id)]) {
     return custom;
   }
@@ -253,6 +257,9 @@ UIImage* CoverSoon(const Game& game, NSOperation* __strong* reading, void (^late
 
 // The wide art behind a game; without any, its cover, and `wide` becomes false.
 UIImage* ArtOf(const Game& game, bool& wide) {
+  if (const Game* service = xenith::IsCloudGame(game) ? xenith::ServiceOf(game) : nullptr) {
+    return ArtOf(*service, wide);
+  }
   UIImage* art = xenith::IsSwitch(game) ? xenith::SwitchPicture(game, true)
       : xenith::IsEmulated(game)        ? xenith::EmulatedPicture(game, true)
                                         : [UIImage imageWithContentsOfFile:[NSBundle.mainBundle.resourcePath
@@ -372,6 +379,11 @@ const Game* EntryNamed(NSString* name) {
   for (const Game* entry : Entries()) {  // or by its title, for tests
     if ([Str(entry->title) caseInsensitiveCompare:name] == NSOrderedSame) {
       return entry;
+    }
+  }
+  for (const Game* game : xenith::CloudGames()) {  // from a widget
+    if ([Str(game->id) isEqualToString:name]) {
+      return game;
     }
   }
   return nullptr;
@@ -1452,7 +1464,7 @@ void AskToDeleteEmulated(UIViewController* from, const Game* game, void (^done)(
     remove.accessibilityLabel = @"Remove from Xenith";
     [self addButtons:@[ main, star, remove ]];
   } else {
-    [self addButtons:game.app.empty() ? @[ main, star, cover ] : @[ main, star ]];
+    [self addButtons:game.app.empty() ? @[ main, star, cover ] : xenith::IsCloudGame(game) ? @[ main ] : @[ main, star ]];
   }
   [_rows setCustomSpacing:20 afterView:_rows.arrangedSubviews.lastObject];
 
@@ -2641,6 +2653,10 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
       }
     }
   }
+  if ((rows || (xenith::ContinueInTabs() && _console.empty() && _searchField.hidden)) && _filter == ShelfAll) {
+    const auto cloud = xenith::CloudGames();  // only here: the shelf has their services
+    again.insert(again.end(), cloud.begin(), cloud.end());
+  }
   [self continueWith:xenith::GamesToContinue(again) consoles:consoles];
   if (rows) {
     [self fillRows:consoles];
@@ -2682,6 +2698,8 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
     }
   }
   xenith::OfferGames(playable);
+  const auto cloud = xenith::CloudGames();
+  playable.insert(playable.end(), cloud.begin(), cloud.end());
   xenith::FeedWidgets(xenith::GamesToContinue(playable));
   for (UIViewController* page = self.presentedViewController; page; page = page.presentedViewController) {
     if ([page isKindOfClass:DetailController.class] || [page isKindOfClass:StoragePage.class] || [page isKindOfClass:DiscoverPage.class] ||
@@ -2698,7 +2716,7 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
   _againRow = {.id = xenith::kContinueRow, .name = @"Continue", .games = games};
   for (const Game* game : games) {
     const auto at = std::ranges::find(consoles, game->console, &Console::id);
-    _againRow.consoles.push_back(at != consoles.end() ? at->name.UTF8String : game->console_name);
+    _againRow.consoles.push_back(!xenith::IsCloudGame(*game) && at != consoles.end() ? at->name.UTF8String : game->console_name);
   }
   const bool shown = !_rowsOn && !games.empty();
   if (_onAgain) {
@@ -3208,6 +3226,9 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
   [main.widthAnchor constraintGreaterThanOrEqualToConstant:150].active = YES;
   [_buttons addArrangedSubview:main];
   [_buttons addArrangedSubview:[self roundButton:[ControllerInput symbolFor:PadY] ?: @"ellipsis" label:@"Details" action:^{ [weakSelf showDetails:*game]; }]];
+  if (xenith::IsCloudGame(*game)) {
+    return;  // only in Continue: no tab of favorites has it
+  }
   const bool favourite = IsFavourite(*game);
   [_buttons addArrangedSubview:[self roundButton:favourite ? @"star.fill" : @"star"
                                            label:favourite ? @"Remove from favorites" : @"Add to favorites" action:^{
@@ -3808,8 +3829,8 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
     // A disc is large; a cartridge, also in a .zip, is known by its ending and what is in it.
     std::string ending = file.path().extension().string();
     std::ranges::transform(ending, ending.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-    const bool cartridge = std::ranges::contains(std::array<std::string_view, 25>{
-        ".nes", ".sfc", ".smc", ".gb", ".gbc", ".gba", ".nds", ".3dsx", ".zip", ".7z", ".md", ".gen", ".smd", ".sms", ".sg", ".gg",
+    const bool cartridge = std::ranges::contains(std::array<std::string_view, 29>{
+        ".keys", ".nsp", ".xci", ".nro", ".nes", ".sfc", ".smc", ".gb", ".gbc", ".gba", ".nds", ".3dsx", ".zip", ".7z", ".md", ".gen", ".smd", ".sms", ".sg", ".gg",
         ".pce", ".sgx", ".cue", ".ccd", ".m3u", ".chd", ".pbp", ".bin", ".rom"}, ending);
     if (file.file_size(ec) > (64u << 20) || (cartridge && xenith::EmulatorFor(file.path()))) {
       [found addObject:[NSURL fileURLWithPath:Str(file.path().string())]];
@@ -3818,8 +3839,61 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
   return found;
 }
 
+// Up to version 135 a firmware .zip was unpacked, and each of its files came to MeloNX as a game.
+- (BOOL)offerMisplacedFirmware {
+  static BOOL asked = NO;
+  const auto& emulators = xenith::Emulators();
+  const auto melonx = std::ranges::find(emulators, "switch", &xenith::Emulator::console);
+  if (asked || melonx == emulators.end()) {
+    return NO;
+  }
+  const fs::path roms = xenith::EmulatorFolder(*melonx) / "roms";
+  if (!xenith::IsFirmwareFolder(roms)) {
+    return NO;
+  }
+  asked = YES;  // once each time Xenith opens
+  Ask(self, @"Install the firmware?", @"The files of your Switch's firmware are among the Switch games. Xenith can install them as firmware and take them off the list.",
+      @"Install", @"Not Now", false, ^{ [self installMisplacedFirmware:roms]; });
+  return YES;
+}
+
+- (void)installMisplacedFirmware:(const fs::path&)folder {
+  if (_importing) {
+    return;
+  }
+  _importing = YES;
+  [_card showTitle:@"Installing the firmware" done:0 total:0];
+  _card.hidden = NO;
+  const fs::path roms = folder, aside = roms.parent_path() / "firmware-files";
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    // In a folder of their own, as MeloNX takes a whole folder. They come back when it does not work.
+    std::error_code ec;
+    fs::create_directories(aside, ec);
+    for (const fs::path& file : xenith::FirmwareFiles(roms)) {
+      fs::rename(file, aside / file.filename(), ec);
+    }
+    const std::string problem = xenith::InstallFirmware(aside, [](double) {});
+    if (!problem.empty()) {
+      for (const fs::path& file : xenith::FirmwareFiles(aside)) {
+        fs::rename(file, roms / file.filename(), ec);
+      }
+      fs::remove(aside, ec);
+    } else {
+      fs::remove_all(aside, ec);
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+      self->_importing = NO;
+      self->_card.hidden = YES;
+      xenith::ReloadEmulatedGames();
+      [self refresh];
+      ShowText(self, problem.empty() ? @"Firmware installed" : @"The firmware was not installed",
+               problem.empty() ? @"MeloNX has it now, and its files are no longer among the games." : Str(problem));
+    });
+  });
+}
+
 - (void)offerDroppedFiles {
-  if (_importing || _next || self.presentedViewController) {
+  if (_importing || _next || self.presentedViewController || [self offerMisplacedFirmware]) {
     return;
   }
   NSArray<NSString*>* asked = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"OfferedFiles"];
@@ -3887,6 +3961,9 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
         }
         if (scoped) {
           [url stopAccessingSecurityScopedResource];
+        }
+        if (IsPickedCopy(url)) {
+          [NSFileManager.defaultManager removeItemAtURL:url error:nil];
         }
       }
       dispatch_async(dispatch_get_main_queue(), ^{
@@ -4003,7 +4080,16 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
     }
     // Inside Documents, so that the importer moves what was unpacked; OpenDownloads clears one that was left behind.
     NSURL* const unpacking = [NSURL fileURLWithPath:Str((own / "Downloads" / NSUUID.UUID.UUIDString.UTF8String).string()) isDirectory:YES];
-    NSArray<NSURL*>* const urls = [self unpacked:picked into:unpacking stop:stop notes:notes];
+    // Copies that the Files page made for Xenith go there too, so that they are moved on rather than copied once more.
+    NSMutableArray<NSURL*>* const here = [NSMutableArray array];
+    for (NSURL* url in picked) {
+      NSURL* const place = [unpacking URLByAppendingPathComponent:@"Picked" isDirectory:YES];
+      NSURL* const file = [place URLByAppendingPathComponent:url.lastPathComponent];
+      const bool moved = IsPickedCopy(url) && [NSFileManager.defaultManager createDirectoryAtURL:place withIntermediateDirectories:YES attributes:nil error:nil] &&
+                         [NSFileManager.defaultManager moveItemAtURL:url toURL:file error:nil];
+      [here addObject:moved ? file : url];
+    }
+    NSArray<NSURL*>* const urls = [self unpacked:here into:unpacking stop:stop notes:notes];
     NSArray<NSString*>* const naming = @[ @"m3u", @"cue", @"ccd" ];
     NSArray<NSURL*>* const ordered = [urls sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(NSURL* a, NSURL* b) {
       return [@([naming indexOfObject:a.pathExtension.lowercaseString]) compare:@([naming indexOfObject:b.pathExtension.lowercaseString])];
@@ -4020,6 +4106,19 @@ static const CGFloat kAgainSide = 104;  // the cards of Continue above it
       NSError* problem = nil;
       // Fetches the file first when it is in iCloud or another provider's storage.
       [[NSFileCoordinator new] coordinateReadingItemAtURL:url options:0 error:&problem byAccessor:^(NSURL* ready) {
+        if (xenith::HoldsFirmware(ready.fileSystemRepresentation)) {
+          LibraryController* library = self;
+          const std::string error = xenith::InstallFirmware(ready.fileSystemRepresentation, [library](double share) {
+            dispatch_async(dispatch_get_main_queue(), ^{ [library->_card showTitle:@"Installing the firmware" done:uint64_t(share * 1000) total:1000]; });
+          });
+          taken = taken || error.empty();
+          if (!error.empty()) {
+            xenith::NoteImportProblem();
+          }
+          [emulated addObject:error.empty() ? [NSString stringWithFormat:@"The Switch firmware in %@ was installed for MeloNX.", ready.lastPathComponent]
+                                            : [NSString stringWithFormat:@"%@: %@", ready.lastPathComponent, Str(error)]];
+          return;
+        }
         if (xenith::HasSwitchPart() && xenith::IsSwitchFolder(ready.fileSystemRepresentation)) {
           xenith::ImportSwitchFolder(ready.fileSystemRepresentation, notes, [&] { return stop->load(); });
           fromSwitch = YES;

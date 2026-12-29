@@ -247,6 +247,14 @@ def main():
     check("what is found in a folder", sorted(got) == sorted(["game CD1/disc.iso", "game CD2/CD2 disc.iso", "game ps1/Game.cue", "game ps1/Game (Track 1).bin", "game ps1/Game (Track 2).bin", "game folder",
                                                               "game small rom.zip", "archive large.zip", "archive more/x.part1.rar"]), got)
 
+    # ---- A Switch's firmware is one thing, not hundreds of games ----
+    for folder, count in (("firmware", 240), ("a game taken apart", 40)):
+        (root / "nca" / folder).mkdir(parents=True, exist_ok=True)
+        for number in range(count):
+            (root / "nca" / folder / f"{number:032x}{'.cnmt' if number % 2 else ''}.nca").write_text("nca")
+    got = subprocess.run([str(program), "find", root / "nca"], capture_output=True, text=True).stdout.splitlines()
+    check("firmware is found as a folder", got == ["game firmware"], got)
+
     # ---- Bytes changed at random ----
     crashes = 0
     for turn_of in range(args.fuzz):
