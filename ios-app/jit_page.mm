@@ -25,21 +25,6 @@ bool DeveloperModeIsOff() {
   return sysctlbyname("security.mac.amfi.developer_mode_status", &on, &size, nullptr, 0) == 0 && on == 0;
 }
 
-// Some ways to sign an app leave its extensions out.
-bool HasVPN() {
-  NSURL* extension = [NSBundle.mainBundle.builtInPlugInsURL URLByAppendingPathComponent:@"X360iOSTunnel.appex"];
-#if TARGET_OS_SIMULATOR
-  return true;
-#endif
-  return [extension checkResourceIsReachableAndReturnError:nil];
-}
-bool HasHelper() {
-#if TARGET_OS_SIMULATOR
-  return true;
-#endif
-  return [NSFileManager.defaultManager fileExistsAtPath:[NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"Extensions/X360iOSJITHelper.appex"]];
-}
-
 // What to do about a problem, in the words of the step it belongs to.
 NSString* AdviceFor(NSString* problem) {
   NSString* low = problem.lowercaseString;
@@ -149,7 +134,9 @@ bool JITNeedsSetup() {
   __weak JITPage* weakSelf = self;
   const bool stik = xenith::JITFromStikDebug();
   [self text:@"Many emulators run many times faster with JIT. iOS allows it only through its developer tools, which Xenith can use by itself once this is set up. It counts for all emulators."];
-  if (!xenith::InsideAnotherApp()) {
+  if (!xenith::OwnJITIsPossible() && !xenith::InsideAnotherApp()) {
+    [self text:@"In this copy Xenith cannot do it by itself: it was signed without its VPN or its helper, or under another bundle ID, as sideloading tools often do. StikDebug, a free app, turns JIT on instead."].textColor = Hex(0xFFC857);
+  } else if (!xenith::InsideAnotherApp()) {
     [self choices:@[ @"By Xenith", @"By StikDebug" ] symbols:@[ @"bolt.fill", @"ant.fill" ] chosen:stik action:^(NSInteger index) {
       xenith::SetJITFromStikDebug(index == 1);
       if (JITPage* page = weakSelf) {
@@ -186,9 +173,6 @@ bool JITNeedsSetup() {
   if (!_state) {
     [self text:@"This build of Xenith has no JIT helper."];
     return;
-  }
-  if (!HasVPN() || !HasHelper()) {
-    [self text:@"This copy of Xenith was signed without its VPN or its helper, as with a free Apple ID. Choose By StikDebug above."].textColor = Hex(0xFFC857);
   }
   const bool paired = [_state[@"paired"] boolValue], pairing = [_state[@"pairing"] boolValue], own = [_state[@"canPair"] boolValue],
              vpn = [_state[@"vpn"] boolValue], connecting = [_state[@"connecting"] boolValue];

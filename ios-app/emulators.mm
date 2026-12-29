@@ -328,7 +328,7 @@ void Cover(const Game* game, NSString* path, NSString* status) {
     UIImage* picture = game ? (xenith::EmulatedPicture(*game, true) ?: xenith::EmulatedPicture(*game, false)) : nil;
     g_cover_screen = [[EmulatorCover alloc] initWithTitle:title picture:picture];
     g_cover = [[UIWindow alloc] initWithWindowScene:scene];
-    g_cover.windowLevel = UIWindowLevelNormal + 1;  // over the emulator's window, under alerts; never key
+    g_cover.windowLevel = UIWindowLevelNormal + 1;  // over the emulator's window and what is presented in it; never key
     g_cover.rootViewController = g_cover_screen;
     g_cover.hidden = NO;
     [g_cover_screen loadViewIfNeeded];
@@ -413,6 +413,7 @@ static NSString* g_jit_problem = nil;
   if (game) {
     xenith::EndSession("");
   }
+  xenith::StopWaitingForStikDebug();  // given up while JIT was being turned on
   Changed();  // it may have been converted, or given a picture
   if (game && g_events.ended) {
     g_events.ended(*game);

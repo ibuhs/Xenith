@@ -29,6 +29,7 @@
 + (NSArray<NSDictionary*>*)games;
 + (void)refresh:(void (^)(void))done;
 + (NSString*)softwareFolder;
++ (BOOL)knows:(NSString*)path;  // whether DolphiniOS has this file in its list
 + (BOOL)play:(NSString*)path from:(UIViewController*)root;
 @property(class, readonly) NSInteger phase;
 + (void)quit;
@@ -179,8 +180,11 @@ void WatchStart() {
   [g_watch invalidate];
   __block CFTimeInterval running = 0;
   __block int idle = 0;
+  __block bool shown = false;  // its screen has been up
   g_watch = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer* timer) {
-    switch (XenithWiiPages.phase) {
+    const NSInteger phase = XenithWiiPages.phase;
+    shown = shown || phase != 0;
+    switch (phase) {
       case 2:  // running: the cover goes once the first frames are up
         if (!running) {
           running = CACurrentMediaTime();
@@ -201,6 +205,9 @@ void WatchStart() {
       default:
         if (++idle >= 6) {
           Log(@"the game was not started");
+          if (!shown) {
+            [g_host emulatorGame:g_game needsAttention:@"The game's screen did not open. Try again."];
+          }
           EndGame();
         }
     }
@@ -231,7 +238,12 @@ void Start(NSString* game) {
       return;  // quit meanwhile
     }
     if (![XenithWiiPages play:game from:g_window.rootViewController]) {
-      [g_host emulatorGame:game needsAttention:@"This game is not in the GameCube and Wii emulator's library."];
+      const BOOL known = [XenithWiiPages knows:game];
+      Log(known ? @"the last game's screen is still there" : @"DolphiniOS does not know this file");
+      [g_host emulatorGame:game
+            needsAttention:known ? @"The last game has not closed completely. Close Xenith fully (swipe it away), open it "
+                                   @"again and start this game."
+                                 : @"This game is not in the GameCube and Wii emulator's library."];
       EndGame();
       return;
     }

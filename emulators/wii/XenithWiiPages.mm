@@ -304,7 +304,16 @@ bool FitControllers() {
   return [UserFolderUtil getSoftwareFolder];
 }
 
++ (BOOL)knows:(NSString*)path {
+  return Find(path) != nil;
+}
+
 + (BOOL)play:(NSString*)path from:(UIViewController*)root {
+  if (g_emulation && !g_emulation.presentingViewController) {
+    XenithWiiTrace("a start that never came up is cleared away");
+    g_emulation = nil;
+    g_playing = nil;
+  }
   if (g_emulation) {
     return NO;
   }

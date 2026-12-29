@@ -10,9 +10,18 @@
 
 #include <cstdlib>
 #include <string>
+#include <utility>
 
 #import "dialogs.h"
 #import "host.h"
+
+@interface QuestionPage : UIViewController
+@end
+@implementation QuestionPage
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+  return UIInterfaceOrientationMaskAllButUpsideDown;
+}
+@end
 
 namespace xenith {
 
@@ -55,40 +64,67 @@ NSURL* Link() {
 
 using Done = void (^)(BOOL, NSString*);
 
+// Who waits for the answer, one at a time, and which asking it was.
+Done g_waiting;
+int g_asked = 0;
+UIWindow* g_question;  // holds the question, over everything
+
+void Answer(BOOL attached, NSString* problem) {
+  ++g_asked;
+  g_question.hidden = YES;
+  g_question = nil;
+  if (Done done = std::exchange(g_waiting, nil)) {
+    done(attached, problem);
+  }
+}
+
 // Looks every quarter second while Xenith is in front.
-void WaitForDebugger(double left, Done done) {
+void WaitForDebugger(double left, int asked) {
+  if (asked != g_asked) {
+    return;  // answered already
+  }
   if (DebuggerAttached()) {
     Log("JIT: StikDebug attached");
-    done(YES, nil);
+    Answer(YES, nil);
     return;
   }
   if (left <= 0) {
     Log("JIT: StikDebug did not attach");
-    done(NO, @"StikDebug did not attach. Open StikDebug, check that it is connected to this device, and try again.");
+    Answer(NO, @"StikDebug did not attach. Open StikDebug, check that it is connected to this device, and try again.");
     return;
   }
   const bool front = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 4), dispatch_get_main_queue(), ^{
-    WaitForDebugger(front ? left - 0.25 : left, done);
+    WaitForDebugger(front ? left - 0.25 : left, asked);
   });
 }
 
-void OpenStikDebug(Done done) {
+void OpenStikDebug() {
   NSURL* link = Link();
   if (!link) {
-    done(NO, @"This build of Xenith has no JIT script.");
+    Answer(NO, @"This build of Xenith has no JIT script.");
     return;
   }
+  const int asked = g_asked;
   Log("JIT: asks StikDebug");
+#if XENITH_PREVIEW
+  if ([NSUserDefaults.standardUserDefaults boolForKey:@"JITPreviewStikDebug"]) {  // as if it had opened
+    WaitForDebugger(kWait, asked);
+    return;
+  }
+#endif
   [UIApplication.sharedApplication openURL:link options:@{} completionHandler:^(BOOL opened) {
-    if (!opened) {
-      Log("JIT: StikDebug did not open");
-      done(NO, InsideAnotherApp()
-                   ? @"StikDebug is not installed beside LiveContainer. Install it, or turn on Launch with JIT for Xenith in LiveContainer."
-                   : @"StikDebug is not installed on this device.");
+    if (asked != g_asked) {
       return;
     }
-    WaitForDebugger(kWait, done);
+    if (!opened) {
+      Log("JIT: StikDebug did not open");
+      Answer(NO, InsideAnotherApp()
+                     ? @"StikDebug is not installed beside LiveContainer. Install it, or turn on Launch with JIT for Xenith in LiveContainer."
+                     : @"StikDebug is not installed on this device.");
+      return;
+    }
+    WaitForDebugger(kWait, asked);
   }];
 }
 
@@ -99,13 +135,43 @@ bool InsideAnotherApp() {
   return inside;
 }
 
+bool OwnJITIsPossible() {
+  if (InsideAnotherApp()) {
+    return false;
+  }
+#if TARGET_OS_SIMULATOR
+  return ![NSUserDefaults.standardUserDefaults boolForKey:@"JITPreviewNoHelper"];
+#else
+  static const bool possible = [] {
+    NSBundle* app = NSBundle.mainBundle;
+    NSString* id = app.bundleIdentifier;
+    NSString* point = [id stringByAppendingString:@".X360iOSJIT"];
+    NSURL* extensions = [app.bundleURL URLByAppendingPathComponent:@"Extensions"];
+    NSDictionary* points = [NSDictionary dictionaryWithContentsOfURL:[extensions URLByAppendingPathComponent:@"X360iOS.appexpt"] error:nil];
+    NSDictionary* helper = [NSDictionary dictionaryWithContentsOfURL:[extensions URLByAppendingPathComponent:@"X360iOSJITHelper.appex/Info.plist"] error:nil];
+    const bool vpn = [[app.builtInPlugInsURL URLByAppendingPathComponent:@"X360iOSTunnel.appex"] checkResourceIsReachableAndReturnError:nil];
+    const bool works = vpn && points[point] && [helper[@"EXAppExtensionAttributes"][@"EXExtensionPointIdentifier"] isEqual:point];
+    if (!works) {
+      Log("JIT: not by Xenith itself in this copy (its VPN, its helper or its bundle ID is another), so by StikDebug");
+    }
+    return works;
+  }();
+  return possible;
+#endif
+}
+
 bool JITFromStikDebug() {
-  return InsideAnotherApp() || [NSUserDefaults.standardUserDefaults boolForKey:kFromStikDebug];
+  return !OwnJITIsPossible() || [NSUserDefaults.standardUserDefaults boolForKey:kFromStikDebug];
 }
 
 void SetJITFromStikDebug(bool on) { [NSUserDefaults.standardUserDefaults setBool:on forKey:kFromStikDebug]; }
 
 bool DebuggerAttached() {
+#if XENITH_PREVIEW
+  if ([NSUserDefaults.standardUserDefaults boolForKey:@"JITPreviewDebugger"]) {
+    return true;
+  }
+#endif
   kinfo_proc info{};
   size_t size = sizeof(info);
   int name[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()};
@@ -147,20 +213,18 @@ void AskStikDebug(void (^done)(BOOL attached, NSString* problem)) {
     done(YES, nil);
     return;
   }
+  StopWaitingForStikDebug();
+  g_waiting = [done copy];
   static bool told = false;  // once each time Xenith runs
-  if (told) {
-    OpenStikDebug(done);
-    return;
-  }
-  UIWindow* window = nil;
-  for (UIScene* scene in UIApplication.sharedApplication.connectedScenes) {
-    if ([scene isKindOfClass:UIWindowScene.class] && [scene.session.role isEqual:UIWindowSceneSessionRoleApplication]) {
-      window = ((UIWindowScene*)scene).keyWindow ?: window;
+  UIWindowScene* scene = nil;
+  for (UIScene* each in UIApplication.sharedApplication.connectedScenes) {
+    if ([each isKindOfClass:UIWindowScene.class] && [each.session.role isEqual:UIWindowSceneSessionRoleApplication] &&
+        (!scene || each.activationState == UISceneActivationStateForegroundActive)) {
+      scene = (UIWindowScene*)each;
     }
   }
-  UIViewController* page = window.rootViewController ? TopPage(window.rootViewController) : nil;
-  if (!page) {
-    OpenStikDebug(done);
+  if (told || !scene) {
+    OpenStikDebug();
     return;
   }
   UIAlertController* alert = [UIAlertController
@@ -168,15 +232,29 @@ void AskStikDebug(void (^done)(BOOL attached, NSString* problem)) {
                        message:@"This emulator needs JIT. StikDebug opens now and turns it on. If it does not bring you back by itself, come back to Xenith."
                 preferredStyle:UIAlertControllerStyleAlert];
   [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(UIAlertAction*) {
-           done(NO, @"JIT was not turned on.");
+           Answer(NO, @"JIT was not turned on.");
          }]];
   UIAlertAction* open = [UIAlertAction actionWithTitle:@"Open StikDebug" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
     told = true;
-    OpenStikDebug(done);
+    g_question.hidden = YES;
+    g_question = nil;
+    OpenStikDebug();
   }];
   [alert addAction:open];
   alert.preferredAction = open;
-  [page presentViewController:alert animated:YES completion:nil];
+  // In a window of its own: an alert is only as high as the window it is presented in, and while a game starts Xenith's
+  // cover lies over the emulator's window. Never key, so the emulator's window stays what it was.
+  g_question = [[UIWindow alloc] initWithWindowScene:scene];
+  g_question.windowLevel = UIWindowLevelAlert;
+  g_question.rootViewController = [QuestionPage new];
+  g_question.hidden = NO;
+  [g_question.rootViewController presentViewController:alert animated:YES completion:nil];
+}
+
+void StopWaitingForStikDebug() {
+  if (g_waiting) {
+    Answer(NO, @"The game was closed.");
+  }
 }
 
 }  // namespace xenith

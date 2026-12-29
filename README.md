@@ -109,6 +109,8 @@ Emulators of the bigger consoles translate the game's code while it runs, and iO
 | **Set up once** | Settings → JIT Setup leads through each step and tests it at the end: with iOS 27 on the phone itself, with iOS 26 from a pairing record | Install and pair the StikDebug app, then choose it in JIT Setup (inside LiveContainer it is chosen for you) |
 | **Each time** | Nothing to do: Xenith turns JIT on in the background | StikDebug opens for a moment and returns to the game |
 
+Xenith's own way works only under the bundle ID the app was built with. If a sideloading tool signed your copy under another one, or without its extensions, JIT Setup says so and Xenith uses StikDebug.
+
 Set it up once, and it serves **every** emulator. The debugger can only prepare memory below 8 GB, so Xenith reserves one room there as it starts and the emulators take turns in it: any of them, in any order, in one session.
 
 ## Every console

@@ -133,6 +133,12 @@ for root, _, files in os.walk(app):
             changed += 1
 print(f"paths of this Mac taken out of {changed} files")
 PY
+# iOS finds the JIT helper by the app's bundle ID: the extension point is <bundle ID>.X360iOSJIT, in both files.
+sed -i '' "s/<key>[^<]*\.X360iOSJIT</<key>$ID.X360iOSJIT</" "$APP/Extensions/X360iOS.appexpt"
+plutil -replace EXAppExtensionAttributes.EXExtensionPointIdentifier -string "$ID.X360iOSJIT" "$APP/Extensions/X360iOSJITHelper.appex/Info.plist"
+for file in "$APP/Extensions/X360iOS.appexpt" "$APP/Extensions/X360iOSJITHelper.appex/Info.plist"; do
+  plutil -p "$file" | grep -qF "\"$ID.X360iOSJIT\"" || { echo "the JIT helper is not registered under $ID in $file" >&2; exit 1; }
+done
 ENT=$W/entitlements; mkdir -p "$ENT"
 cat > "$ENT/app.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
