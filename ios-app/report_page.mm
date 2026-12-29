@@ -137,7 +137,8 @@ NSString* Version() {
 - (void)build {
   __weak ReportPage* weakSelf = self;
   [self section:@"What Is It About?" note:nil];
-  const auto choose = [&](NSString* name, NSString* line, const Game* game) {
+  // By value: a block made in here would keep only a reference to what is captured by one, and outlive it.
+  const auto choose = [self, weakSelf](NSString* name, NSString* line, const Game* game) {
     [self item:name line:line value:game == _game ? @"✓" : nil image:nil action:^{
       ReportPage* page = weakSelf;
       if (page) {
@@ -152,13 +153,16 @@ NSString* Version() {
   }
   choose(@"Xenith Itself", @"The library, importing, saves, settings or streaming.", nullptr);
   if (_game) {
-    [self row:@"How Does It Run?" help:nil choices:@[ @"With Problems", @"Not Playable", @"Does Not Start", @"Well" ] chosen:_result
-        action:^(NSInteger index) {
-          ReportPage* page = weakSelf;
-          if (page) {
-            page->_result = index;
-          }
-        }];
+    [self section:@"How Does It Run?" note:nil];
+    for (NSInteger i = 0; i < NSInteger(self.results.count); ++i) {
+      [self item:self.results[NSUInteger(i)] line:nil value:i == _result ? @"✓" : nil image:nil action:^{
+        ReportPage* page = weakSelf;
+        if (page) {
+          page->_result = i;
+          [page reload];
+        }
+      }];
+    }
   }
 
   [self section:@"What Is Sent" note:@"The report is public. You need a GitHub account, and you can change everything there before you submit it."];
