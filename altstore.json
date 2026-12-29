@@ -19,6 +19,16 @@
       "category": "games",
       "versions": [
         {
+          "version": "0.3.8",
+          "buildVersion": "143",
+          "date": "2026-12-29T04:30:30Z",
+          "localizedDescription": "Fixes Report a Problem, which closed Xenith when a game was chosen.",
+          "downloadURL": "https://github.com/ibuhs/Xenith/releases/download/emulators-v0.3.8/Xenith-Emulators-Only.ipa",
+          "size": 403511421,
+          "sha256": "0a32a5e34c84fd384bbef7f1ae6e4aac57404120f585f8b1dbd44f46f1b04235",
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "0.3.7",
           "buildVersion": "142",
           "date": "2026-12-29T04:05:31Z",
@@ -69,6 +79,16 @@
       "category": "games",
       "versions": [
         {
+          "version": "0.3.8",
+          "buildVersion": "143",
+          "date": "2026-12-29T04:30:30Z",
+          "localizedDescription": "Fixes Report a Problem, which closed Xenith when a game was chosen.",
+          "downloadURL": "https://github.com/ibuhs/Xenith/releases/download/emulators-v0.3.8/Xenith-WiiU-Emulators-Only.ipa",
+          "size": 123840701,
+          "sha256": "7ca3951a40d86fec85f838a14fa561c5d4ad6254e52d3cd548f96f2255c06307",
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "0.3.7",
           "buildVersion": "142",
           "date": "2026-12-29T04:05:31Z",
@@ -118,6 +138,16 @@
       "tintColor": "#8BE836",
       "category": "games",
       "versions": [
+        {
+          "version": "0.3.8",
+          "buildVersion": "143",
+          "date": "2026-12-29T04:30:30Z",
+          "localizedDescription": "Fixes Report a Problem, which closed Xenith when a game was chosen.",
+          "downloadURL": "https://github.com/ibuhs/Xenith/releases/download/emulators-v0.3.8/Xenith-Xbox-Emulators-Only.ipa",
+          "size": 82221983,
+          "sha256": "066fc8779f35f52c7526520f9540598766fb8fcf56d75509faa1a1e234aa913b",
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.3.7",
           "buildVersion": "142",
