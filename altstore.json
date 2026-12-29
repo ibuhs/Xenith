@@ -19,6 +19,16 @@
       "category": "games",
       "versions": [
         {
+          "version": "0.3.9",
+          "buildVersion": "144",
+          "date": "2026-12-29T18:00:26Z",
+          "localizedDescription": "Fixes for turning on JIT in sideloaded copies: no longer stuck on Turning on JIT with StikDebug, no false 'not in the library' message for GameCube and Wii games, and Xenith's own JIT helper is found by iOS.",
+          "downloadURL": "https://github.com/ibuhs/Xenith/releases/download/emulators-v0.3.9/Xenith-Emulators-Only.ipa",
+          "size": 403514333,
+          "sha256": "22eb5ce2377f38d3664cdadaa9257f4d5ab69f14690b1de66fa66b528bb5ca65",
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "0.3.8",
           "buildVersion": "143",
           "date": "2026-12-29T04:30:30Z",
@@ -79,6 +89,16 @@
       "category": "games",
       "versions": [
         {
+          "version": "0.3.9",
+          "buildVersion": "144",
+          "date": "2026-12-29T18:00:26Z",
+          "localizedDescription": "Fixes for turning on JIT in sideloaded copies: no longer stuck on Turning on JIT with StikDebug, no false 'not in the library' message for GameCube and Wii games, and Xenith's own JIT helper is found by iOS.",
+          "downloadURL": "https://github.com/ibuhs/Xenith/releases/download/emulators-v0.3.9/Xenith-WiiU-Emulators-Only.ipa",
+          "size": 123842301,
+          "sha256": "866d327d544970ceed4b8589e3d0d8418535c7bff44a8cd392b228c3ab04dd01",
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "0.3.8",
           "buildVersion": "143",
           "date": "2026-12-29T04:30:30Z",
@@ -138,6 +158,16 @@
       "tintColor": "#8BE836",
       "category": "games",
       "versions": [
+        {
+          "version": "0.3.9",
+          "buildVersion": "144",
+          "date": "2026-12-29T18:00:26Z",
+          "localizedDescription": "Fixes for turning on JIT in sideloaded copies: no longer stuck on Turning on JIT with StikDebug, no false 'not in the library' message for GameCube and Wii games, and Xenith's own JIT helper is found by iOS.",
+          "downloadURL": "https://github.com/ibuhs/Xenith/releases/download/emulators-v0.3.9/Xenith-Xbox-Emulators-Only.ipa",
+          "size": 82223560,
+          "sha256": "2f33bad38071157a9cea1168774134ec100cbd1447af7678604efd3647640366",
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.3.8",
           "buildVersion": "143",
