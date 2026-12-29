@@ -80,6 +80,7 @@ Where things are:
 | Licenses and Credits | `ios-app/settings.mm`, collected by `licenses()` in `tools/prepare.py` |
 | Xbox Cloud Gaming, GeForce NOW, Amazon Luna and Remote Play | `apps` |
 | The cloud pages' Fit, Fill and Zoom | `apps/cloud/CloudPicture.swift`, compiled into each cloud page |
+| The cloud pages' touch controls | `apps/cloud/CloudPad.swift`: a gamepad for the page, and where the page and the controls go |
 | Streamed games in the Continue row | `apps/cloud/CloudGame.swift` finds the game in the page, `ios-app/cloud_games.mm` keeps it |
 | The App Store tab and its Add App page | `ios-app/added_apps.mm`, suggestions in `ios-app/suggested_apps.json` |
 | Opening another app from a tile | `OpenOtherApp` in `ios-app/app_page.mm` |
