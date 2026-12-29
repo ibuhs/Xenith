@@ -4,6 +4,7 @@ import WebKit
 
 struct CloudWebView: UIViewRepresentable {
     let pages: [CloudPage]
+    let pad: Bool  // the touch controls are shown (apps/cloud/CloudPad.swift)
 
     func makeUIView(context: Context) -> PlayerContainer {
         PlayerContainer()
@@ -11,15 +12,18 @@ struct CloudWebView: UIViewRepresentable {
 
     func updateUIView(_ container: PlayerContainer, context: Context) {
         container.display(pages)
+        container.setNeedsLayout()
     }
 }
 
 final class PlayerContainer: UIView {
     private weak var activePage: CloudPage?
+    private var shown: [WKWebView] = []
 
     func display(_ pages: [CloudPage]) {
         let webViews = pages.map(\.webView)
-        for subview in subviews where !webViews.contains(where: { $0 === subview }) {
+        shown = webViews
+        for subview in subviews where subview is WKWebView && !webViews.contains(where: { $0 === subview }) {
             subview.removeFromSuperview()
         }
         guard let nextPage = pages.last, nextPage !== activePage else { return }
@@ -27,7 +31,6 @@ final class PlayerContainer: UIView {
         for webView in webViews {
             if webView.superview !== self {
                 webView.frame = bounds
-                webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                 addSubview(webView)
             }
             webView.isHidden = webView !== nextPage.webView
@@ -36,6 +39,11 @@ final class PlayerContainer: UIView {
         activePage = nextPage
         nextPage.focus()
         nextPage.loadHomeIfNeeded()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CloudPad.shared.arrange(self, shown, alone: shown.count == 1)
     }
 
     override func didMoveToWindow() {
@@ -106,13 +114,20 @@ final class CloudBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
         CloudPicture.install(in: configuration)  // Fit or Fill (apps/cloud)
+        CloudPad.install(in: configuration)      // a gamepad on the screen
         CloudGame.install(in: configuration)     // which game it streams, for Continue
         // GeForce NOW asks iPhone users to add it to the Home Screen and plays as such a web app; this view already
         // runs in its own app, without browser chrome, so it says it is one.
         configuration.userContentController.addUserScript(WKUserScript(
             source: """
             if (location.origin === 'https://play.geforcenow.com') {
-                Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+                // Its start page empties the address of such a web app, and with it the game a Continue card asks for. So it
+                // hears "no" until it has done that, which it shows by setting jsInitStartTs; its program reads this later.
+                const game = location.hash.startsWith('#/deeplink');
+                Object.defineProperty(navigator, 'standalone', {
+                    get: () => !(game && window.jsInitStartTs === undefined && document.readyState === 'loading'),
+                    configurable: true
+                });
             }
             """,
             injectionTime: .atDocumentStart,

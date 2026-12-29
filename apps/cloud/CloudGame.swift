@@ -1,6 +1,7 @@
 // Which game is streamed in a cloud gaming page, and a still of it, for the library's Continue row (ios-app/cloud_games.mm).
 // Compiled into each page (tools/build-apps.sh). The game's name and address come from what the service shows in its own page:
-//   GeForce NOW  the title "<game> on GeForce NOW"; #/streamer?…cmsId=<number>, opened again as its own share links do
+//   GeForce NOW  the title "<game> on GeForce NOW"; its number (cmsId) from the address or, as that seldom has it, from the page's
+//                request for a session; opened again as its own share links do
 //   Xbox         /stream/<product>/<name>, /launch/<name>/<product>
 //   Luna         /game/<name>/<product>
 // Pages of other hosts (signing in) are never looked at.
@@ -15,6 +16,15 @@ enum CloudGame {
 
     // Set before the page is made (XenithAppStart): a game's address instead of the service's first page.
     static var start: URL?
+
+    // The address that also starts the game. GeForce NOW's and Xbox's do; Luna's is the game's page, which presses its own
+    // Play button when it is asked to, in the browser instead of looking for an app. The card keeps the plain address.
+    static func playing(_ url: URL) -> URL {
+        guard service(of: url.host ?? "") == "luna", url.path.contains("/game/"),
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        parts.queryItems = [URLQueryItem(name: "autoplay", value: "1"), URLQueryItem(name: "target", value: "browser")]
+        return parts.url ?? url
+    }
 
     private static weak var streaming: WKWebView?
     private static var game: Found?
@@ -63,7 +73,7 @@ enum CloudGame {
         return name(fromSlug: slug)
     }
 
-    static func identify(url: URL, title: String, media: String, tapped: String) -> Found? {
+    static func identify(url: URL, title: String, media: String, tapped: String, session: String = "") -> Found? {
         guard let host = url.host, let service = service(of: host) else { return nil }
         let parts = url.path.split(separator: "/").map { $0.removingPercentEncoding ?? String($0) }
         let texts = [title, media, tapped]
@@ -87,8 +97,8 @@ enum CloudGame {
         default:
             let query = URLComponents(string: "https://x/?" + (url.fragment?.split(separator: "?", maxSplits: 1).dropFirst().first.map(String.init) ?? ""))
             let value = { (key: String) in query?.queryItems?.first { $0.name == key }?.value ?? "" }
-            let number = value("cmsId").isEmpty ? value("cms-id") : value("cmsId")
             let streams = url.fragment?.contains("streamer") == true
+            let number = [value("cmsId"), value("cms-id"), streams ? session : ""].first { !$0.isEmpty } ?? ""
             let short = value("shortName").replacingOccurrences(  // "hogwarts_legacy_steam": without the shop
                 of: "_(steam|epic|egs|uplay|ubisoft|gog|xbox|origin|ea|battlenet|battle_net|ncsoft|wargaming|gfn_pc)$", with: "", options: .regularExpression)
             // What was tapped last can be a button: only when it fits the page's short name, if there is one.
@@ -120,7 +130,7 @@ enum CloudGame {
         (() => {
           if (window.__xenithStill) return;
           if (!/^(play\\.geforcenow\\.com|play\\.xbox\\.com|www\\.xbox\\.com|luna\\.amazon\\.[a-z.]+)$/.test(location.hostname)) return;
-          let tapped = '', times = new Map(), since = 0, stilled = 0, before = '';
+          let tapped = '', wasIn = false, times = new Map(), since = 0, stilled = 0, before = '';
           const post = (what) => { try { window.webkit.messageHandlers.xenithGame.postMessage(what); } catch (e) {} };
           // The cover tapped last, by the name it has for VoiceOver.
           document.addEventListener('click', (event) => {
@@ -159,8 +169,11 @@ enum CloudGame {
             const runs = !!video && video.currentTime !== times.get(video);
             if (video) times.set(video, video.currentTime);
             since = runs ? since || now : video ? since : 0;
+            const isIn = location.hash.includes('streamer');
+            if (wasIn && !isIn && window.__xenithSession) window.__xenithSession = '';  // the next game has its own
+            wasIn = isIn;
             const media = navigator.mediaSession && navigator.mediaSession.metadata;
-            const page = { url: location.href, title: document.title, media: (media && media.title) || '', tapped,
+            const page = { url: location.href, title: document.title, media: (media && media.title) || '', tapped, session: window.__xenithSession || '',
                            streams: !!since, size: video ? [video.videoWidth, video.videoHeight] : [] };
             const text = JSON.stringify(page);
             if (text !== before) { before = text; post(page); }
@@ -173,6 +186,35 @@ enum CloudGame {
         })();
         """, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
 
+    // GeForce NOW asks for a session with {"sessionRequestData": {"appId": <the game's number>, …}}. Only that number is read; the
+    // request goes on as it is. Before the page's own scripts, which keep the functions they find.
+    static let sessionScript = WKUserScript(source: """
+        (() => {
+          if (location.hostname !== 'play.geforcenow.com' || window.__xenithSession !== undefined) return;
+          window.__xenithSession = '';
+          const look = (address, body) => {
+            try {
+              if (typeof body !== 'string' || !String(address).includes('/v2/session')) return;
+              const number = String(JSON.parse(body).sessionRequestData.appId);
+              if (/^[1-9][0-9]{0,11}$/.test(number)) window.__xenithSession = number;
+            } catch (e) {}
+          };
+          const ask = window.fetch, open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send, addresses = new WeakMap();
+          window.fetch = function (what, how) {
+            look(what && what.url || what, how && how.body);
+            return ask.apply(this, arguments);
+          };
+          XMLHttpRequest.prototype.open = function (method, address) {
+            addresses.set(this, address);
+            return open.apply(this, arguments);
+          };
+          XMLHttpRequest.prototype.send = function (body) {
+            look(addresses.get(this), body);
+            return send.apply(this, arguments);
+          };
+        })();
+        """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+
     private static var firstStill: Int { testPage == nil ? 20000 : 3000 }
 
     // MARK: From the page to the library
@@ -183,7 +225,8 @@ enum CloudGame {
                   let url = URL(string: text), service(of: url.host ?? "") != nil, let view = message.webView else { return }
             let streams = page["streams"] as? Bool == true
             let said = { (key: String) in page[key] as? String ?? "" }
-            let found = identify(url: url, title: said("title"), media: said("media"), tapped: said("tapped"))
+            let found = identify(url: url, title: said("title"), media: said("media"), tapped: said("tapped"), session: said("session"))
+            CloudPad.shared.stream(streams)
             if !streams {
                 if let found, !found.open.isEmpty || visited == nil { visited = found }
                 game = nil
@@ -232,6 +275,7 @@ enum CloudGame {
         streaming = nil
         game = nil
         visited = nil
+        configuration.userContentController.addUserScript(sessionScript)
         configuration.userContentController.addUserScript(userScript)
         configuration.userContentController.add(Listener(), name: "xenithGame")
     }
@@ -256,7 +300,7 @@ enum CloudGame {
         let still = (page["still"] as? String).map { $0.count > 10 ? "picture \($0.count * 3 / 4096) KB" : "picture refused" } ?? ""
         let line = "\(address) title=\(shown(page["title"] as? String ?? "")) media=\(shown(page["media"] as? String ?? "")) "
             + "tapped=\(shown(page["tapped"] as? String ?? "")) stream=\(page["streams"] as? Bool == true) \(size) "
-            + "game=\(found?.name ?? "?") remembered=\(game?.name ?? visited?.name ?? "?") \(still)"
+            + "number=\(shown(page["session"] as? String ?? "")) game=\(found?.name ?? "?") remembered=\(game?.name ?? visited?.name ?? "?") \(still)"
         guard line != lastLine, let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
         lastLine = line
         let file = folder.appendingPathComponent("cloud-games.log")
@@ -281,13 +325,13 @@ enum CloudGame {
         }
         try? url.absoluteString.write(toFile: NSHomeDirectory() + "/Documents/cloud-opened.txt", atomically: true, encoding: .utf8)
         view.loadHTMLString("""
-            <title>\(ProcessInfo.processInfo.environment["XENITH_CLOUD_TITLE"] ?? "")</title><body style="margin:0;background:#000">
+            <meta name="viewport" content="width=device-width"><title>\(ProcessInfo.processInfo.environment["XENITH_CLOUD_TITLE"] ?? "")</title><body style="margin:0;background:#000">
             <canvas id=c width=1280 height=720 style="display:none"></canvas><video id=v autoplay muted playsinline style="width:100%"></video><script>
             const c = document.getElementById('c').getContext('2d'); let n = 0;
             setInterval(() => { ++n; for (let i = 0; i < 8; ++i) { c.fillStyle = `hsl(${i * 45 + n},80%,${20 + i * 6}%)`; c.fillRect(i * 160, 0, 160, 720); }
               c.fillStyle = '#fff'; c.font = 'bold 120px sans-serif'; c.fillText('streamed ' + n, 200, 400); }, 50);
             document.getElementById('v').srcObject = document.getElementById('c').captureStream(20);
-            document.getElementById('v').play();</script>
+            document.getElementById('v').play(); \(ProcessInfo.processInfo.environment["XENITH_CLOUD_SCRIPT"] ?? "")</script>
             """, baseURL: test)
     }
 }
@@ -296,7 +340,7 @@ enum CloudGame {
 @_cdecl("XenithAppStart")
 public func xenithAppStart(_ address: UnsafePointer<CChar>) {
     let url = URL(string: String(cString: address))
-    CloudGame.start = url.flatMap { $0.scheme == "https" && CloudGame.service(of: $0.host ?? "") != nil ? $0 : nil }
+    CloudGame.start = url.flatMap { $0.scheme == "https" && CloudGame.service(of: $0.host ?? "") != nil ? CloudGame.playing($0) : nil }
 }
 
 // Called by Xenith before it closes the page.

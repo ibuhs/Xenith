@@ -471,6 +471,13 @@ NSDictionary* AppIconNow() {
               @"screen, Zoom keeps its shape and cuts off its edges. Also beside the Library tab during play."
       choices:@[ @"Fit", @"Fill", @"Zoom" ] chosen:std::clamp<NSInteger>([NSUserDefaults.standardUserDefaults integerForKey:@"XenithCloudPicture"], 0, 2)
        action:^(NSInteger index) { [NSUserDefaults.standardUserDefaults setInteger:index forKey:@"XenithCloudPicture"]; }];
+    // apps/cloud/CloudPad.swift
+    [self row:@"Touch Controls"
+         help:@"An Xbox gamepad on the screen for the streamed games: below the picture when the phone is upright, with the skin "
+              @"for Cloud Gaming, and see-through over it on its side. Auto shows it while a game runs and no controller is "
+              @"connected. Off for games that bring touch controls of their own. Also beside the Library tab during play."
+      choices:@[ @"Auto", @"On", @"Off" ] chosen:std::clamp<NSInteger>([NSUserDefaults.standardUserDefaults integerForKey:@"XenithCloudPad"], 0, 2)
+       action:^(NSInteger index) { [NSUserDefaults.standardUserDefaults setInteger:index forKey:@"XenithCloudPad"]; }];
   }
 
   [self section:@"Library" note:nil];

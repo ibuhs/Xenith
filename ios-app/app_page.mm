@@ -19,13 +19,17 @@
 @interface LibraryTab : UIButton
 // Beside the opened tab of a cloud gaming page: Fit or Fill for the stream (XenithCloudPicture, read by the page).
 @property(nonatomic) UIButton* picture;
+// Below that: the touch controls (XenithCloudPad), Auto, On or Off.
+@property(nonatomic) UIButton* controls;
+// The tab's height in the window; beside the picture while a gamepad is drawn below it.
+@property(nonatomic) NSLayoutConstraint* height;
 @end
 
 @implementation LibraryTab {
   BOOL _wide;
 }
 
-@synthesize picture = _picture;
+@synthesize picture = _picture, controls = _controls, height = _height;
 
 - (instancetype)init {
   self = [super initWithFrame:CGRectZero];
@@ -50,7 +54,7 @@
   look.background.cornerRadius = 14;
   look.cornerStyle = UIButtonConfigurationCornerStyleFixed;
   self.configuration = look;
-  _picture.hidden = !wide;
+  _picture.hidden = _controls.hidden = !wide;
   [NSObject cancelPreviousPerformRequestsWithTarget:self];
   if (wide) {
     [self performSelector:@selector(narrow) withObject:nil afterDelay:4];
@@ -61,45 +65,87 @@
   [self setWide:NO];
 }
 
-- (void)addPictureTo:(UIView*)window {
-  _picture = [UIButton buttonWithType:UIButtonTypeSystem];
-  _picture.translatesAutoresizingMaskIntoConstraints = NO;
-  [_picture addTarget:self action:@selector(pictureTapped) forControlEvents:UIControlEventTouchUpInside];
-  [window addSubview:_picture];
-  [NSLayoutConstraint activateConstraints:@[
-    [_picture.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
-    [_picture.topAnchor constraintEqualToAnchor:self.bottomAnchor constant:8],
-    [_picture.heightAnchor constraintEqualToConstant:44],
-  ]];
-  [self showPicture];
-  _picture.hidden = !_wide;
+static NSInteger Choice(NSString* key) {
+  return std::clamp<NSInteger>([NSUserDefaults.standardUserDefaults integerForKey:key], 0, 2);
 }
 
-- (void)showPicture {
-  // The choice now; a tap goes on to the next one.
-  static NSArray<NSString*>* const names = @[ @"Fit", @"Fill", @"Zoom" ];
-  static NSArray<NSString*>* const symbols = @[ @"rectangle", @"arrow.left.and.right", @"plus.magnifyingglass" ];
-  const NSInteger now = std::clamp<NSInteger>([NSUserDefaults.standardUserDefaults integerForKey:@"XenithCloudPicture"], 0, 2);
+- (UIButton*)below:(UIView*)view in:(UIView*)window action:(SEL)action {
+  UIButton* button = [UIButton buttonWithType:UIButtonTypeSystem];
+  button.translatesAutoresizingMaskIntoConstraints = NO;
+  [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+  [window addSubview:button];
+  [NSLayoutConstraint activateConstraints:@[
+    [button.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+    [button.topAnchor constraintEqualToAnchor:view.bottomAnchor constant:8],
+    [button.heightAnchor constraintEqualToConstant:44],
+  ]];
+  return button;
+}
+
+- (void)addPictureTo:(UIView*)window {
+  _picture = [self below:self in:window action:@selector(pictureTapped)];
+  _controls = [self below:_picture in:window action:@selector(controlsTapped)];
+  [self showPicture];
+  _picture.hidden = _controls.hidden = !_wide;
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(padMoved:) name:@"XenithCloudPadLayout" object:nil];
+}
+
+- (void)padMoved:(NSNotification*)note {
+  const CGFloat middle = [note.object doubleValue];  // of the picture above a drawn gamepad, else below 0
+  // With the two buttons below it, all of them are beside that picture.
+  const CGFloat height = middle < 0 ? -20 : middle - 52 - self.window.bounds.size.height / 2;
+  if (_height.constant != height) {
+    _height.constant = height;
+  }
+}
+
+- (void)removeFromSuperview {
+  [NSNotificationCenter.defaultCenter removeObserver:self];
+  [_picture removeFromSuperview];
+  [_controls removeFromSuperview];
+  [super removeFromSuperview];
+}
+
+- (void)show:(NSString*)title symbol:(NSString*)symbol on:(UIButton*)button {
   UIButtonConfiguration* look = [UIButtonConfiguration filledButtonConfiguration];
-  look.image = [UIImage systemImageNamed:symbols[now]
+  look.image = [UIImage systemImageNamed:symbol
                        withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightBold]];
-  look.title = names[now];
+  look.title = title;
   look.imagePadding = 6;
   look.contentInsets = NSDirectionalEdgeInsetsMake(0, 12, 0, 14);
   look.baseBackgroundColor = [UIColor colorWithWhite:0.08 alpha:0.8];
   look.baseForegroundColor = UIColor.whiteColor;
   look.background.cornerRadius = 12;
   look.cornerStyle = UIButtonConfigurationCornerStyleFixed;
-  _picture.configuration = look;
+  button.configuration = look;
+}
+
+- (void)showPicture {
+  // The choice now; a tap goes on to the next one.
+  static NSArray<NSString*>* const names = @[ @"Fit", @"Fill", @"Zoom" ];
+  static NSArray<NSString*>* const symbols = @[ @"rectangle", @"arrow.left.and.right", @"plus.magnifyingglass" ];
+  static NSArray<NSString*>* const pads = @[ @"Auto", @"On", @"Off" ];
+  const NSInteger now = Choice(@"XenithCloudPicture"), pad = Choice(@"XenithCloudPad");
+  [self show:names[now] symbol:symbols[now] on:_picture];
   _picture.accessibilityLabel = [NSString stringWithFormat:@"Picture: %@", names[now]];
+  [self show:pads[pad] symbol:@"gamecontroller" on:_controls];
+  _controls.accessibilityLabel = [NSString stringWithFormat:@"Touch controls: %@", pads[pad]];
+}
+
+- (void)next:(NSString*)key {
+  const NSInteger now = (Choice(key) + 1) % 3;
+  [NSUserDefaults.standardUserDefaults setInteger:now forKey:key];
+  xenith::Log("library tab: " + std::string(key.UTF8String) + " " + std::to_string(now));
+  [self showPicture];
+  [self setWide:YES];  // stays open a while longer
 }
 
 - (void)pictureTapped {
-  const NSInteger now = (std::clamp<NSInteger>([NSUserDefaults.standardUserDefaults integerForKey:@"XenithCloudPicture"], 0, 2) + 1) % 3;
-  [NSUserDefaults.standardUserDefaults setInteger:now forKey:@"XenithCloudPicture"];
-  xenith::Log(std::string("library tab: picture ") + (now == 0 ? "fit" : now == 1 ? "fill" : "zoom"));
-  [self showPicture];
-  [self setWide:YES];  // stays open a while longer
+  [self next:@"XenithCloudPicture"];
+}
+
+- (void)controlsTapped {
+  [self next:@"XenithCloudPad"];
 }
 
 - (void)tapped {
@@ -228,7 +274,6 @@ void OpenApp(UIViewController* from, const xenith::Game& app, void (^closed)(voi
   __weak UIViewController* library_page = from;
   g_close = ^{
     xenith::StopPlayClock();
-    [g_tab.picture removeFromSuperview];
     [g_tab removeFromSuperview];
     g_tab = nil;
     __block bool gone = false;
@@ -263,12 +308,14 @@ void OpenApp(UIViewController* from, const xenith::Game& app, void (^closed)(voi
     }
     g_tab = [LibraryTab new];
     [window addSubview:g_tab];
+    g_tab.height = [g_tab.centerYAnchor constraintEqualToAnchor:window.centerYAnchor constant:-20];
     [NSLayoutConstraint activateConstraints:@[
       [g_tab.leadingAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.leadingAnchor constant:4],
-      [g_tab.centerYAnchor constraintEqualToAnchor:window.centerYAnchor constant:-20],
+      g_tab.height,
     ]];
     if (cloud) {
       [g_tab addPictureTo:window];
+      [NSNotificationCenter.defaultCenter postNotificationName:@"XenithCloudPadAsk" object:nil];
     }
   }];
 }

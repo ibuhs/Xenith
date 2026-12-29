@@ -13,8 +13,10 @@ struct ContentView: View {
             let showsPopup = browser.pages.count > 1
             let usesFullscreenLayout = width > height && !showsPopup
 
-            CloudWebView(pages: browser.pages)
-                .ignoresSafeArea(.container, edges: usesFullscreenLayout ? [.horizontal, .bottom] : [])
+            let pad = CloudPad.shared.shown && !showsPopup  // touch controls, down to the screen's edge
+
+            CloudWebView(pages: browser.pages, pad: pad)
+                .ignoresSafeArea(.container, edges: usesFullscreenLayout || pad ? [.horizontal, .bottom] : [])
                 .overlay { playerStatus }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if showsPopup {

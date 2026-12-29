@@ -8,7 +8,7 @@
 #import "page.h"
 
 // Found by name (NSClassFromString) by the games and the emulator parts, which do not link against the app.
-// Consoles: xbox360, ps2, psp, vita, gamecube, wii, wiiu, switch. Main thread only.
+// Consoles: xbox360, ps2, psp, vita, gamecube, wii, wiiu, switch, cloud. Main thread only.
 //
 // A control is a dictionary: `kind` (round, plate, shoulder, pill, small, menu, pad, stick, or other for one that shows
 // itself), `label`, `color` (0 to 5, which of the round buttons), `frame` (NSValue, in the deck), and for `dress:`

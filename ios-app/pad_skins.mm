@@ -38,8 +38,8 @@ xr::Machine Drawn(const char* id, unsigned seed) {
   return machine;
 }
 
-const std::array<Pad, 8>& Pads() {
-  static const std::array<Pad, 8> pads = {{
+const std::array<Pad, 9>& Pads() {
+  static const std::array<Pad, 9> pads = {{
       {"xbox360", @"Xbox 360", Drawn("xbox360", 10)},
       {"ps2", @"PlayStation 2", Drawn("ps2", 21)},
       {"psp", @"PSP", Drawn("psp", 41)},
@@ -48,6 +48,7 @@ const std::array<Pad, 8>& Pads() {
       {"wii", @"Wii", Drawn("wii", 19)},
       {"wiiu", @"Wii U", Drawn("wiiu", 20)},
       {"switch", @"Nintendo Switch", Drawn("switch", 23)},
+      {"cloud", @"Cloud Gaming", Drawn("cloud", 33)},  // Xbox, GeForce NOW and Luna (apps/cloud/CloudPad.swift)
   }};
   return pads;
 }
@@ -529,8 +530,8 @@ static NSArray<NSDictionary*>* Sample(NSString* console, CGSize size) {
   };
   const auto is = [&](NSString* id) { return [console isEqualToString:id]; };
   const bool sony = is(@"ps2") || is(@"psp") || is(@"vita"), nintendo = is(@"wii") || is(@"wiiu") || is(@"switch");
-  add(@"shoulder", is(@"xbox360") ? @"LT" : is(@"ps2") ? @"L2" : @"L", 0, 60, 30, 96, 34);
-  add(@"shoulder", is(@"xbox360") ? @"RT" : is(@"ps2") ? @"R2" : @"R", 0, 342, 30, 96, 34);
+  add(@"shoulder", is(@"xbox360") || is(@"cloud") ? @"LT" : is(@"ps2") ? @"L2" : @"L", 0, 60, 30, 96, 34);
+  add(@"shoulder", is(@"xbox360") || is(@"cloud") ? @"RT" : is(@"ps2") ? @"R2" : @"R", 0, 342, 30, 96, 34);
   add(@"stick", @"", 0, 74, 118, 104, 104);
   add(@"pad", @"", 0, 128, 240, 118, 118);
   const CGFloat x = 326, y = 122, d = 44, b = 50;

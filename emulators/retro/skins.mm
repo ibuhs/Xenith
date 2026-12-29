@@ -65,6 +65,7 @@ const Colors& Palette(const std::string& style) {
       {"scummvm", {0x2E6B3F, 0x23522F, 0xE9F3DA, 0xF2C230, 0xD9552E, {0xF2C230, 0xD9552E, 0x7FB04A}, 0x1C3B25, false, 0x1C3B25}},
       // Those whose controls are not ours to place; keys[5] is a second stick of a color of its own.
       {"xbox360", {0xE9E9E7, 0xD4D4D1, 0x77797C, 0x7DBB2B, 0xB4B7BA, {0x46A335, 0xC9352C, 0x2C6CC6, 0xE5AA17, 0x5B5E63, 0x5B5E63}, 0xA9ABAE, false, 0x5B5E63}},
+      {"cloud", {0x1E1F22, 0x141517, 0xA9ADB4, 0x7DBB2B, 0x4FA3FF, {0x4DA83B, 0xD23B32, 0x3478D4, 0xE8B021, 0x2C2D32, 0x2C2D32}, 0x2A2B30, false, 0x34363B}},
       {"ps2", {0x1A1B1E, 0x121315, 0x8F939B, 0x3D6BFF, 0x7C8FD9, {0x2B2C31, 0x2B2C31, 0x2B2C31, 0x2B2C31, 0x2B2C31, 0x2B2C31}, 0x2F3036, false, 0x33353B}},
       {"psp", {0x141518, 0x0C0D0F, 0xA3A8B0, 0xB4BEC9, 0x6F7782, {0x222327, 0x222327, 0x222327, 0x222327, 0x222327, 0x222327}, 0x26272C, false, 0x2A2C31}},
       {"vita", {0x17181C, 0x0E0F12, 0xA8AEB8, 0x4C9BE8, 0x7F8794, {0x24262B, 0x24262B, 0x24262B, 0x24262B, 0x24262B, 0x24262B}, 0x282A2F, false, 0x2D3036}},
@@ -1307,7 +1308,7 @@ void OriginalBody(const Pen& pen, const Plan& plan) {
         Line(to, [UIBezierPath bezierPathWithArcCenter:m radius:s / 2 + 9 * u startAngle:-2.6 endAngle:1.4 clockwise:YES], Of(c.accent), 2.6);
         Line(to, Oval(CGRectInset(dpad, -3, -3)), Of(0xE4E3DF), 2.5);
       }
-      const bool dish = Is("md") || Is("saturn") || Is("ngp") || Is("gg") || Is("pce") || Is("xbox360");
+      const bool dish = Is("md") || Is("saturn") || Is("ngp") || Is("gg") || Is("pce") || Is("xbox360") || Is("cloud");
       Raised(to, Oval(CGRectInset(dpad, dish ? -2 : -9 * u, dish ? -2 : -9 * u)), Is("snes") ? Shade(ground, 0.4) : ground, true);
       if (!dish) {
         Dent(to, WellOf(*pad, 2.5), Of(Shade(ground, -0.6)), 1.5);
@@ -1756,7 +1757,7 @@ void Button(const Pen& pen, NSString* kind, NSString* label, int color, CGRect r
     Arrows(to, r, [UIColor colorWithWhite:1 alpha:0.35], side * 0.055);
     return;
   }
-  if (original && pad && (Is("md") || Is("saturn") || Is("ngp") || Is("gg") || Is("pce") || Is("ms") || Is("xbox360"))) {  // a dish with a cross on it
+  if (original && pad && (Is("md") || Is("saturn") || Is("ngp") || Is("gg") || Is("pce") || Is("ms") || Is("xbox360") || Is("cloud"))) {  // a dish with a cross on it
     const CGFloat edge = Is("ms") ? side * 0.08 : 2;
     UIBezierPath* plate = Is("ms") ? Rounded(CGRectInset(r, edge, edge), side * 0.18) : Oval(CGRectInset(r, edge, edge));
     Shadowed(to, CGSizeMake(0, 2), 3, [UIColor colorWithWhite:0 alpha:0.6], ^{ Blend(to, plate, @[ Of(Shade(c.pad, 0.2)), Of(Shade(c.pad, -0.25)) ], r.origin, CGPointMake(r.origin.x, CGRectGetMaxY(r))); });
