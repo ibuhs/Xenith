@@ -9,6 +9,7 @@
 [![Downloads](https://img.shields.io/github/downloads/ibuhs/Xenith/total?color=8BE836)](https://github.com/ibuhs/Xenith/releases)
 [![Check](https://github.com/ibuhs/Xenith/actions/workflows/check.yml/badge.svg)](https://github.com/ibuhs/Xenith/actions/workflows/check.yml)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/Y5zKSrMETU)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-support%20my%20work-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/ibuhs)
 
 ![Platform](https://img.shields.io/badge/platform-iOS%2026-black)
 ![Systems](https://img.shields.io/badge/systems-34-blue)
