@@ -1103,6 +1103,16 @@
     "playDisc": 1
   },
   {
+    "id": "spider-man-friend-or-foe",
+    "program": "spidermanfof",
+    "title": "Spider-Man: Friend or Foe",
+    "genre": "Action",
+    "year": 2007,
+    "artFocus": 0.5,
+    "image": "Spider-Man Friend or Foe.iso",
+    "playDisc": 1
+  },
+  {
     "id": "spider-man-shattered-dimensions",
     "program": "spidermansd",
     "title": "Spider-Man: Shattered Dimensions",
@@ -1110,6 +1120,16 @@
     "year": 2010,
     "artFocus": 0.5,
     "image": "Spider-Man Shattered Dimensions.iso",
+    "playDisc": 1
+  },
+  {
+    "id": "spider-man-web-of-shadows",
+    "program": "spidermanwos",
+    "title": "Spider-Man: Web of Shadows",
+    "genre": "Open world",
+    "year": 2008,
+    "artFocus": 0.5,
+    "image": "Spider-Man Web of Shadows.iso",
     "playDisc": 1
   },
   {
