@@ -18,7 +18,7 @@ ${xenith_icon_info}
     <key>CFBundleShortVersionString</key>
     <string>0.3.9</string>
     <key>CFBundleVersion</key>
-    <string>148</string>
+    <string>149</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>MinimumOSVersion</key>

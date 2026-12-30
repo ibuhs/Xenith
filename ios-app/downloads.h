@@ -62,6 +62,7 @@ struct Download {
   uint64_t size = 0;    // 0 until the drive was asked
   uint64_t here = 0;
   double speed = 0;     // bytes a second, now
+  std::string doing;    // while Copying and nothing goes over the network yet: "Checking the game"
   std::string game;     // set for one that goes to the drive: its ID in the library
   std::string to;       // and the folder there; `from` then has no paths
   bool packed = false;     // an archive that is unpacked here; what is in `from` is its first part

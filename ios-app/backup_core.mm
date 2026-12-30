@@ -6,6 +6,8 @@
 #include <chrono>
 #include <fcntl.h>
 #include <format>
+#include <map>
+#include <mutex>
 #include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
@@ -90,7 +92,8 @@ Found FoundNamed(id name) {
   return at == NSNotFound ? Found::Unknown : Found(at);
 }
 
-std::string HashOf(const fs::path& file, const Going& going) {
+namespace {
+std::string ReadHash(const fs::path& file, const Going& going, const std::function<void(uint64_t)>& read_on) {
   const int in = open(file.c_str(), O_RDONLY);
   struct stat before {}, after {};
   if (in < 0 || fstat(in, &before) != 0) {
@@ -107,6 +110,9 @@ std::string HashOf(const fs::path& file, const Going& going) {
     if (good) {
       CC_SHA256_Update(&sum, block.data(), CC_LONG(n));
       all += uint64_t(n);
+      if (read_on) {
+        read_on(uint64_t(n));
+      }
     }
   }
   good = good && fstat(in, &after) == 0 && all == uint64_t(before.st_size) && after.st_size == before.st_size &&
@@ -115,6 +121,35 @@ std::string HashOf(const fs::path& file, const Going& going) {
   uint8_t digest[CC_SHA256_DIGEST_LENGTH];
   CC_SHA256_Final(digest, &sum);
   return good ? Hex(digest) : "";
+}
+}  // namespace
+
+std::string HashOf(const fs::path& file, const Going& going) { return ReadHash(file, going, nullptr); }
+
+std::string KeptHashOf(const fs::path& file, const Going& going, const std::function<void(uint64_t)>& read) {
+  static std::mutex lock;
+  static std::map<std::string, std::string> kept;
+  struct stat info {};
+  if (stat(file.c_str(), &info) != 0) {
+    return {};
+  }
+  const std::string key = std::format("{}\n{}\n{}.{}\n{}.{}\n{}", file.string(), info.st_size, info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec,
+                                      info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec, info.st_ino);
+  {
+    const std::lock_guard hold(lock);
+    if (const auto at = kept.find(key); at != kept.end()) {
+      return at->second;
+    }
+  }
+  const std::string hash = ReadHash(file, going, read);
+  if (!hash.empty()) {
+    const std::lock_guard hold(lock);
+    if (kept.size() > 5000) {
+      kept.clear();
+    }
+    kept[key] = hash;
+  }
+  return hash;
 }
 
 // ---- The connection ---
@@ -705,7 +740,8 @@ Verdict CheckFiles(DriveLine& line, std::vector<KeptFile>& files, bool thorough,
   return {Found::Fine, fresh ? "It can be read. Nothing was left on this phone to compare it with; the next check compares it with today." : ""};
 }
 
-std::vector<KeptFile> SameFilesThere(DriveLine& line, const std::vector<fs::path>& given, const std::vector<std::vector<KeptFile>>& known) {
+std::vector<KeptFile> SameFilesThere(DriveLine& line, const std::vector<fs::path>& given, const std::vector<std::vector<KeptFile>>& known,
+                                     size_t* which, const std::function<void(uint64_t)>& read) {
   std::vector<fs::path> files;
   std::vector<uint64_t> sizes;
   std::error_code ec;
@@ -743,18 +779,21 @@ std::vector<KeptFile> SameFilesThere(DriveLine& line, const std::vector<fs::path
     }
     if (hashes.empty()) {
       for (const fs::path& file : files) {
-        hashes.push_back(HashOf(file, [&] { return line.going(); }));
+        hashes.push_back(KeptHashOf(file, [&] { return line.going(); }, read));
+        if (hashes.back().empty()) {
+          return {};  // stopped, or it changed meanwhile
+        }
       }
       std::ranges::sort(hashes);
-      if (hashes.front().empty()) {
-        return {};
-      }
     }
     if (hashes != prints) {
       continue;
     }
     std::vector<KeptFile> there = one;
     if (CheckFiles(line, there, false, [](const KeptFile&) { return fs::path(); }).found == Found::Fine) {
+      if (which) {
+        *which = size_t(&one - known.data());
+      }
       return there;
     }
   }

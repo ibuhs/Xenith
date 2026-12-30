@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <optional>
 #include <set>
@@ -554,7 +555,8 @@ Result CopyAll(const Download& item, const DriveLogin& login, int stop, const st
 
 // The other way of CopyAll. `paths` in the result: what is on the drive now.
 Result SendAll(const Download& item, const std::vector<fs::path>& game, const std::string& name, const DriveLogin& login, int stop,
-               const std::vector<SentMark>& others, const std::function<void(uint64_t, uint64_t, double)>& tell) {
+               const std::vector<SentMark>& others, const std::function<void(uint64_t, uint64_t, double)>& tell,
+               const std::function<void(const std::string&)>& doing) {
   Result result;
   const std::vector<FileToSend> files = FilesToSend(game, item.to, name);
   for (const FileToSend& file : files) {
@@ -565,27 +567,51 @@ Result SendAll(const Download& item, const std::vector<fs::path>& game, const st
     result.drive = {DriveProblem::Local, "Its files are no longer on this phone."};
     return result;
   }
-  NetDrive drive;
-  if (result.drive = drive.Open(login, item.from.share); !result.drive) {
-    return result;
-  }
   const auto going = [&] { return g_stop.load() == stop && !Playing() && (!item.by_itself || g_auto_allowed); };
+  // Reading a whole game takes a while: says how far it is, for each percent.
+  uint64_t read = 0;
+  int shown = -1;
+  const auto reading = [&](const char* what) {
+    read = 0;
+    shown = -1;
+    return [&, what](uint64_t size) {
+      read += size;
+      if (const int percent = result.size ? int(std::min<uint64_t>(100, read * 100 / result.size)) : 0; percent != shown) {
+        shown = percent;
+        doing(std::format("{}  ·  {}%", what, percent));
+      }
+    };
+  };
   // An emulator's game that was renamed is a new one to Xenith, but its files are on the drive.
   if (item.by_itself && !item.here) {
     DriveLine line(login, item.from.share, going);
+    std::vector<std::vector<KeptFile>> known;
     for (const SentMark& other : others) {
-      if (const std::vector<KeptFile> same = SameFilesThere(line, game, {MarkFiles(other)}); !same.empty()) {
-        result.same = other;
-        result.paths.clear();
-        for (const KeptFile& file : same) {
-          result.paths.push_back(file.path);
-        }
-        SentMark mark = other;
-        mark.game = item.game;
-        KeepMarkFiles(mark, same);
-        return result;
-      }
+      known.push_back(MarkFiles(other));
     }
+    // All at once: most Xbox 360 discs have one of three sizes, and the game was read again for each of that size.
+    size_t which = 0;
+    if (const std::vector<KeptFile> same = SameFilesThere(line, game, known, &which, reading("Checking the game")); !same.empty()) {
+      result.same = others[which];
+      result.paths.clear();
+      for (const KeptFile& file : same) {
+        result.paths.push_back(file.path);
+      }
+      SentMark mark = others[which];
+      mark.game = item.game;
+      KeepMarkFiles(mark, same);
+      return result;
+    }
+    if (!going()) {
+      result.drive = {DriveProblem::Stopped, ""};
+      return result;
+    }
+  }
+  // Only now: a drive may close a connection on which nothing was asked for a while.
+  doing("");
+  NetDrive drive;
+  if (result.drive = drive.Open(login, item.from.share); !result.drive) {
+    return result;
   }
   // What is there already, and whether the rest fits, before the first byte goes.
   std::vector<bool> there(files.size());
@@ -602,10 +628,10 @@ Result SendAll(const Download& item, const std::vector<fs::path>& game, const st
       if (item.by_itself && !item.here) {  // not sent by this one: it may be another game of that name and size
         DriveLine line(login, item.from.share, going);
         std::string its;
-        if (result.drive = line.HashThere(files[i].path, file, its); !result.drive) {
+        if (result.drive = line.HashThere(files[i].path, file, its, reading("Comparing with the drive")); !result.drive) {
           return result;
         }
-        if (its != HashOf(files[i].file, going)) {
+        if (its != KeptHashOf(files[i].file, going)) {
           result.drive = going() ? DriveResult{DriveProblem::Exists, "The drive has another " + file.name + " in this folder. It was left as it is."}
                                  : DriveResult{DriveProblem::Stopped, ""};
           return result;
@@ -668,12 +694,13 @@ Result SendAll(const Download& item, const std::vector<fs::path>& game, const st
   }
   // What was sent, to be able to tell later whether it still is that, also when the game has left this phone.
   std::vector<KeptFile> sent;
+  const auto finishing = reading("Finishing");
   for (const FileToSend& file : files) {
     if (!going()) {
       result.drive = {DriveProblem::Stopped, ""};  // the files are found there the next time
       return result;
     }
-    sent.push_back({file.path, file.size, HashOf(file.file, going)});
+    sent.push_back({file.path, file.size, KeptHashOf(file.file, going, finishing)});
   }
   KeepMarkFiles({.game = item.game, .drive = item.from.drive, .share = item.from.share, .to = item.to}, sent);
   result.drive = {};
@@ -944,6 +971,7 @@ void Next() {
   at->state = DownloadState::Copying;
   at->problem.clear();
   at->speed = 0;
+  at->doing.clear();
   g_working = at->id;
   g_unpack_hold = g_unpack_end = false;
   const Download item = *at;
@@ -972,6 +1000,7 @@ void Next() {
           now->here = here;
           now->size = whole;
           now->speed = speed;
+          now->doing.clear();
           (now->by_itself ? g_auto_retries : g_retries) = 0;
           g_auto_away = now->by_itself ? 0 : g_auto_away;
           UpdateBackground();
@@ -979,6 +1008,17 @@ void Next() {
         }
       });
     };
+    const auto doing = [&item](const std::string& what) {
+      const std::string id = item.id, text = what;
+      dispatch_async(dispatch_get_main_queue(), ^{
+        if (Download* now = Find(id); now && g_working == id) {
+          now->doing = text;
+          now->speed = 0;
+          Changed(false);
+        }
+      });
+    };
+    const double began = CACurrentMediaTime();
     const auto tell_unpacking = [&item](uint64_t done, uint64_t whole) {
       const std::string id = item.id;
       dispatch_async(dispatch_get_main_queue(), ^{
@@ -998,7 +1038,11 @@ void Next() {
         }
       });
     };
-    const Result result = item.up() ? SendAll(item, files, name, login, stop, others, tell) : CopyAll(item, login, stop, tell, tell_unpacking);
+    const Result result = item.up() ? SendAll(item, files, name, login, stop, others, tell, doing) : CopyAll(item, login, stop, tell, tell_unpacking);
+    if (!result.drive) {
+      Log(std::format("{} {}: broke off after {:.0f} s: {}", item.up() ? "upload" : "download", item.up() ? item.game : item.name, CACurrentMediaTime() - began,
+                      result.drive.problem == DriveProblem::Stopped ? "something else goes first" : result.drive.text));
+    }
     const std::string id = item.id;
     dispatch_async(dispatch_get_main_queue(), ^{
       g_working.clear();
@@ -1030,6 +1074,7 @@ void Next() {
         g_found[id] = result.found;
       }
       now->speed = 0;
+      now->doing.clear();
       now->unpacking = false;
       now->unpacked = 0;
       if (now->state != DownloadState::Copying) {  // paused meanwhile
@@ -1541,6 +1586,9 @@ static CGFloat ShareOf(const Download& item) {
       if (item.unpacking) {
         return [NSString stringWithFormat:@"Unpacking  ·  %@ of %@", ByteText(item.unpacked), ByteText(item.unpacked_size)];
       }
+      if (!item.doing.empty()) {
+        return Str(item.doing);
+      }
       if (!item.size || item.speed <= 0) {
         return @"Connecting";
       }
@@ -1875,7 +1923,7 @@ static CGFloat ShareOf(const Download& item) {
     } else {
       title = [now->up() ? @"Sending " : @"Downloading " stringByAppendingString:name];
       line = now->speed > 0 && size ? [NSString stringWithFormat:@"%.0f%%  ·  %@/s%@", std::floor(share * 100), ByteText(uint64_t(now->speed)), more]
-                                    : [@"Connecting" stringByAppendingString:more];
+                                    : [(now->doing.empty() ? @"Connecting" : Str(now->doing)) stringByAppendingString:more];
     }
   } else if (failed) {
     title = [Str(failed->name) stringByAppendingString:failed->up() ? @" was not sent" : @" was not added"];

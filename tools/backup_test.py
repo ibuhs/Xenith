@@ -218,6 +218,9 @@ try:
     renamed = [p.rename(here / ("New " + p.name)) for p in renamed]
     (work / "files.json").write_text(json.dumps(good))
     r = step(a, phone, "same", work / "files.json", *renamed); check(len(r["there"]) == 3, "a renamed game is recognised", r)
+    whole = sum(one.stat().st_size for one in renamed)
+    r = step(a, phone, "same-of-many", work / "files.json", 10, *renamed)
+    check(len(r["there"]) == 3 and r["which"] == 10 and r["read"] == whole and not r["none"] and r["again"] == 0, "ten others of its size: the game is read once", r)
     renamed[1].write_bytes(random.randbytes(5_000_000)); r = step(a, phone, "same", work / "files.json", *renamed); check(not r["there"], "another game of the same size is not", r)
     r = save(a, phone, saves, limit=0.001); (saves / "slot1.sav").write_bytes(b"last"); r = save(a, phone, saves, limit=0.001)
     check(r["problem"] == STOPPED and not r["sent"], "a stop is a stop", r); check(save(a, phone, saves)["sent"], "and later it goes on")

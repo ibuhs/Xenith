@@ -72,6 +72,22 @@ int main(int argc, char** argv) {
     } else if (what == "same") {  // <list of files> <the phone's files...>
       const std::vector<std::vector<KeptFile>> known = {FilesFromList([NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:S(args[7])] options:0 error:nil])};
       Print(@{@"there" : FilesToList(SameFilesThere(line, std::vector<fs::path>(args.begin() + 8, args.end()), known))});
+    } else if (what == "same-of-many") {  // <list of files> <how many others of that size come first> <the phone's files...>
+      const std::vector<KeptFile> one = FilesFromList([NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:S(args[7])] options:0 error:nil]);
+      std::vector<std::vector<KeptFile>> known(std::stoul(args[8]), one);
+      for (std::vector<KeptFile>& other : known) {
+        for (KeptFile& file : other) {
+          file.hash = std::string(64, '0');
+        }
+      }
+      known.push_back(one);
+      uint64_t read = 0, again = 0;
+      size_t which = 0;
+      const std::vector<fs::path> files(args.begin() + 9, args.end());
+      const auto there = SameFilesThere(line, files, known, &which, [&](uint64_t size) { read += size; });
+      known.pop_back();
+      const auto none = SameFilesThere(line, files, known, nullptr, [&](uint64_t size) { again += size; });
+      Print(@{@"there" : FilesToList(there), @"which" : @(which), @"read" : @(read), @"none" : @(none.size()), @"again" : @(again)});
     } else if (what == "shaders") {  // <console> <title> <path of the game on the drive, or a folder> <target for the newest>
       std::vector<SavedVersion> versions;
       DriveResult result = ListShaders(book, line, {args[9]}, args[7], args[8], versions);

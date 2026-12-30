@@ -53,6 +53,8 @@ using Going = std::function<bool()>;  // false: stop
 
 // Empty when the file cannot be read, changed meanwhile, or `going` said no.
 std::string HashOf(const std::filesystem::path& file, const Going& going);
+// The same, but a file that has not changed since is not read again while Xenith is open. `read` is told of each piece.
+std::string KeptHashOf(const std::filesystem::path& file, const Going& going, const std::function<void(uint64_t)>& read = nullptr);
 
 // A connection that comes back by itself a few times.
 class DriveLine {
@@ -153,7 +155,9 @@ Verdict CheckFiles(DriveLine& line, std::vector<KeptFile>& files, bool thorough,
 
 // A game under another name than before: whether files of the same contents are on the drive already. `known` are the
 // lists of files that were sent there. Reads the phone's files only when the sizes fit.
-std::vector<KeptFile> SameFilesThere(DriveLine& line, const std::vector<std::filesystem::path>& files, const std::vector<std::vector<KeptFile>>& known);
+// The files here are read once for all of `known`, and only when one of them has their sizes. `which`: the one that was found.
+std::vector<KeptFile> SameFilesThere(DriveLine& line, const std::vector<std::filesystem::path>& files, const std::vector<std::vector<KeptFile>>& known,
+                                     size_t* which = nullptr, const std::function<void(uint64_t)>& read = nullptr);
 
 // ---- Putting saves back ---
 
