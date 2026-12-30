@@ -1093,6 +1093,16 @@
     "playDisc": 1
   },
   {
+    "id": "spider-man-edge-of-time",
+    "program": "spidermaneot",
+    "title": "Spider-Man: Edge of Time",
+    "genre": "Action",
+    "year": 2011,
+    "artFocus": 0.5,
+    "image": "Spider-Man Edge of Time.iso",
+    "playDisc": 1
+  },
+  {
     "id": "spider-man-shattered-dimensions",
     "program": "spidermansd",
     "title": "Spider-Man: Shattered Dimensions",

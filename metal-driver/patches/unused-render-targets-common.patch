@@ -1,0 +1,102 @@
+--- a/src/xenia/gpu/render_target_cache.cc
++++ b/src/xenia/gpu/render_target_cache.cc
+@@ -40,6 +40,10 @@
+     "back.",
+     "GPU");
+ 
++DEFINE_bool(free_unused_render_targets, false,
++            "Delete render targets that were not used for a while, instead of "
++            "keeping every one until the title ends.",
++            "GPU");
+ DEFINE_bool(log_transfers, false,
+             "Log every EDRAM ownership transfer with its source and "
+             "destination render target and tile range.",
+@@ -642,7 +646,87 @@
+   }
+ }
+ 
+-void RenderTargetCache::BeginFrame() { ResetAccumulatedRenderTargets(); }
++// Set by the Metal cache around its call: forgets a render target about to be
++// deleted. Without it nothing is deleted here.
++void (*g_forget_render_target)(void* context, void* render_target,
++                               uint32_t key) = nullptr;
++void* g_forget_render_target_context = nullptr;
++
++// Render targets were only deleted with the whole cache. Each reaches from its
++// base to the end of the EDRAM period, 10 to 20 MB, and one made for a base,
++// pitch or format that a scene no longer uses is reused only for the same
++// shape, so a game's cutscenes and levels add up to gigabytes. Under the
++// conditions of ReuseRenderTarget, delete the ones not used for a while, and
++// sooner when there are many.
++void RenderTargetCache::BeginFrame() {
++  ResetAccumulatedRenderTargets();
++  if (!cvars::free_unused_render_targets || !g_forget_render_target) {
++    return;
++  }
++  constexpr uint64_t kUnusedFrames = 120;
++  constexpr uint64_t kUnusedFramesOverBudget = 3;
++  constexpr uint64_t kBudgetBytes = uint64_t(350) << 20;
++  auto GetBytes = [this](RenderTargetKey key) {
++    return uint64_t(key.GetWidth()) *
++           GetRenderTargetHeight(key.pitch_tiles_at_32bpp, key.msaa_samples) *
++           (uint32_t(1) << uint32_t(key.msaa_samples)) *
++           (key.is_depth ? 5 : key.Is64bpp() ? 8 : 4);
++  };
++  uint64_t total_bytes = 0;
++  for (const auto& pair : render_targets_) {
++    if (pair.second) {
++      total_bytes += GetBytes(pair.first);
++    }
++  }
++  static uint64_t deleted_count = 0, peak_bytes = 0, report_frame = 0;
++  peak_bytes = std::max(peak_bytes, total_bytes);
++  bool owners_gathered = false;
++  for (auto it = render_targets_.begin(); it != render_targets_.end();) {
++    RenderTarget* render_target = it->second;
++    uint64_t unused_frames =
++        render_target
++            ? render_target_use_frame_ - render_target->last_use_frame()
++            : 0;
++    if (unused_frames < (total_bytes > kBudgetBytes ? kUnusedFramesOverBudget
++                                                    : kUnusedFrames)) {
++      ++it;
++      continue;
++    }
++    bool used = !CanReuseRenderTarget(*render_target);
++    for (uint32_t i = 0; !used && i < 1 + xenos::kMaxColorRenderTargets; ++i) {
++      used = last_update_used_render_targets_[i] == render_target ||
++             last_update_accumulated_render_targets_[i] == render_target;
++    }
++    if (!used) {
++      if (!owners_gathered) {
++        owners_gathered = true;
++        reuse_owners_.clear();
++        ForEachEdramOwner(
++            [this](RenderTargetKey owner) { reuse_owners_.push_back(owner); });
++      }
++      used = std::find(reuse_owners_.cbegin(), reuse_owners_.cend(),
++                       it->first) != reuse_owners_.cend();
++    }
++    if (used) {
++      ++it;
++      continue;
++    }
++    total_bytes -= GetBytes(it->first);
++    ++deleted_count;
++    g_forget_render_target(g_forget_render_target_context, render_target,
++                           it->first.key);
++    delete render_target;
++    it = render_targets_.erase(it);
++  }
++  if (render_target_use_frame_ >= report_frame + 300 ||
++      render_target_use_frame_ < report_frame) {
++    report_frame = render_target_use_frame_;
++    XELOGI("Metal: {} render targets, {} MB, peak {} MB; {} deleted so far",
++           render_targets_.size(), total_bytes >> 20, peak_bytes >> 20,
++           deleted_count);
++    peak_bytes = total_bytes;
++  }
++}
+ 
+ int32_t RenderTargetCache::GetWindowOffsetTiles(
+     const RegisterFile& regs, reg::RB_DEPTHCONTROL normalized_depth_control,
